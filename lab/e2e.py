@@ -201,10 +201,13 @@ def check_removed():
 
 
 def check_broken():
-    for name in [c for c in ["lab-assets", "lab-steampipe", "lab-cartography", "lab-lansweeper"] if c not in SKIP]:
+    broken = [c for c in ["lab-assets", "lab-steampipe", "lab-cartography", "lab-lansweeper"] if c not in SKIP]
+    for name in broken:
         c = connection(name)
         warned = bool((c.get("runs") or [{}])[0].get("warnings"))
         check(c.get("lastRunStatus") == "suspect" and warned, f"{name} is marked suspect, with a warning ({c.get('lastRunStatus')})")
+    found = {f["docId"] for f in call("GET", "/api/findings") if f["rule"] == "discovery-run-suspect"}
+    check(found == set(broken), f"Findings lists each broken source ({sorted(found)})")
     for name in [c for c in ["lab-entra", "lab-app-register", "lab-patch-report", "lab-servicenow", "lab-intune", "lab-jamf"] if c not in SKIP]:
         check(connection(name).get("lastRunStatus") == "ok", f"{name} still ran normally")
     missing = sorted({x["name"] for x in items("missing")})

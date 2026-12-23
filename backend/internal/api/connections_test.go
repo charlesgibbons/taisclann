@@ -1,11 +1,14 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/charlesgibbons/taisclann/backend/internal/model"
 )
 
 func waitUntil(t *testing.T, what string, cond func() bool) {
@@ -286,5 +289,81 @@ func TestApprovalAcrossSourcesMakesOneFactSheet(t *testing.T) {
 	list := admin.json("GET", "/api/fs/server?q=new-prd-web09", nil, 200)["items"].([]any)
 	if len(list) != 1 {
 		t.Fatalf("want one fact sheet, got %d", len(list))
+	}
+}
+
+// Discovery health shows up under Findings, and clears when things recover.
+func TestDiscoveryHealthFindings(t *testing.T) {
+	ts, srv := newServer(t)
+	admin := setupAdmin(t, ts)
+	ctx := context.Background()
+	rules := func() map[string]string {
+		var f []map[string]any
+		_, raw := admin.do("GET", "/api/findings", nil)
+		if err := json.Unmarshal(raw, &f); err != nil {
+			t.Fatalf("findings: %v %s", err, raw)
+		}
+		out := map[string]string{}
+		for _, x := range f {
+			if r := x["rule"].(string); strings.HasPrefix(r, "discovery-run") || r == "discovery-overdue" || r == "collector-offline" {
+				out[r] = x["docName"].(string)
+			}
+		}
+		return out
+	}
+	if r := rules(); len(r) != 0 {
+		t.Fatalf("no health findings to start with: %v", r)
+	}
+
+	// A suspect run, through the real ingest path.
+	servers := func(n int) []any {
+		out := []any{}
+		for i := 0; i < n; i++ {
+			out = append(out, map[string]any{"type": "server", "key": fmt.Sprint(i), "data": map[string]any{"name": fmt.Sprintf("h-%02d", i)}})
+		}
+		return out
+	}
+	send := func(run string, n int) {
+		admin.json("POST", "/api/ingest/inventory", map[string]any{"runId": run, "sourceName": "Inventory", "items": servers(n), "complete": true, "types": []string{"server"}}, 200)
+	}
+	send("r1", 12)
+	send("r2", 3)
+	if r := rules(); r["discovery-run-suspect"] != "Inventory" {
+		t.Fatalf("suspect run: %v", r)
+	}
+	send("r3", 12)
+	if r := rules(); r["discovery-run-suspect"] != "" {
+		t.Fatalf("a good run should clear it: %v", r)
+	}
+
+	// A failed run, a connection that has missed its schedule, and the
+	// collector that should run it, offline.
+	old := time.Now().Add(-72 * time.Hour).UTC().Format(time.RFC3339)
+	if _, err := srv.Store.Create(ctx, model.CollCollectors, "c1", map[string]any{"name": "Data centre collector", "status": "active", "lastSeen": old}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	for id, data := range map[string]map[string]any{
+		"cmdb":   {"displayName": "CMDB", "adapter": "servicenow", "managed": "agent", "collectorId": "c1", "schedule": "24h", "lastRunAt": old, "lastRunStatus": "ok"},
+		"intune": {"displayName": "Intune", "adapter": "intune", "managed": "agent", "collectorId": "c1", "schedule": "24h", "lastRunAt": time.Now().UTC().Format(time.RFC3339), "lastRunStatus": "failed", "lastError": "Graph refused the request"},
+	} {
+		if _, err := srv.Store.Create(ctx, model.CollSources, id, data, "test"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := rules()
+	if r["discovery-run-failed"] != "Intune" || r["discovery-overdue"] != "CMDB" || r["collector-offline"] != "Data centre collector" {
+		t.Fatalf("health findings: %v", r)
+	}
+	// A disabled connection is not reported, and its collector is not
+	// counted as needed.
+	for _, id := range []string{"cmdb", "intune"} {
+		d, _ := srv.Store.Get(ctx, model.CollSources, id)
+		d.Data["enabled"] = false
+		if _, err := srv.Store.Update(ctx, model.CollSources, id, d.Data, 0, "test"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if r := rules(); len(r) != 0 {
+		t.Fatalf("disabled connections: %v", r)
 	}
 }
