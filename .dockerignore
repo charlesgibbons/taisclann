@@ -7,3 +7,7 @@ secrets
 *.duckdb
 *.duckdb.wal
 docs/images
+collector-secrets
+collector-inputs
+lab/run
+.env

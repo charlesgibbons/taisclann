@@ -32,3 +32,9 @@ If you prefer local toolchains, the backend is a normal Go module (`backend/`) a
 By contributing you agree that your contributions are licensed under the Apache License 2.0.
 
 Please report security issues privately: see [SECURITY.md](SECURITY.md).
+
+## Releasing
+
+1. On `main`, with CI passing, add a section for the new version at the top of [CHANGELOG.md](CHANGELOG.md), with what changed and anything people must do when upgrading. Commit and push it.
+2. Tag the commit and push the tag: `git tag -a v0.2.0 -m "Taisclann 0.2.0" && git push origin v0.2.0`.
+3. The Release workflow runs the lab end-to-end test on the tagged code, builds the image natively for amd64 and arm64, publishes it to `ghcr.io/charlesgibbons/taisclann` (tagged `0.2.0`, `0.2` and `latest`) and creates the GitHub release from the changelog. Nothing is published if the test fails.

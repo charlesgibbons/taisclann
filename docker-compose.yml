@@ -6,7 +6,7 @@ services:
       context: .
       args:
         VERSION: ${TAISCLANN_VERSION:-local}
-    image: taisclann:local
+    image: ${TAISCLANN_IMAGE:-taisclann:local}
     container_name: taisclann
     ports:
       - "127.0.0.1:8443:8443"   # loopback only; change deliberately to expose it

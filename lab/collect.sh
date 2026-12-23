@@ -18,4 +18,4 @@ exec docker run --rm --network "$NETWORK" --entrypoint taisclann-collector \
   -e LAB_GRAPH_CLIENT_SECRET=lab-client-secret \
   -e LAB_STEAMPIPE_PASSWORD=lab-steampipe-password \
   -e LAB_NEO4J_PASSWORD=lab-neo4j-password \
-  taisclann:local standalone -config /etc/taisclann/collector.yaml "$@"
+  "${TAISCLANN_IMAGE:-taisclann:local}" standalone -config /etc/taisclann/collector.yaml "$@"

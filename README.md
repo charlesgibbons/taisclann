@@ -62,6 +62,19 @@ chmod 600 secrets/db_key
 docker compose up -d --build
 ```
 
+### Run the published image instead
+
+Each release is published for amd64 and arm64 (including Apple Silicon) as `ghcr.io/charlesgibbons/taisclann`, so you don't have to build it. In a folder with the release's `docker-compose.yml`:
+
+```sh
+mkdir -p secrets && docker run --rm alpine:3 sh -c 'head -c 32 /dev/urandom | base64 | tr -d "=\n" | tr "+/" "-_"' > secrets/db_key
+chmod 600 secrets/db_key
+export TAISCLANN_IMAGE=ghcr.io/charlesgibbons/taisclann:0.1.0
+docker compose pull taisclann && docker compose up -d --no-build
+```
+
+Use a specific version rather than `latest`, and read the release notes before upgrading. Releases are listed at <https://github.com/charlesgibbons/taisclann/releases>.
+
 ### Forgotten password
 
 If another administrator can sign in, they can set a new password for you under **Administration → Users**. If nobody can, use the command line on the Docker host:
@@ -89,7 +102,7 @@ See [SECURITY.md](SECURITY.md) for the full security model and [docs/CONFIGURATI
 
 | Part | Technology |
 |---|---|
-| API | Go standard library (`net/http`), no web framework. The only third-party Go dependency is the DuckDB driver. |
+| API | Go standard library (`net/http`), no web framework. Three third-party Go libraries: the DuckDB driver, a YAML parser and a Postgres driver (for Steampipe). |
 | Storage | [DuckDB](https://duckdb.org) with AES-256-GCM database encryption, used as a JSON document store |
 | Web app | React 19, TypeScript, Vite, React Router, [Cytoscape.js](https://js.cytoscape.org) with the dagre layout |
 | Packaging | One container image (non-root, read-only root filesystem, no capabilities) |

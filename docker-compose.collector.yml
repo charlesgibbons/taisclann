@@ -7,7 +7,7 @@
 # wizard. To read files with the file adapter, put them in ./collector-inputs.
 services:
   collector:
-    image: taisclann:local
+    image: ${TAISCLANN_IMAGE:-taisclann:local}
     depends_on: [taisclann]
     entrypoint: ["taisclann-collector"]
     command: ["run"]

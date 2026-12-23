@@ -3,7 +3,7 @@
 #   docker compose -f docker-compose.yml -f docker-compose.cartography.yml up -d collector-cartography
 services:
   collector-cartography:
-    image: taisclann:local
+    image: ${TAISCLANN_IMAGE:-taisclann:local}
     depends_on: [taisclann]
     entrypoint: ["taisclann-collector", "cartography"]
     environment:

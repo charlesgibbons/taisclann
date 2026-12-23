@@ -3,7 +3,7 @@
 #   docker compose -f docker-compose.yml -f docker-compose.entra.yml up -d collector-entra
 services:
   collector-entra:
-    image: taisclann:local
+    image: ${TAISCLANN_IMAGE:-taisclann:local}
     depends_on: [taisclann]
     entrypoint: ["taisclann-collector", "entra"]
     environment:
