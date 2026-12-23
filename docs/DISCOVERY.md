@@ -107,7 +107,32 @@ items:
       lastPatched: "{lastPatchDate|date}"
 ```
 
-Pagination types: `offset`, `page`, `cursor` (with `path` to the next cursor), `next-url` (with `path` to the next URL) and `link-header`. Only `GET`, and `POST` for query APIs such as GraphQL, are allowed. Taisclann refuses to follow a next link to another host, and requires `https://` unless you allow plain `http://` for a test system. Throttling (`429`, `Retry-After`) is respected.
+Pagination types: `offset`, `page` (numbered from 1, or set `start: 0`), `cursor` (with `path` to the next cursor), `body-cursor` (a cursor sent back in a POST body, as GraphQL APIs do: `path` to the cursor, and `set` the body fields for the next page, with `{cursor}` replaced), `next-url` (with `path` to the next URL) and `link-header`. A page shorter than the largest the server has returned, or an empty one, ends the paging, so servers that cap their page size are read in full.
+
+A request can be a **lookup**: its rows are not mapped, but joined onto another request's rows first. This is how relationships kept in a table of their own, as a CMDB's are, reach the records they belong to:
+
+```yaml
+requests:
+  - name: runs_on
+    path: /api/relationships
+    query: {type: "Runs on"}
+    items: data
+    lookup: true
+  - name: applications
+    path: /api/applications
+    items: data
+    join:   # each application gets runsOn: the "child" of every relationship whose "parent" is its id
+      - {request: runs_on, from: parent, on: id, value: child, as: runsOn}
+items:
+  - from: applications
+    type: application
+    key: "{id}"
+    fields: {name: "{name}"}
+    relations:
+      - {type: runs_on, toType: server, toKey: "{runsOn}", split: ","}
+```
+
+Only `GET`, and `POST` for query APIs such as GraphQL, are allowed. Taisclann refuses to follow a next link to another host, and requires `https://` unless you allow plain `http://` for a test system. Throttling (`429`, `Retry-After`) is respected.
 
 ### Steampipe
 
@@ -119,6 +144,8 @@ Pagination types: `offset`, `page`, `cursor` (with `path` to the next cursor), `
 | `aws_rds_db_instance` | **Database** (engine, version, class, endpoint, public access, encryption), *hosted in* its account |
 | `azure_compute_virtual_machine` | **Server** (size, OS, power state, IPs, resource group), *hosted in* its subscription |
 | `gcp_compute_instance` | **Server** (machine type, status, zone, IP), *hosted in* its project |
+| `aws_route53_record` | **DNS record** (type, values or alias, TTL, zone), *hosted in* its account |
+| `gcp_sql_database_instance` | **Database** (engine and version, machine type, state, IP), *hosted in* its project |
 
 The presets' column names come from the plugins' own table definitions. Your own queries use the same mapping:
 
@@ -137,6 +164,48 @@ queries:
 ```
 
 Queries run in **read-only transactions** with a timeout (300 seconds by default), so a query cannot change anything even by mistake. The keys match Cartography's (`aws:ec2:<instance id>`), and matching on `cloudResourceId` links the same server whichever source reports it.
+
+### ServiceNow CMDB
+
+Reads the CMDB through the Table API with a read-only integration user (the `cmdb_read` role, or `snc_read_only` with read access to the tables below), by basic authentication or OAuth client credentials.
+
+| ServiceNow table | Becomes |
+|---|---|
+| `cmdb_ci_server` (and its subclasses) | **Server** (name, IP, OS and version, serial, CPUs, location, role, support group, physical or virtual) |
+| `cmdb_ci_appl` | **Application** (version, manufacturer, owner, support group), *runs on* its servers |
+| `cmdb_ci_business_app` | **Application** (criticality mapped to C1 to C4, owners) |
+| `cmdb_ci_db_instance` | **Database** (class as engine, version), *runs on* its server |
+| `cmdb_rel_ci` "Runs on::Runs" | the *runs on* relations above |
+
+Retired CIs (`install_status` 7) are left out unless you include them, and an **extra filter** (an encoded query copied from a ServiceNow list) narrows every table, for example to one company. Records match existing fact sheets by serial number and name, so a CMDB alongside cloud and inventory sources gives one fact sheet per server. To read other classes or fields, open **Advanced**, choose *Start from the example* to copy the built-in definition, and edit it: it is an ordinary REST definition.
+
+### Lansweeper
+
+Reads a Lansweeper site through its cloud Data API (GraphQL) with a personal access token.
+
+| Lansweeper asset | Becomes |
+|---|---|
+| A server operating system, or a Linux, Unix, VMware ESXi or Hyper-V asset | **Server** (name, IP, OS and version, serial, location, last seen) |
+| A switch, router, firewall, access point, wireless controller, load balancer or VPN | **Network device** (kind, make and model, firmware, management IP, location) |
+
+Workstations and other assets are left out. As with ServiceNow, *Start from the example* under **Advanced** gives the built-in query and mapping to change, for example to add asset types or fields.
+
+### Microsoft Intune and Jamf Pro
+
+Taisclann records the estate, not each laptop, so device management sources contribute the **software installed across managed devices**: one application per product, with how many devices have it, the versions in use and the departments of the devices' users.
+
+| Field | Intune | Jamf Pro |
+|---|---|---|
+| Devices with it installed | `installedDevices` | `installedMacs` |
+| Versions in use, with counts | `installedVersions` | `installedMacVersions` |
+| Devices by department | `departmentDevices`, and *used by* the department | `departmentMacs`, and *used by* the department |
+
+Each source keeps its own fields, so the same product reported by both is not mistaken for a disagreement; the application profile adds them up. Software on fewer than 5 devices is left out, as are runtimes, drivers and updates (the **Leave out names containing** list, which you can change), and Apple's own apps from Jamf. The product's own *version* field is left for people or a CMDB to set: the versions installed on devices are not necessarily the product's.
+
+Installed names often differ from the register's (*Electronic Patient Record Client* against *Electronic Patient Record*), so expect to link some by hand when you review.
+
+- **Intune** uses Microsoft Graph with an app registration (the Entra ID connection's can be reused) that has `DeviceManagementManagedDevices.Read.All`, and `User.Read.All` for departments. Intune's detected software has no install dates, so it gives versions rather than patch dates.
+- **Jamf Pro** uses an API client (client credentials) whose role has *Read Computers* and *Read Departments*.
 
 ### Microsoft Entra ID
 
@@ -168,8 +237,8 @@ The older labels `EC2Instance` and `RDSInstance` are also accepted.
 Applications and SaaS services have a **Patching, usage and functions** tab, and items under review show the same view:
 
 - **Patching**: the last patch date with its age (*current* up to 35 days, *due* up to 90, then *overdue*), the version, and the patch dates of the servers and databases it runs on.
-- **Usage**: active users, last use and the trend over time.
-- **Departments**: who owns it and which departments use it, with user counts.
+- **Usage**: active users, last use and the trend over time, and how many devices and Macs have it installed, with the versions in use.
+- **Departments**: who owns it and which departments use it, with user counts from sign-ins or, without them, device counts.
 - **Functions**: the business capabilities it supports.
 - **Interactions**: interfaces, data flows and dependencies, each with its source.
 - **Sources**: every connection that reports it, with first and last seen.
@@ -190,7 +259,7 @@ The file, REST and Steampipe adapters share one mapping language. Each rule maps
 | `relations` | `type`, `toType`, `toKey` (a template for the other item's key), optional `split` for several targets in one value |
 | `from` | (REST, Steampipe) only rows from this request or query |
 
-Templates put values in braces: `{hostname}`, `{os.name}`, `{ips[0]}`, `{Column Name}`. A template that is a single placeholder keeps the value's type. Filters: `lower`, `upper`, `trim`, `date` (to `YYYY-MM-DD`), `datetime`, `number`, `bool` (Yes or No), `first`, `join`, `split`, `default:text`.
+Templates put values in braces: `{hostname}`, `{os.name}`, `{ips[0]}`, `{Column Name}`. A template that is a single placeholder keeps the value's type. Filters: `lower`, `upper`, `trim`, `date` (to `YYYY-MM-DD`), `datetime`, `number`, `bool` (Yes or No), `first`, `join`, `split`, `default:text`, and `map:from=to;from=to`, which translates values (a value with no entry becomes empty, so `|default:x` can follow it): `{criticality|map:1 - most critical=C1 Business critical;2 - somewhat critical=C2 Important}`.
 
 Set `complete: false` if a run does not return everything, so nothing is flagged as no longer seen.
 

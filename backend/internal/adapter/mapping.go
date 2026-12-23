@@ -442,6 +442,19 @@ func applyFilters(v any, filters []string) any {
 			if v == nil || strings.TrimSpace(ToString(v)) == "" {
 				v = arg
 			}
+		case "map":
+			// map:from=to;from=to translates values (case and spaces at
+			// the ends ignored). A value with no entry becomes empty, so
+			// a following |default:x can supply one.
+			in := strings.ToLower(strings.TrimSpace(ToString(v)))
+			v = nil
+			for _, pair := range strings.Split(arg, ";") {
+				from, to, ok := strings.Cut(pair, "=")
+				if ok && strings.ToLower(strings.TrimSpace(from)) == in {
+					v = strings.TrimSpace(to)
+					break
+				}
+			}
 		}
 	}
 	return v

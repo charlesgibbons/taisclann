@@ -143,6 +143,7 @@ var migrations = []migration{
 	{"2026-12-discovery-roles", addDiscoveryRoles},
 	{"2026-12-discovery-fields", addDiscoveryFields},
 	{"2026-12-profile-fields", addDiscoveryFields},
+	{"2027-01-software-fields", addDiscoveryFields},
 }
 
 func addDiscoveryFields(ctx context.Context, s store.Store) error {

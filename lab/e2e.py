@@ -70,7 +70,11 @@ def by_name(typ, name):
 
 
 def connection(name):
-    return call("GET", "/api/connections/" + name)
+    try:
+        return call("GET", "/api/connections/" + name)
+    except SystemExit as e:  # report it as a failed check, and carry on
+        print("  ", e)
+        return {"lastRunStatus": "missing"}
 
 
 def profile(typ, name):
@@ -79,7 +83,17 @@ def profile(typ, name):
 
 
 SKIP = set(filter(None, os.environ.get("LAB_SKIP", "").split(",")))  # for running parts of the lab only
-CONNECTIONS = [c for c in ["lab-assets", "lab-entra", "lab-steampipe", "lab-cartography", "lab-app-register", "lab-patch-report"] if c not in SKIP]
+CONNECTIONS = [c for c in ["lab-assets", "lab-entra", "lab-steampipe", "lab-cartography", "lab-app-register", "lab-patch-report",
+                            "lab-servicenow", "lab-lansweeper", "lab-intune", "lab-jamf"] if c not in SKIP]
+NETWORK = ["core-sw-01", "edge-fw-01", "ward-ap-01"]
+
+
+def installs(state, name):
+    """Devices with a product in Intune and Macs in Jamf, from the world itself."""
+    graph, jamf = world.graph_and_jamf(world.APPS, state)
+    pcs = sum(d["deviceCount"] for d in graph["detectedApps"] if d["displayName"] == name)
+    macs = sum(1 for c in jamf["computers"] for a in c["applications"] if a["name"] == name + ".app")
+    return pcs, macs
 REMOVED = {"api-stg-app01", "rota-tst-app01", "Old Rota"}
 # The asset tool lists applications by the servers they run on, so Rota
 # Planner, which ran only on rota-tst-app01, rightly drops out of it too.
@@ -114,6 +128,10 @@ def check_base():
     check(len(pending) >= 50, f"{len(pending)} items to review (50 or more)")
     links = {x["name"] for x in pending if x.get("proposal") == "link"}
     check("epr-prd-app01" in links, "epr-prd-app01 proposes linking to the sample fact sheet")
+    if "lab-servicenow" in CONNECTIONS:
+        sn = {x["name"]: x.get("proposal") for x in pending if x["source"] == "lab-servicenow"}
+        check(sn.get("Electronic Patient Record") == "link", "the CMDB's Electronic Patient Record proposes linking to the sample fact sheet")
+        check("mail-prd-01" not in sn, "the CMDB's retired server is left out")
     r = call("POST", "/api/discovery/bulk", {"ids": [x["id"] for x in pending], "action": "approve"})
     check(not r["failed"], f"approved {r['done']} (failed: {r['failed'][:3]})")
 
@@ -121,6 +139,20 @@ def check_base():
     for s in world.SERVERS:
         n = s["name"] or s["id"]
         check(names.count(n) == 1, f"server {n} exists once (found {names.count(n)})")
+
+    if "lab-lansweeper" in CONNECTIONS:
+        for n in NETWORK:
+            check(len(by_name("network_device", n)) == 1, f"network device {n} exists once")
+        check(not any(x.lower().startswith("ward-pc") for x in names), "PCs scanned by Lansweeper are not servers")
+    if "lab-servicenow" in CONNECTIONS:
+        infra = {i["name"] for i in (profile("application", "EPR application server").get("patching") or {}).get("infrastructure") or []}
+        check("epr-prd-app01" in infra, f"the CMDB's runs-on relation came through ({sorted(infra)})")
+    if "lab-intune" in CONNECTIONS and "lab-jamf" in CONNECTIONS:
+        pcs, macs = installs("base", "Board Reporting")
+        inst = (profile("application", "Board Reporting").get("usage") or {}).get("installed") or {}
+        check(inst.get("total") == pcs + macs and pcs and macs, f"Board Reporting is installed on {pcs} PCs and {macs} Macs ({inst})")
+        for junk in ["Microsoft Visual C++ 2015-2022 Redistributable (x64)", "Rare Tool", "Safari"]:
+            check(not by_name("application", junk), f"{junk} is left out of the register")
 
     p = profile("application", "Patient Portal")
     state["portalUsers"] = (p.get("usage") or {}).get("activeUsers") or 0
@@ -147,6 +179,15 @@ def check_changed():
     renamed = any(d["data"].get("vendor") == "Example Payroll Group" for d in payroll) or any(
         x["name"] == "Payroll" and "vendor" in (x.get("conflicts") or {}) for x in conflicts)
     check(renamed, "Payroll's renamed supplier came through")
+    if "lab-intune" in CONNECTIONS:
+        pcs, _ = installs("changed", "Electronic Patient Record Client")
+        epr = by_name("application", "Electronic Patient Record Client")
+        v = epr[0]["data"].get("installedVersions") if epr else None
+        check(v == f"2026.3 ({pcs})", f"the EPR client's upgrade shows in its installed versions ({v})")
+    if "lab-jamf" in CONNECTIONS:
+        br = by_name("application", "Board Reporting")
+        v = br[0]["data"].get("installedMacVersions") if br else None
+        check(v == "3.2 (6)", f"Board Reporting's Mac update came through ({v})")
     check(not items("missing"), "nothing is flagged as no longer seen")
 
 
@@ -160,11 +201,11 @@ def check_removed():
 
 
 def check_broken():
-    for name in [c for c in ["lab-assets", "lab-steampipe", "lab-cartography"] if c not in SKIP]:
+    for name in [c for c in ["lab-assets", "lab-steampipe", "lab-cartography", "lab-lansweeper"] if c not in SKIP]:
         c = connection(name)
         warned = bool((c.get("runs") or [{}])[0].get("warnings"))
         check(c.get("lastRunStatus") == "suspect" and warned, f"{name} is marked suspect, with a warning ({c.get('lastRunStatus')})")
-    for name in [c for c in ["lab-entra", "lab-app-register", "lab-patch-report"] if c not in SKIP]:
+    for name in [c for c in ["lab-entra", "lab-app-register", "lab-patch-report", "lab-servicenow", "lab-intune", "lab-jamf"] if c not in SKIP]:
         check(connection(name).get("lastRunStatus") == "ok", f"{name} still ran normally")
     missing = sorted({x["name"] for x in items("missing")})
     check(missing == state.get("missing"), f"the broken runs flagged nothing more ({missing})")

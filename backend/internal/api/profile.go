@@ -167,8 +167,25 @@ func (s *Server) buildProfile(ctx context.Context, typ string, data map[string]a
 	}
 	usage["history"] = hist
 
-	// Departments: "used by" and "owned by" organisations, with user counts.
+	// Software installed on managed devices (Intune) and Macs (Jamf).
+	if n, ok := num(data["installedDevices"]); ok || data["installedMacs"] != nil {
+		macs, _ := num(data["installedMacs"])
+		usage["installed"] = map[string]any{"devices": n, "macs": macs, "total": n + macs,
+			"versions": data["installedVersions"], "macVersions": data["installedMacVersions"]}
+	}
+
+	// Departments: "used by" and "owned by" organisations, with user counts
+	// (from sign-ins) and device counts (from device management).
 	counts, _ := data["departmentUsers"].(map[string]any)
+	devices := map[string]float64{}
+	for _, f := range []string{"departmentDevices", "departmentMacs"} {
+		m, _ := data[f].(map[string]any)
+		for d, v := range m {
+			if n, ok := num(v); ok {
+				devices[d] += n
+			}
+		}
+	}
 	depts := []map[string]any{}
 	owners := []map[string]any{}
 	for _, r := range rels {
@@ -181,6 +198,9 @@ func (s *Server) buildProfile(ctx context.Context, typ string, data map[string]a
 			if n, ok := num(counts[r.OtherName]); ok {
 				entry["users"] = n
 			}
+			if n, ok := devices[r.OtherName]; ok {
+				entry["devices"] = n
+			}
 			depts = append(depts, entry)
 		case r.Type == "owned_by" && r.Direction == "out":
 			owners = append(owners, entry)
@@ -189,6 +209,10 @@ func (s *Server) buildProfile(ctx context.Context, typ string, data map[string]a
 	sort.Slice(depts, func(i, j int) bool {
 		a, _ := num(depts[i]["users"])
 		b, _ := num(depts[j]["users"])
+		if a == b {
+			a, _ = num(depts[i]["devices"])
+			b, _ = num(depts[j]["devices"])
+		}
 		if a != b {
 			return a > b
 		}

@@ -27,10 +27,21 @@ import (
 //	    query: {limit: 500}
 //	    items: data              # where the list is in each response
 //	    paginate:
-//	      type: next-url         # next-url | link-header | offset | page | cursor | none
-//	      path: links.next       # next-url and cursor: where the next URL or cursor is
+//	      type: next-url         # next-url | link-header | offset | page | cursor | body-cursor | none
+//	      path: links.next       # next-url, cursor, body-cursor: where the next URL or cursor is
 //	      param: offset          # offset, page and cursor: the query parameter
-//	      size: 500              # offset: page size
+//	      size: 500              # offset and page: page size
+//	      start: 0               # page: the first page number (default 1)
+//	      set:                   # body-cursor: body fields to set for the next page;
+//	        variables.page.cursor: "{cursor}"   # "{cursor}" is replaced
+//	  - name: links              # a lookup: its rows are not mapped, but joined
+//	    path: /api/v1/links      # onto other requests' rows first
+//	    lookup: true
+//	    items: data
+//	  - name: hosts
+//	    path: /api/v1/hosts
+//	    join:                    # row.linked = the "to" of every links row
+//	      - {request: links, from: from, on: id, value: to, as: linked}   # whose "from" equals this row's id (comma-separated)
 //	items:                       # mapping rules, as for files
 //	  - from: assets
 //	    type: server
@@ -91,13 +102,26 @@ type restRequest struct {
 	Body     any               `json:"body"`
 	Items    string            `json:"items"`
 	Paginate struct {
-		Type  string `json:"type"`
-		Path  string `json:"path"`
-		Param string `json:"param"`
-		Size  int    `json:"size"`
-		Start int    `json:"start"`
+		Type  string         `json:"type"`
+		Path  string         `json:"path"`
+		Param string         `json:"param"`
+		Size  int            `json:"size"`
+		Start *int           `json:"start"`
+		Set   map[string]any `json:"set"`
 	} `json:"paginate"`
-	MaxPages int `json:"maxPages"`
+	MaxPages int        `json:"maxPages"`
+	Lookup   bool       `json:"lookup"`
+	Join     []restJoin `json:"join"`
+}
+
+// restJoin adds to each row of a request the Value of every row of a lookup
+// request whose From equals this row's On, comma-separated, as field As.
+type restJoin struct {
+	Request string `json:"request"`
+	From    string `json:"from"`
+	On      string `json:"on"`
+	Value   string `json:"value"`
+	As      string `json:"as"`
 }
 
 type restDefinition struct {
@@ -123,6 +147,28 @@ func parseRestDefinition(text string) (restDefinition, error) {
 		}
 		if m := strings.ToUpper(r.Method); m != "" && m != "GET" && m != "POST" {
 			return d, fmt.Errorf("request %s: only GET and POST are allowed (POST for query APIs such as GraphQL)", d.Requests[i].Name)
+		}
+		if r.Paginate.Type == "body-cursor" && (r.Paginate.Path == "" || len(r.Paginate.Set) == 0 || strings.ToUpper(r.Method) != "POST") {
+			return d, fmt.Errorf("request %s: body-cursor paging needs method POST, a path to the cursor and the body fields to set", d.Requests[i].Name)
+		}
+	}
+	lookups := map[string]bool{}
+	for _, r := range d.Requests {
+		if r.Lookup {
+			lookups[r.Name] = true
+		}
+	}
+	for _, r := range d.Requests {
+		for _, j := range r.Join {
+			if !lookups[j.Request] {
+				return d, fmt.Errorf("request %s: joins %q, which is not a lookup request", r.Name, j.Request)
+			}
+			if j.From == "" || j.On == "" || j.Value == "" || j.As == "" {
+				return d, fmt.Errorf("request %s: a join needs request, from, on, value and as", r.Name)
+			}
+		}
+		if r.Lookup && len(r.Join) > 0 {
+			return d, fmt.Errorf("request %s: a lookup cannot itself join", r.Name)
 		}
 	}
 	return d, d.Mapping.Check()
@@ -184,7 +230,8 @@ func (c *restClient) resolve(ref string) (*url.URL, error) {
 			return nil, err
 		}
 	} else if strings.HasPrefix(ref, "/") && c.base.Path != "" && !strings.HasPrefix(ref, c.base.Path) {
-		u.Path = strings.TrimRight(c.base.Path, "/") + ref
+		// Keep the base URL's path, and the reference's own query string.
+		u.Path = strings.TrimRight(c.base.Path, "/") + u.Path
 	}
 	if u.Host != c.base.Host || u.Scheme != c.base.Scheme {
 		return nil, fmt.Errorf("refusing to follow %s: it is not on %s", u.Redacted(), c.base.Host)
@@ -192,14 +239,14 @@ func (c *restClient) resolve(ref string) (*url.URL, error) {
 	return u, nil
 }
 
-func (c *restClient) do(ctx context.Context, r restRequest, u *url.URL) (any, http.Header, error) {
+func (c *restClient) do(ctx context.Context, r restRequest, u *url.URL, payload any) (any, http.Header, error) {
 	method := strings.ToUpper(r.Method)
 	if method == "" {
 		method = "GET"
 	}
 	var body io.Reader
-	if r.Body != nil && method == "POST" {
-		b, _ := json.Marshal(r.Body)
+	if payload != nil && method == "POST" {
+		b, _ := json.Marshal(payload)
 		body = bytes.NewReader(b)
 	}
 	for attempt := 0; ; attempt++ {
@@ -240,8 +287,8 @@ func (c *restClient) do(ctx context.Context, r restRequest, u *url.URL) (any, ht
 				return nil, nil, ctx.Err()
 			case <-time.After(wait):
 			}
-			if r.Body != nil && method == "POST" {
-				b, _ := json.Marshal(r.Body)
+			if payload != nil && method == "POST" {
+				b, _ := json.Marshal(payload)
 				body = bytes.NewReader(b)
 			}
 			continue
@@ -272,6 +319,11 @@ func (c *restClient) fetch(ctx context.Context, r restRequest, maxRows int, fn f
 		q.Set(k, adapter.ToString(v))
 	}
 	p := r.Paginate
+	start := 1
+	if p.Start != nil {
+		start = *p.Start
+	}
+	payload := r.Body
 	switch p.Type {
 	case "offset":
 		if p.Param == "" {
@@ -282,19 +334,24 @@ func (c *restClient) fetch(ctx context.Context, r restRequest, maxRows int, fn f
 		if p.Param == "" {
 			p.Param = "page"
 		}
-		if p.Start == 0 {
-			p.Start = 1
-		}
-		q.Set(p.Param, strconv.Itoa(p.Start))
+		q.Set(p.Param, strconv.Itoa(start))
 	}
 	u.RawQuery = q.Encode()
 	maxPages := r.MaxPages
 	if maxPages <= 0 {
 		maxPages = 1000
 	}
-	rows, offset, page := 0, 0, p.Start
+	rows, offset, page := 0, 0, start
+	// A page shorter than asked for is the last, unless the server caps
+	// its pages below the size asked for: then only a page shorter than
+	// the largest seen, or an empty one, is.
+	largest := 0
+	last := func(n int) bool {
+		largest = max(largest, n)
+		return n == 0 || (p.Size > 0 && n < min(p.Size, largest))
+	}
 	for n := 0; n < maxPages; n++ {
-		doc, hdr, err := c.do(ctx, r, u)
+		doc, hdr, err := c.do(ctx, r, u, payload)
 		if err != nil {
 			return err
 		}
@@ -326,7 +383,7 @@ func (c *restClient) fetch(ctx context.Context, r restRequest, maxRows int, fn f
 		case "link-header":
 			next = nextLink(hdr.Get("Link"))
 		case "offset":
-			if len(list) == 0 || (p.Size > 0 && len(list) < p.Size) {
+			if last(len(list)) {
 				return nil
 			}
 			offset += len(list)
@@ -335,7 +392,7 @@ func (c *restClient) fetch(ctx context.Context, r restRequest, maxRows int, fn f
 			u.RawQuery = q.Encode()
 			continue
 		case "page":
-			if len(list) == 0 || (p.Size > 0 && len(list) < p.Size) {
+			if last(len(list)) {
 				return nil
 			}
 			page++
@@ -352,6 +409,15 @@ func (c *restClient) fetch(ctx context.Context, r restRequest, maxRows int, fn f
 			q.Set(p.Param, cur)
 			u.RawQuery = q.Encode()
 			continue
+		case "body-cursor":
+			cur := adapter.ToString(adapter.LookupPath(doc, p.Path))
+			if cur == "" || len(list) == 0 {
+				return nil
+			}
+			if payload, err = withCursor(payload, p.Set, cur); err != nil {
+				return fmt.Errorf("request %s: %v", r.Name, err)
+			}
+			continue
 		}
 		if next == "" {
 			return nil
@@ -361,6 +427,72 @@ func (c *restClient) fetch(ctx context.Context, r restRequest, maxRows int, fn f
 		}
 	}
 	return fmt.Errorf("request %s: stopped after %d pages (raise maxPages if this is expected)", r.Name, maxPages)
+}
+
+// withCursor returns a copy of body with each dotted path in set given its
+// value, "{cursor}" in a value being replaced by cur.
+func withCursor(body any, set map[string]any, cur string) (any, error) {
+	b, _ := json.Marshal(body)
+	var out map[string]any
+	if err := json.Unmarshal(b, &out); err != nil || out == nil {
+		return nil, errors.New("body-cursor paging needs a JSON object body")
+	}
+	for path, v := range set {
+		if s, ok := v.(string); ok {
+			v = strings.ReplaceAll(s, "{cursor}", cur)
+		}
+		m := out
+		parts := strings.Split(path, ".")
+		for _, k := range parts[:len(parts)-1] {
+			next, ok := m[k].(map[string]any)
+			if !ok {
+				next = map[string]any{}
+				m[k] = next
+			}
+			m = next
+		}
+		m[parts[len(parts)-1]] = v
+	}
+	return out, nil
+}
+
+// loadLookups fetches the rows of every lookup request, by request name.
+func (c *restClient) loadLookups(ctx context.Context, def restDefinition) (map[string][]map[string]any, error) {
+	out := map[string][]map[string]any{}
+	for _, r := range def.Requests {
+		if !r.Lookup {
+			continue
+		}
+		rows := []map[string]any{}
+		if err := c.fetch(ctx, r, 0, func(row map[string]any) error { rows = append(rows, row); return nil }); err != nil {
+			return nil, err
+		}
+		out[r.Name] = rows
+	}
+	return out, nil
+}
+
+// joiner applies a request's joins to its rows.
+func joiner(r restRequest, lookups map[string][]map[string]any) func(map[string]any) {
+	if len(r.Join) == 0 {
+		return func(map[string]any) {}
+	}
+	type index map[string][]string
+	idx := make([]index, len(r.Join))
+	for i, j := range r.Join {
+		idx[i] = index{}
+		for _, row := range lookups[j.Request] {
+			from := adapter.ToString(adapter.LookupPath(row, j.From))
+			if v := adapter.ToString(adapter.LookupPath(row, j.Value)); from != "" && v != "" {
+				idx[i][from] = append(idx[i][from], v)
+			}
+		}
+	}
+	return func(row map[string]any) {
+		for i, j := range r.Join {
+			row[j.As] = strings.Join(idx[i][adapter.ToString(adapter.LookupPath(row, j.On))], ",")
+		}
+	}
 }
 
 func nextLink(h string) string {
@@ -379,13 +511,18 @@ func nextLink(h string) string {
 }
 
 func (restAdapter) Check(ctx context.Context, cfg adapter.Config) []adapter.Check {
-	ctx, cancel := withTimeout(ctx, time.Minute)
-	defer cancel()
 	def, err := parseRestDefinition(cfg.String("definition"))
 	if err != nil {
 		return []adapter.Check{{Name: "Definition", OK: false, Detail: err.Error()}}
 	}
-	out := []adapter.Check{{Name: "Definition", OK: true, Detail: fmt.Sprintf("%d request(s), %d mapping rule(s)", len(def.Requests), len(def.Items))}}
+	return restCheck(ctx, cfg, def, []adapter.Check{{Name: "Definition", OK: true, Detail: fmt.Sprintf("%d request(s), %d mapping rule(s)", len(def.Requests), len(def.Items))}})
+}
+
+// restCheck connects and asks each request for one row. Adapters built on
+// the REST adapter use it with their own definition.
+func restCheck(ctx context.Context, cfg adapter.Config, def restDefinition, out []adapter.Check) []adapter.Check {
+	ctx, cancel := withTimeout(ctx, time.Minute)
+	defer cancel()
 	c, err := newRestClient(ctx, cfg)
 	if err != nil {
 		return append(out, adapter.Check{Name: "Connect", OK: false, Detail: err.Error()})
@@ -407,13 +544,28 @@ func (restAdapter) Collect(ctx context.Context, cfg adapter.Config, out adapter.
 	if err != nil {
 		return adapter.Result{}, err
 	}
+	return restCollect(ctx, cfg, def, out)
+}
+
+// restCollect runs a definition: lookups first, then each request's rows,
+// joined and mapped.
+func restCollect(ctx context.Context, cfg adapter.Config, def restDefinition, out adapter.Emitter) (adapter.Result, error) {
 	c, err := newRestClient(ctx, cfg)
 	if err != nil {
 		return adapter.Result{}, err
 	}
+	lookups, err := c.loadLookups(ctx, def)
+	if err != nil {
+		return adapter.Result{}, err
+	}
 	for _, r := range def.Requests {
+		if r.Lookup {
+			continue
+		}
 		m := def.Mapping.For(r.Name)
+		join := joiner(r, lookups)
 		err := c.fetch(ctx, r, 0, func(row map[string]any) error {
+			join(row)
 			items, err := m.Apply(row)
 			if err != nil {
 				return err

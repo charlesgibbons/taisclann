@@ -2,6 +2,32 @@
 
 Notable changes to Taisclann. Versions follow [semantic versioning](https://semver.org); until 1.0, a minor version (0.x) can include changes that need action when upgrading, and its notes say what.
 
+## [Unreleased]
+
+### New discovery sources
+
+- **ServiceNow CMDB**: servers, applications, business applications (criticality mapped to C1 to C4) and databases, with what runs on what. Retired CIs are left out, and an encoded query can narrow every table.
+- **Lansweeper**: servers and network devices (switches, routers, firewalls, access points) from a site, through its Data API.
+- **Microsoft Intune** and **Jamf Pro**: the software installed across managed devices and Macs, with how many devices have it, the versions in use and the departments that use it. Runtimes, drivers, updates, Apple's own apps and one-off installs are left out. The application profile shows installs, and departments by device count when there are no sign-ins.
+- **Steampipe** presets for AWS Route 53 DNS records and Google Cloud SQL instances.
+
+### Discovery
+
+- REST definitions can join a *lookup* request's rows onto another's (for relationships kept in a table of their own), page with a cursor in a POST body (GraphQL), and number pages from 0.
+- Mappings have a `map:` filter to translate values.
+- A run with one type far below its last count is treated as broken as a whole: nothing from it is flagged as no longer seen.
+
+### Fixes
+
+- REST paging read only the first page from servers that cap the page size below what was asked for.
+- A REST base URL with a path (such as `https://host/jamf`) lost the request's query string.
+- The application profile's department bars were empty, and an application without sign-in data showed "active users" with no number.
+- Discovery's per-department counts no longer appear as raw attributes on the fact sheet's overview.
+
+### Upgrading
+
+Nothing to do: new fields are added to existing metamodels when Taisclann starts.
+
 ## [0.1.0] - 2026-12-23
 
 The first release.

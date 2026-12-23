@@ -203,7 +203,10 @@ export default function FactSheet() {
 
   if (!doc || !type) return <div>{error ? <ErrorNote error={error} /> : <p className="muted">Loading…</p>}</div>
 
-  const extra = Object.keys(doc.data).filter((k) => !type.fields.some((f) => f.key === k))
+  // Discovery's per-department counts are shown on the profile tab (and in
+  // the JSON), not as raw attributes here.
+  const profileOnly = ['departmentUsers', 'departmentDevices', 'departmentMacs', 'activeUsersPeriodDays']
+  const extra = Object.keys(doc.data).filter((k) => !type.fields.some((f) => f.key === k) && !profileOnly.includes(k))
   const grouped = relationTypes
     .map((rt) => ({ rt, items: relations.filter((r) => r.type === rt.key) }))
     .filter((g) => g.items.length > 0)

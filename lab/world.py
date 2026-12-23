@@ -19,7 +19,10 @@ States:
 
 It writes, for the mock services and the collector to read:
     /lab/run/assets.json, applications.json   the mock asset API (REST adapter)
-    /lab/run/graph.json                       the mock Microsoft Graph (Entra ID adapter)
+    /lab/run/graph.json                       the mock Microsoft Graph (Entra ID and Intune adapters)
+    /lab/run/servicenow.json                  the mock ServiceNow CMDB tables
+    /lab/run/lansweeper.json                  the mock Lansweeper site's assets
+    /lab/run/jamf.json                        the mock Jamf Pro inventory
     /lab/run/steampipe.sql                    tables for the fake Steampipe (Postgres)
     /lab/run/cartography.cypher               the Cartography graph (Neo4j)
     /inputs/lab/applications.csv, patch-report.csv   spreadsheets (file adapter)
@@ -150,7 +153,7 @@ def users_for(apps):
         for _ in range(count):
             n += 1
             uid = f"u{n:03d}"
-            users.append({"id": uid, "department": dept})
+            users.append({"id": uid, "userPrincipalName": f"{uid}@example-trust.nhs.uk", "department": dept})
             by_dept.setdefault(dept, []).append(uid)
     sign_ins = []
     for i, a in enumerate(apps):
@@ -182,6 +185,101 @@ def write_graph(apps):
     sps.append({"id": "sp-mi", "appId": "app-mi", "displayName": "backup-identity", "servicePrincipalType": "ManagedIdentity"})
     users, sign_ins = users_for(apps)
     return {"servicePrincipals": sps, "users": users, "signIns": sign_ins}
+
+
+def graph_and_jamf(apps, state):
+    g = write_graph(apps)
+    g["detectedApps"], jamf = software(g["users"], state)
+    return g, jamf
+
+
+# ---- CMDB, inventory and device management --------------------------------
+
+def write_servicenow(servers):
+    """The trust's CMDB: on-premises servers, with a retired one that should
+    be filtered out, the applications on them and what runs on what."""
+    def ci(name):
+        return "sn-" + name
+    srv = [{"sys_id": ci(s["name"]), "name": s["name"].upper(), "ip_address": s["ip"], "os": s["os"], "os_version": "",
+            "serial_number": s["serial"], "cpu_count": "4", "location": "Example Hospital data centre", "used_for": "Production",
+            "support_group": "Infrastructure", "virtual": "true" if s["serial"].startswith("VM-") else "false", "install_status": "1"}
+           for s in servers if s["cloud"] is None]
+    srv.append({"sys_id": ci("mail-prd-01"), "name": "MAIL-PRD-01", "os": "Windows Server 2012 R2", "serial_number": "CZ1201OLD",
+                "virtual": "false", "install_status": "7"})  # retired: not read by default
+    names = {s["name"] for s in servers}
+    appl = [{"sys_id": ci("epr-app"), "name": "EPR application server", "version": "2026.3", "manufacturer": "Example Health Systems",
+             "support_group": "Clinical Systems", "install_status": "1"},
+            {"sys_id": ci("int-app"), "name": "Integration Engine runtime", "version": "11.4", "manufacturer": "Example NHS Trust",
+             "support_group": "Integration", "install_status": "1"}]
+    business = [{"sys_id": ci("ba-epr"), "name": "Electronic Patient Record", "business_criticality": "1 - most critical",
+                 "owned_by": "Chief Clinical Information Officer", "it_application_owner": "Clinical Systems", "install_status": "1"},
+                {"sys_id": ci("ba-int"), "name": "Integration Engine", "business_criticality": "2 - somewhat critical",
+                 "owned_by": "Head of Digital", "install_status": "1"}]
+    dbs = [{"sys_id": ci("epr-db"), "name": "EPRPROD", "sys_class_name": "Oracle Instance", "version": "19c", "support_group": "Database team",
+            "install_status": "1"}]
+    rels = [(ci("epr-app"), "epr-prd-app01"), (ci("int-app"), "int-prd-app01"), (ci("epr-db"), "epr-prd-db01")]
+    return {"cmdb_ci_server": srv, "cmdb_ci_appl": appl, "cmdb_ci_business_app": business, "cmdb_ci_db_instance": dbs,
+            "cmdb_rel_ci": [{"parent": p, "child": ci(c), "type": "Runs on::Runs"} for p, c in rels if c in names]}
+
+
+def write_lansweeper(servers, state):
+    """What Lansweeper scanned: on-premises servers, network kit and PCs."""
+    assets = [{"key": "ls-" + s["name"], "assetBasicInfo": {"name": s["name"].upper(), "type": "Windows" if "Windows" in s["os"] else "Linux",
+               "ipAddress": s["ip"], "lastSeen": days_ago(1).isoformat() + "T06:00:00Z"},
+               "operatingSystem": {"caption": ("Microsoft " + s["os"] + " Standard") if "Windows" in s["os"] else s["os"], "version": ""},
+               "assetCustom": {"serialNumber": s["serial"], "location": "Example Hospital data centre"}}
+              for s in servers if s["cloud"] is None]
+    for name, typ, make, model, fw, ip in [("core-sw-01", "Switch", "Cisco", "C9300-48P", "17.9.4", "10.0.0.2"),
+                                           ("edge-fw-01", "Firewall", "Fortinet", "FortiGate 100F", "7.2.8", "10.0.0.1"),
+                                           ("ward-ap-01", "Access Point", "Aruba", "AP-515", "8.10.0.9", "10.0.3.10")]:
+        assets.append({"key": "ls-" + name, "assetBasicInfo": {"name": name, "type": typ, "ipAddress": ip},
+                       "assetCustom": {"manufacturer": make, "model": model, "firmwareVersion": fw, "location": "Example Hospital"}})
+    for i in range(1, 4):  # PCs: not servers, so left out
+        assets.append({"key": f"ls-ward-pc-{i:02d}", "assetBasicInfo": {"name": f"WARD-PC-{i:02d}", "type": "Windows"},
+                       "operatingSystem": {"caption": "Microsoft Windows 11 Enterprise"}})
+    if state == "broken":
+        assets = assets[:1]  # a lost permission
+    return {"assets": assets}
+
+
+def software(users, state):
+    """Windows PCs in Intune and Macs in Jamf, by user, with their software.
+    Returns (detectedApps with their devices) for Graph and Jamf's inventory."""
+    by_dept = {}
+    for u in users:
+        by_dept.setdefault(u["department"], []).append(u)
+    epr_new = 29 if state != "base" else 25  # changed: more clinical PCs on the new version
+    windows = []  # (user, [(name, version, publisher)])
+    for dept, people in by_dept.items():
+        if dept == "Digital Services":
+            continue  # they use Macs
+        for i, u in enumerate(people):
+            apps = [("Adobe Acrobat Reader", "24.004", "Adobe"), ("Microsoft Visual C++ 2015-2022 Redistributable (x64)", "14.40", "Microsoft Corporation")]
+            if dept in ("Clinical Services", "Pharmacy"):
+                apps.append(("Electronic Patient Record Client", "2026.3" if (dept == "Clinical Services" and i < epr_new) or state != "base" else "2026.2", "Example Health Systems"))
+            if dept == "Finance":
+                apps.append(("Board Reporting", "3.1", "Example NHS Trust"))
+            if u["id"] == "u001":
+                apps.append(("Rare Tool", "0.9", "Someone"))
+            windows.append((u, apps))
+    detected = {}
+    for u, apps in windows:
+        for name, version, publisher in apps:
+            d = detected.setdefault((name, version), {"id": f"da-{len(detected) + 1:03d}", "displayName": name, "version": version,
+                                                       "publisher": publisher, "devices": []})
+            d["devices"].append({"id": "pc-" + u["id"], "deviceName": "PC-" + u["id"].upper(), "userPrincipalName": u["userPrincipalName"]})
+    for d in detected.values():
+        d["deviceCount"] = len(d["devices"])
+    macs = []
+    for i, u in enumerate(by_dept.get("Digital Services", [])):
+        apps = [{"name": "Safari.app", "version": "18.2", "bundleId": "com.apple.Safari"},
+                {"name": "Visual Studio Code.app", "version": "1.96", "bundleId": "com.microsoft.VSCode"}]
+        if i < 6:
+            apps.append({"name": "Board Reporting.app", "version": "3.2" if state != "base" else "3.1", "bundleId": "uk.nhs.example.board"})
+        macs.append({"id": str(100 + i), "general": {"name": "MAC-" + u["id"].upper()}, "userAndLocation": {"departmentId": "7"},
+                     "applications": apps})
+    jamf = {"computers": macs, "departments": [{"id": "7", "name": "Digital Services"}, {"id": "8", "name": "Unused department"}]}
+    return list(detected.values()), jamf
 
 
 def write_assets(servers, apps, state):
@@ -313,10 +411,14 @@ def main():
     servers, apps, dbs, extra = apply_state(state)
     os.makedirs(RUN, exist_ok=True)
     assets, applications = write_assets(servers, apps, state)
+    graph, jamf = graph_and_jamf(apps, state)
     files = {
         "assets.json": json.dumps({"data": assets}, indent=1),
         "applications.json": json.dumps({"data": applications}, indent=1),
-        "graph.json": json.dumps(write_graph(apps), indent=1),
+        "graph.json": json.dumps(graph, indent=1),
+        "servicenow.json": json.dumps(write_servicenow(servers), indent=1),
+        "lansweeper.json": json.dumps(write_lansweeper(servers, state), indent=1),
+        "jamf.json": json.dumps(jamf, indent=1),
         "steampipe.sql": write_steampipe(servers, dbs, state),
         "cartography.cypher": write_cartography(servers, dbs, state),
         "state.txt": state + "\n",

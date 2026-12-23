@@ -142,3 +142,49 @@ connections:
               name: "{Hostname|lower}"
               os: "{OS}"
               lastPatched: "{Last patched|date}"
+
+  - name: lab-servicenow
+    displayName: ServiceNow CMDB (lab mock)
+    adapter: servicenow
+    schedule: 24h
+    settings:
+      instanceUrl: http://lab-mock:8080/servicenow
+      allowHttp: true
+      auth: basic
+      username: lab-sn-user
+    secretEnv:
+      password: LAB_SN_PASSWORD
+
+  - name: lab-lansweeper
+    displayName: Lansweeper (lab mock)
+    adapter: lansweeper
+    schedule: 24h
+    settings:
+      apiUrl: http://lab-mock:8080/lansweeper
+      allowHttp: true
+      siteId: lab-site-1
+    secretEnv:
+      token: LAB_LANSWEEPER_TOKEN
+
+  - name: lab-intune
+    displayName: Intune (lab mock)
+    adapter: intune
+    schedule: 24h
+    settings:
+      tenantId: 11111111-2222-3333-4444-555555555555
+      clientId: lab-client-id
+      authorityUrl: http://lab-mock:8080/login
+      graphUrl: http://lab-mock:8080/graph
+    secretEnv:
+      clientSecret: LAB_GRAPH_CLIENT_SECRET
+
+  - name: lab-jamf
+    displayName: Jamf Pro (lab mock)
+    adapter: jamf
+    schedule: 24h
+    settings:
+      url: http://lab-mock:8080/jamf
+      allowHttp: true
+      clientId: lab-jamf-client
+    secretEnv:
+      clientSecret: LAB_JAMF_CLIENT_SECRET

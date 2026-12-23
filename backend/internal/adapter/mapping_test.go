@@ -177,3 +177,21 @@ func TestValidate(t *testing.T) {
 		t.Fatalf("list = %v", got)
 	}
 }
+
+func TestMapFilter(t *testing.T) {
+	m, err := ParseMapping(`items:
+  - type: application
+    key: "{id}"
+    fields:
+      name: "{id}"
+      criticality: "{crit|map:1 - most critical=C1 Business critical;2 - somewhat critical=C2 Important|default:C3 Supporting}"`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for in, want := range map[string]string{"1 - most critical": "C1 Business critical", " 2 - Somewhat Critical ": "C2 Important", "4 - not critical": "C3 Supporting"} {
+		items, err := m.Apply(map[string]any{"id": "x", "crit": in})
+		if err != nil || len(items) != 1 || items[0].Data["criticality"] != want {
+			t.Fatalf("%q: %v %v", in, items, err)
+		}
+	}
+}

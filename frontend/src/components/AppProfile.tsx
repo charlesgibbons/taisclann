@@ -26,8 +26,11 @@ export interface Profile {
     oldestInfrastructurePatch?: string
     infrastructure: { id: string; type: string; name: string; os?: string; lastPatched?: string; relation: string }[]
   }
-  usage: { activeUsers?: number; periodDays?: number; lastUsed?: string; history: { date: string; value: number }[] }
-  departments: { id?: string; name: string; users?: number; source: string; pending: boolean }[]
+  usage: {
+    activeUsers?: number; periodDays?: number; lastUsed?: string; history: { date: string; value: number }[]
+    installed?: { devices: number; macs: number; total: number; versions?: string; macVersions?: string }
+  }
+  departments: { id?: string; name: string; users?: number; devices?: number; source: string; pending: boolean }[]
   owners: { id?: string; name: string; source: string; pending: boolean }[]
   functions: { id?: string; name: string; level?: string; source: string }[]
   interactions: ProfileRel[]
@@ -89,7 +92,13 @@ function Trend({ points }: { points: { date: string; value: number }[] }) {
 }
 
 export default function AppProfile({ p, underReview }: { p: Profile; underReview?: boolean }) {
-  const maxUsers = Math.max(1, ...p.departments.map((d) => d.users ?? 0))
+  // Bars show active users (sign-ins) where any department has them, and
+  // otherwise devices with the software installed.
+  const byUsers = p.departments.some((d) => d.users !== undefined)
+  const measure = (d: Profile['departments'][number]) => (byUsers ? d.users : d.devices)
+  const measured = p.departments.filter((d) => measure(d) !== undefined)
+  const maxBar = Math.max(1, ...measured.map((d) => measure(d) ?? 0))
+  const inst = p.usage.installed
   const pt = p.patching
   return (
     <div className="profile-grid">
@@ -116,32 +125,40 @@ export default function AppProfile({ p, underReview }: { p: Profile; underReview
 
       <section className="card">
         <div className="card-head"><h2>Usage</h2></div>
-        {p.usage.activeUsers !== undefined ? (
+        {p.usage.activeUsers != null ? (
           <div className="usage-head">
             <div><span className="big-num">{p.usage.activeUsers}</span> active users{p.usage.periodDays ? ` in the last ${p.usage.periodDays} days` : ''}</div>
             {p.usage.lastUsed && <div className="muted small">Last used {fmtDate(p.usage.lastUsed)}</div>}
           </div>
-        ) : <p className="muted">No usage reported yet. Single sign-on logs (Entra ID, Okta) give active users and last use.</p>}
+        ) : !inst && <p className="muted">No usage reported yet. Single sign-on logs (Entra ID, Okta) give active users and last use; device management (Intune, Jamf) gives installs.</p>}
         <Trend points={p.usage.history} />
+        {inst && (
+          <dl className="facts">
+            <dt>Installed on</dt>
+            <dd>{inst.total} device{inst.total === 1 ? '' : 's'}{inst.devices > 0 && inst.macs > 0 && <span className="muted"> ({inst.devices} managed by Intune, {inst.macs} Macs)</span>}</dd>
+            {inst.versions && <><dt>Versions{inst.macVersions ? ' (Intune)' : ''}</dt><dd>{inst.versions}</dd></>}
+            {inst.macVersions && <><dt>Versions{inst.versions ? ' (Macs)' : ''}</dt><dd>{inst.macVersions}</dd></>}
+          </dl>
+        )}
       </section>
 
       <section className="card">
         <div className="card-head"><h2>Departments</h2></div>
         {p.departments.length === 0 && p.owners.length === 0 && <p className="muted">No departments linked{underReview ? ' by this source. You can set an owner when you approve.' : ' yet.'}</p>}
         {p.owners.length > 0 && <p><strong>Owned by</strong> {p.owners.map((o, i) => <span key={i}>{i > 0 && ', '}<Other r={{ otherType: 'organisation', otherId: o.id, otherName: o.name }} /></span>)}</p>}
-        {p.departments.some((d) => d.users !== undefined) && (
-          <div className="bars" aria-label="Active users by department">
-            {p.departments.filter((d) => d.users !== undefined).map((d) => (
+        {measured.length > 0 && (
+          <div className="bars" aria-label={byUsers ? 'Active users by department' : 'Devices with it installed, by department'}>
+            {measured.map((d) => (
               <div key={d.name} className="bar-row">
                 <span className="bar-label"><Other r={{ otherType: 'organisation', otherId: d.id, otherName: d.name }} />{d.pending && <span className="muted small"> (awaiting review)</span>}</span>
-                <span className="bar-track"><span className="bar-fill" style={{ width: `${((d.users ?? 0) / maxUsers) * 100}%` }} /></span>
-                <span className="bar-val">{d.users} users</span>
+                <span className="bar-track"><span className="bar-fill" style={{ width: `${((measure(d) ?? 0) / maxBar) * 100}%` }} /></span>
+                <span className="bar-val">{byUsers ? `${d.users} users` : `${d.devices} devices`}</span>
               </div>
             ))}
           </div>
         )}
-        {p.departments.some((d) => d.users === undefined) && (
-          <p><strong>Used by</strong> {p.departments.filter((d) => d.users === undefined).map((d, i) => <span key={d.name}>{i > 0 && ', '}<Other r={{ otherType: 'organisation', otherId: d.id, otherName: d.name }} />{d.pending && <span className="muted small"> (awaiting review)</span>}</span>)}</p>
+        {p.departments.some((d) => measure(d) === undefined) && (
+          <p><strong>Used by</strong> {p.departments.filter((d) => measure(d) === undefined).map((d, i) => <span key={d.name}>{i > 0 && ', '}<Other r={{ otherType: 'organisation', otherId: d.id, otherName: d.name }} />{d.pending && <span className="muted small"> (awaiting review)</span>}</span>)}</p>
         )}
       </section>
 

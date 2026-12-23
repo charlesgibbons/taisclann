@@ -83,6 +83,31 @@ from azure_compute_virtual_machine`,
 			rule("cloud_account", "azure:account:{subscription_id}", []string{"accountId"}, map[string]any{
 				"name": "Azure {subscription_id}", "provider": "Azure", "accountId": "{subscription_id}"}),
 		}}},
+	"aws_route53_record": {Title: "AWS Route 53 DNS records", Table: "aws_route53_record", Query: spQuery{
+		SQL: `select rtrim(name, '.') as fqdn, type, zone_id, coalesce(set_identifier, '') as set_identifier, ttl,
+  array_to_string(array(select jsonb_array_elements_text(coalesce(records, '[]'::jsonb))), ', ') as value,
+  alias_target ->> 'DNSName' as alias, account_id
+from aws_route53_record`,
+		Items: []adapter.Rule{
+			rule("dns_record", "aws:route53:{zone_id}:{fqdn}:{type}:{set_identifier}", []string{"name"}, map[string]any{
+				"name": "{fqdn|lower}", "recordType": "{type}", "value": "{value}", "alias": "{alias}", "ttl": "{ttl|number}", "zone": "{zone_id}"},
+				adapter.RelationRule{Type: "hosted_in", ToType: "cloud_account", ToKey: "aws:account:{account_id}"}),
+			rule("cloud_account", "aws:account:{account_id}", []string{"accountId"}, map[string]any{
+				"name": "AWS {account_id}", "provider": "AWS", "accountId": "{account_id}"}),
+		}}},
+	"gcp_sql_database_instance": {Title: "Google Cloud SQL instances", Table: "gcp_sql_database_instance", Query: spQuery{
+		SQL: `select name, database_version, split_part(database_version, '_', 1) as engine,
+  substr(database_version, length(split_part(database_version, '_', 1)) + 2) as engine_version,
+  state, machine_type, location, project, ip_addresses -> 0 ->> 'ipAddress' as ip
+from gcp_sql_database_instance`,
+		Items: []adapter.Rule{
+			rule("database", "gcp:sql:{project}:{name}", []string{"cloudResourceId", "name"}, map[string]any{
+				"name": "{name}", "engine": "{engine}", "engineVersion": "{engine_version}", "instanceType": "{machine_type}",
+				"endpoint": "{ip}", "cloudState": "{state}", "location": "{location}", "cloudResourceId": "{project}:{name}"},
+				adapter.RelationRule{Type: "hosted_in", ToType: "cloud_account", ToKey: "gcp:account:{project}"}),
+			rule("cloud_account", "gcp:account:{project}", []string{"accountId"}, map[string]any{
+				"name": "{project}", "provider": "Google Cloud", "accountId": "{project}"}),
+		}}},
 	"gcp_compute_instance": {Title: "Google Cloud instances", Table: "gcp_compute_instance", Query: spQuery{
 		SQL: `select id, name, machine_type_name, status, zone_name, project, self_link,
   network_interfaces -> 0 ->> 'networkIP' as private_ip

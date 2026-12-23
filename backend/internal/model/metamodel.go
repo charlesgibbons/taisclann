@@ -72,6 +72,10 @@ func DiscoveryFields(typ string) []Field {
 			{Key: "activeUsers", Label: "Active users (recent sign-ins)", Type: "number", Group: g},
 			{Key: "lastUsed", Label: "Last used", Type: "date", Group: g},
 			{Key: "lastPatched", Label: "Last patched", Type: "date", Group: g, Help: "The latest update or patch applied, from discovery or entered by hand"},
+			{Key: "installedDevices", Label: "Installed on (managed devices)", Type: "number", Group: g, Help: "From Microsoft Intune"},
+			{Key: "installedVersions", Label: "Versions installed (devices)", Type: "text", Group: g},
+			{Key: "installedMacs", Label: "Installed on (Macs)", Type: "number", Group: g, Help: "From Jamf Pro"},
+			{Key: "installedMacVersions", Label: "Versions installed (Macs)", Type: "text", Group: g},
 		}
 	case "server":
 		return []Field{

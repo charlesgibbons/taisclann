@@ -9,7 +9,10 @@ It is the same fictional organisation as Taisclann's sample data, **Example NHS 
 | `lab-steampipe` | Steampipe: AWS EC2 and RDS, Azure VMs (Postgres with tables shaped like the plugins') | Steampipe |
 | `lab-neo4j` | A Cartography graph: AWS account, instances, RDS, DNS; Azure subscription and VMs | Cartography |
 | `lab-mock` `/assets` | An asset tool such as Lansweeper: servers and the applications on them | REST API |
-| `lab-mock` `/graph` | Microsoft Entra ID: enterprise apps, users' departments, sign-ins | Entra ID |
+| `lab-mock` `/graph` | Microsoft Graph: Entra ID's enterprise apps, users' departments and sign-ins, and Intune's detected software | Entra ID, Intune |
+| `lab-mock` `/servicenow` | A ServiceNow CMDB: on-premises servers (and a retired one), applications, business applications, a database, what runs on what | ServiceNow |
+| `lab-mock` `/lansweeper` | A Lansweeper site: servers, a switch, a firewall, an access point and ward PCs | Lansweeper |
+| `lab-mock` `/jamf` | Jamf Pro: Digital Services' Macs and their apps | Jamf Pro |
 | `collector-inputs/lab/applications.csv` | The applications register spreadsheet (UK dates, a row with no ID) | File |
 | `collector-inputs/lab/patch-report.csv` | A patch report exported with semicolons | File |
 
@@ -46,6 +49,10 @@ lab/world.sh base
 | **Microsoft Entra ID** | Tenant ID `11111111-2222-3333-4444-555555555555`, Client ID `lab-client-id`, Client secret `lab-client-secret`. Advanced: sign-in endpoint `http://lab-mock:8080/login`, Graph endpoint `http://lab-mock:8080/graph`. |
 | **Steampipe** | Host `lab-steampipe`, Port `5432`, Password `lab-steampipe-password`, TLS `disable`, presets `aws_ec2_instance`, `aws_rds_db_instance`, `azure_compute_virtual_machine`. |
 | **Cartography** | Neo4j URL `http://lab-neo4j:7474`, Password `lab-neo4j-password`, clouds `aws` and `azure`. |
+| **ServiceNow CMDB** | Instance URL `http://lab-mock:8080/servicenow`, Authentication `basic`, user `lab-sn-user`, password `lab-sn-password`, Advanced → Allow plain http. |
+| **Lansweeper** | Personal access token `lab-lansweeper-token`, Site ID `lab-site-1`. Advanced: API URL `http://lab-mock:8080/lansweeper`, Allow plain http. |
+| **Microsoft Intune** | As Entra ID: Tenant ID `11111111-2222-3333-4444-555555555555`, Client ID `lab-client-id`, Client secret `lab-client-secret`, and the same two Advanced endpoints. |
+| **Jamf Pro** | Jamf Pro URL `http://lab-mock:8080/jamf`, API client ID `lab-jamf-client`, secret `lab-jamf-secret`, Advanced → Allow plain http. |
 | **CSV file** (twice) | Where is the file? *A collector reads files from a folder.* Pattern `/data/inputs/lab/applications.csv` and `/data/inputs/lab/patch-report.csv`, with the advanced mappings from `lab-app-register` and `lab-patch-report` in `collector.lab.yaml`. |
 
 On the **Preview** step, choose *Work it out per item* with *environment codes in names*, and see the servers land in Production, Staging and Development.
@@ -68,20 +75,22 @@ On the **Preview** step, choose *Work it out per item* with *environment codes i
 **After the first runs (`base`):**
 - **Discovery → To review** has about 65 items. Some propose **Link to** existing fact sheets from the sample data (`epr-prd-app01`, Patient Portal, Clinical Services); the rest are new.
 - Open **Patient Portal**: its profile combines three sources: active users and departments from Entra ID, the patch date from the spreadsheet, and the servers it runs on, with their patch dates, from the asset tool.
+- **Board Reporting** is installed on Finance's PCs (Intune) and Digital Services' Macs (Jamf): its profile adds them up, with the versions in use and departments by device. The *Electronic Patient Record Client* that Intune reports doesn't match the register's *Electronic Patient Record* by name: link it, or keep it separate, as you'd decide for real.
+- The CMDB's **Electronic Patient Record** business application links to the sample fact sheet; its retired mail server and Lansweeper's ward PCs are left out; Lansweeper adds a switch, a firewall and an access point as **network devices**.
 - **Payroll** and **Rota Planner** arrive as an application from one source and SaaS from another. Decide which is right and reject the other.
 - The register's row with no **App ID** is skipped, and `i-0a55ee55ee55ee555` has no Name tag, so it arrives under its instance ID.
 - Select all and **Approve as proposed**: the same server from three sources becomes one fact sheet, with each field showing its source.
 - **Changes to review** shows where sources disagree with the sample data, or with each other: Steampipe says `Linux/UNIX` where the asset tool says `Ubuntu 22.04`. Trust a source for a field under the connection's **Review** settings, and its value wins from then on.
 
 **`lab/world.sh changed`, then run the connections again:**
-- `portal-prd-web01` is resized and has an OS update; three servers were patched this week; Payroll's supplier is renamed; more clinical staff use Patient Portal.
+- `portal-prd-web01` is resized and has an OS update; three servers were patched this week; Payroll's supplier is renamed; more clinical staff use Patient Portal; every PC moves to the new EPR client, and the Macs get a Board Reporting update.
 - Values discovery set are updated. Values a person set are queued under **Changes to review**. The Patient Portal usage trend gains a point.
 
 **`lab/world.sh removed`:**
 - `api-stg-app01` and `rota-tst-app01` are decommissioned, and Old Rota leaves the register. They appear under **No longer seen**, and their connections' runs show them.
 
 **`lab/world.sh broken`:**
-- The asset tool and cloud inventory return only a fraction of the estate, as after a lost permission. Their runs are marked **Far fewer items than before**, with a warning, and nothing is marked as no longer seen. The other sources carry on normally.
+- The asset tool, the cloud inventory and Lansweeper return only a fraction of the estate, as after a lost permission. Their runs are marked **Far fewer items than before**, with a warning, and nothing is marked as no longer seen. The other sources carry on normally.
 
 **`lab/world.sh base`** puts everything back.
 
