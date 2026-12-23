@@ -86,6 +86,9 @@ export default function ConnectWizard() {
   const [params] = useSearchParams()
   const editName = params.get('edit')
   const fromName = params.get('from')
+  // From the set-up journey: starting values, and where to go afterwards.
+  const prefill = params.get('prefill')
+  const backTo = params.get('return') === 'setup' ? '/discovery/setup' : null
   const nav = useNavigate()
   const { types, can } = useApp()
 
@@ -121,12 +124,20 @@ export default function ConnectWizard() {
       setM(found)
       const defaults: Record<string, any> = {}
       for (const f of found.fields) if (f.default !== undefined) defaults[f.key] = f.default
-      setValues((v) => ({ ...defaults, ...v }))
+      // Starting values, for the form's own fields only, and never secrets.
+      const start: Record<string, any> = {}
+      if (prefill && !editName && !fromName) {
+        try {
+          const p = JSON.parse(prefill) as Record<string, any>
+          for (const f of found.fields) if (f.key in p && f.type !== 'secret') start[f.key] = p[f.key]
+        } catch { /* ignore a malformed prefill */ }
+      }
+      setValues((v) => ({ ...defaults, ...start, ...v }))
       if (!editName && !fromName) { setDisplay(found.title); setName((n) => n || slug(found.title)) }
     }).catch((e) => setError(e.message))
     loadCollectors()
     get<{ items: Doc[] }>('/api/fs/environment?limit=500&sort=name').then((r) => setEnvs(r.items)).catch(() => {})
-  }, [adapterName, editName, fromName, loadCollectors])
+  }, [adapterName, editName, fromName, prefill, loadCollectors])
   useEffect(() => {
     const src = editName ?? fromName
     if (!src) return
@@ -234,7 +245,7 @@ export default function ConnectWizard() {
       }
       if (existing) await put(`/api/connections/${existing.name}`, body)
       else await post('/api/connections', body)
-      nav(`/discovery/connections/${name}`)
+      nav(backTo ?? `/discovery/connections/${name}`)
     } catch (e: any) {
       setError(e.message)
     } finally {
@@ -253,7 +264,7 @@ export default function ConnectWizard() {
 
   return (
     <div>
-      <p className="small"><Link to="/discovery/connections">← Connections</Link></p>
+      <p className="small">{backTo ? <Link to={backTo}>← Discovery set-up</Link> : <Link to="/discovery/connections">← Connections</Link>}</p>
       <div className="page-head">
         <div>
           <h1>{existing ? `Edit ${existing.displayName || existing.name}` : `Connect ${m.title}`}</h1>

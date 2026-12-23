@@ -1,0 +1,301 @@
+package api
+
+import (
+	"errors"
+	"net/http"
+	"slices"
+	"sort"
+	"time"
+
+	"github.com/charlesgibbons/taisclann/backend/internal/adapter"
+	"github.com/charlesgibbons/taisclann/backend/internal/model"
+	"github.com/charlesgibbons/taisclann/backend/internal/store"
+)
+
+// The discovery set-up journey: a first-time guide from "we have these
+// tools" to discovery running and reviewed. Only the choices people make are
+// stored; every step's progress is worked out from the collectors,
+// connections, runs and review queue as they are, so the journey cannot
+// disagree with what is really set up.
+
+// A tool an organisation may have, and what to connect for it.
+type journeyTool struct {
+	Key     string         `json:"key"`
+	Label   string         `json:"label"`
+	Group   string         `json:"group"`
+	Help    string         `json:"help,omitempty"`
+	Adapter string         `json:"adapter,omitempty"` // empty: nothing to connect yet
+	Prefill map[string]any `json:"prefill,omitempty"` // starting values for the wizard
+	Order   int            `json:"-"`
+	Reason  string         `json:"-"`
+}
+
+// The catalogue, in the order the journey recommends connecting them:
+// identity first (quick, and covers SaaS), then devices, cloud, inventory and
+// the CMDB, then spreadsheets to fill the gaps.
+var journeyTools = []journeyTool{
+	{Key: "entra", Label: "Microsoft Entra ID or Microsoft 365", Group: "Identity and sign-in", Adapter: "entra", Order: 10,
+		Reason: "Quick to connect, and finds the SaaS and applications people sign in to, who uses them and by department."},
+	{Key: "okta", Label: "Okta", Group: "Identity and sign-in", Order: 11,
+		Help: "Not built in yet: a REST API connection can read Okta's applications, or connect Steampipe's Okta plugin."},
+	{Key: "intune", Label: "Microsoft Intune", Group: "Devices", Adapter: "intune", Order: 20,
+		Reason: "The software installed on Windows PCs, with versions and departments."},
+	{Key: "jamf", Label: "Jamf Pro", Group: "Devices", Adapter: "jamf", Order: 21,
+		Reason: "The software installed on Macs, with versions and departments."},
+	{Key: "aws", Label: "Amazon Web Services", Group: "Cloud", Adapter: "steampipe", Order: 30,
+		Prefill: map[string]any{"presets": []any{"aws_ec2_instance", "aws_rds_db_instance", "aws_route53_record"}},
+		Reason:  "Cloud servers, databases and DNS, through Steampipe's AWS plugin."},
+	{Key: "azure", Label: "Microsoft Azure", Group: "Cloud", Adapter: "steampipe", Order: 31,
+		Prefill: map[string]any{"presets": []any{"azure_compute_virtual_machine"}},
+		Reason:  "Virtual machines, through Steampipe's Azure plugin."},
+	{Key: "gcp", Label: "Google Cloud", Group: "Cloud", Adapter: "steampipe", Order: 32,
+		Prefill: map[string]any{"presets": []any{"gcp_compute_instance", "gcp_sql_database_instance"}},
+		Reason:  "Instances and Cloud SQL, through Steampipe's Google Cloud plugin."},
+	{Key: "cartography", Label: "Cartography (already running)", Group: "Cloud", Adapter: "cartography", Order: 33,
+		Help:   "If you already run Cartography, it can stand in for Steampipe for AWS, Azure and Google Cloud.",
+		Reason: "Cloud accounts, servers, databases and DNS from the graph you already have."},
+	{Key: "lansweeper", Label: "Lansweeper", Group: "Inventory and CMDB", Adapter: "lansweeper", Order: 40,
+		Reason: "On-premises servers and network devices that Lansweeper has scanned."},
+	{Key: "servicenow", Label: "ServiceNow", Group: "Inventory and CMDB", Adapter: "servicenow", Order: 50,
+		Reason: "What the CMDB already knows: servers, applications, business applications, databases and what runs on what."},
+	{Key: "otherCmdb", Label: "Another CMDB or asset tool with an API", Group: "Inventory and CMDB", Adapter: "rest", Order: 60,
+		Help:   "Ivanti, TOPdesk, Jira Service Management Assets, NetBox, Snipe-IT and others, described in YAML.",
+		Reason: "Describe its API and how its records map to fact sheets."},
+	{Key: "spreadsheets", Label: "Spreadsheets or exports", Group: "Spreadsheets", Adapter: "file", Order: 70,
+		Help:   "An applications register, a patch report, a licence list: CSV, JSON or YAML.",
+		Reason: "Fills the gaps the other sources leave, such as owners and patch dates."},
+}
+
+type journeyState struct {
+	Tools       []string `json:"tools"`
+	Skipped     []string `json:"skipped"` // plan items (tool keys) skipped for now
+	ReviewDone  bool     `json:"reviewDone"`
+	RulesDone   bool     `json:"rulesDone"`
+	CompletedAt string   `json:"completedAt,omitempty"`
+	Dismissed   bool     `json:"dismissed"`
+	UpdatedAt   string   `json:"updatedAt,omitempty"`
+}
+
+const journeyDoc = "discovery-journey"
+
+func (s *Server) loadJourney(r *http.Request) (journeyState, error) {
+	var st journeyState
+	d, err := s.Store.Get(r.Context(), model.CollSettings, journeyDoc)
+	if errors.Is(err, store.ErrNotFound) {
+		return journeyState{Tools: []string{}, Skipped: []string{}}, nil
+	}
+	if err != nil {
+		return st, err
+	}
+	if err := adapter.Remarshal(d.Data, &st); err != nil {
+		return st, err
+	}
+	if st.Tools == nil {
+		st.Tools = []string{}
+	}
+	if st.Skipped == nil {
+		st.Skipped = []string{}
+	}
+	return st, nil
+}
+
+type journeyConn struct {
+	Name          string `json:"name"`
+	DisplayName   string `json:"displayName"`
+	LastRunStatus string `json:"lastRunStatus,omitempty"`
+	AutoApprove   bool   `json:"autoApprove"`
+}
+
+type journeyItem struct {
+	Tool        string         `json:"tool"`
+	Label       string         `json:"label"`
+	Adapter     string         `json:"adapter,omitempty"`
+	Title       string         `json:"title,omitempty"`
+	Reason      string         `json:"reason,omitempty"`
+	Help        string         `json:"help,omitempty"`
+	Prefill     map[string]any `json:"prefill,omitempty"`
+	Status      string         `json:"status"` // todo, connected, running, failed, skipped, unsupported
+	Connections []journeyConn  `json:"connections"`
+}
+
+func (s *Server) getJourney(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	st, err := s.loadJourney(r)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	// Connections by adapter.
+	srcs, err := store.ListAll(ctx, s.Store, model.CollSources, store.ListOptions{})
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	byAdapter := map[string][]journeyConn{}
+	for _, d := range srcs {
+		if d.Data["deleted"] == true || d.Data["enabled"] == false {
+			continue
+		}
+		name := str(d.Data["displayName"])
+		if name == "" {
+			name = d.ID
+		}
+		aa, _ := d.Data["autoApprove"].(map[string]any)
+		auto := false
+		for _, v := range aa {
+			auto = auto || (str(v) != "" && str(v) != "never")
+		}
+		byAdapter[str(d.Data["adapter"])] = append(byAdapter[str(d.Data["adapter"])],
+			journeyConn{Name: d.ID, DisplayName: name, LastRunStatus: str(d.Data["lastRunStatus"]), AutoApprove: auto})
+	}
+	// The plan: the chosen tools, in the recommended order. Tools sharing an
+	// adapter (Steampipe for each cloud) share its connections.
+	tools := slices.Clone(journeyTools)
+	sort.SliceStable(tools, func(i, j int) bool { return tools[i].Order < tools[j].Order })
+	plan := []journeyItem{}
+	for _, t := range tools {
+		if !slices.Contains(st.Tools, t.Key) {
+			continue
+		}
+		it := journeyItem{Tool: t.Key, Label: t.Label, Adapter: t.Adapter, Reason: t.Reason, Help: t.Help, Prefill: t.Prefill,
+			Connections: byAdapter[t.Adapter]}
+		if it.Connections == nil {
+			it.Connections = []journeyConn{}
+		}
+		if a, ok := adapter.Get(t.Adapter); ok {
+			it.Title = a.Manifest().Title
+		}
+		switch {
+		case t.Adapter == "":
+			it.Status = "unsupported"
+		case len(it.Connections) > 0:
+			it.Status = "connected"
+			for _, c := range it.Connections {
+				switch c.LastRunStatus {
+				case "failed":
+					it.Status = "failed"
+				case "ok", "suspect":
+					if it.Status != "failed" {
+						it.Status = "running"
+					}
+				}
+			}
+		case slices.Contains(st.Skipped, t.Key):
+			it.Status = "skipped"
+		default:
+			it.Status = "todo"
+		}
+		plan = append(plan, it)
+	}
+	// Collectors: needed unless the only source is uploaded spreadsheets.
+	colls, _ := store.ListAll(ctx, s.Store, model.CollCollectors, store.ListOptions{})
+	online, total := 0, 0
+	now := time.Now().UTC()
+	for _, c := range colls {
+		if str(c.Data["status"]) == "disabled" {
+			continue
+		}
+		total++
+		if collectorStatus(c, now) == "online" {
+			online++
+		}
+	}
+	needCollector := false
+	for _, it := range plan {
+		if it.Adapter != "" && it.Adapter != "file" {
+			needCollector = true
+		}
+	}
+	// The review queue.
+	recs, _ := store.ListAll(ctx, s.Store, model.CollDiscovered, store.ListOptions{})
+	pending, approved, conflicts := 0, 0, 0
+	for _, d := range recs {
+		switch str(d.Data["status"]) {
+		case "pending":
+			pending++
+		case "approved":
+			approved++
+			if c, _ := d.Data["conflicts"].(map[string]any); len(c) > 0 {
+				conflicts++
+			}
+		}
+	}
+	connected := 0
+	allDecided := len(plan) > 0
+	for _, it := range plan {
+		switch it.Status {
+		case "todo":
+			allDecided = false
+		case "connected", "running", "failed":
+			connected++
+		}
+	}
+	steps := []map[string]any{
+		{"key": "tools", "title": "What you have", "done": len(st.Tools) > 0},
+		{"key": "collectors", "title": "Where collectors run", "done": len(plan) > 0 && (!needCollector || online > 0), "needed": needCollector},
+		{"key": "connect", "title": "Connect your sources", "done": allDecided && connected > 0},
+		{"key": "review", "title": "First review", "done": st.ReviewDone || (approved > 0 && pending == 0)},
+		{"key": "rules", "title": "Review rules", "done": st.RulesDone},
+		{"key": "done", "title": "Done", "done": st.CompletedAt != ""},
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"catalog": journeyTools, "state": st, "plan": plan, "steps": steps,
+		"collectors": map[string]int{"total": total, "online": online},
+		"review":     map[string]int{"pending": pending, "approved": approved, "conflicts": conflicts},
+	})
+}
+
+func (s *Server) putJourney(w http.ResponseWriter, r *http.Request) {
+	var in journeyState
+	if !readJSON(w, r, &in, 64<<10) {
+		return
+	}
+	known := map[string]bool{}
+	for _, t := range journeyTools {
+		known[t.Key] = true
+	}
+	for _, list := range [][]string{in.Tools, in.Skipped} {
+		if len(list) > len(journeyTools) {
+			writeErr(w, http.StatusBadRequest, "too many tools")
+			return
+		}
+		for _, k := range list {
+			if !known[k] {
+				writeErr(w, http.StatusBadRequest, "unknown tool: "+k)
+				return
+			}
+		}
+	}
+	if in.Tools == nil {
+		in.Tools = []string{}
+	}
+	if in.Skipped == nil {
+		in.Skipped = []string{}
+	}
+	if in.CompletedAt != "" {
+		if _, err := time.Parse(time.RFC3339, in.CompletedAt); err != nil {
+			writeErr(w, http.StatusBadRequest, "completedAt must be an RFC 3339 time")
+			return
+		}
+	}
+	in.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+	ctx := r.Context()
+	data := map[string]any{}
+	if err := adapter.Remarshal(in, &data); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	actor := principal(r).UserID
+	if _, err := s.Store.Get(ctx, model.CollSettings, journeyDoc); errors.Is(err, store.ErrNotFound) {
+		_, err = s.Store.Create(ctx, model.CollSettings, journeyDoc, data, actor)
+		if err != nil {
+			storeErr(w, err)
+			return
+		}
+	} else if _, err := s.Store.Update(ctx, model.CollSettings, journeyDoc, data, 0, actor); err != nil {
+		storeErr(w, err)
+		return
+	}
+	s.audit(r, "update", model.CollSettings, journeyDoc, "Discovery set-up", nil, map[string]any{"tools": in.Tools, "completed": in.CompletedAt != ""})
+	s.getJourney(w, r)
+}

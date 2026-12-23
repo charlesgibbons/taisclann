@@ -4,6 +4,7 @@ import { get, post } from '../api'
 import { display, timeAgo, useApp } from '../context'
 import { Empty, ErrorNote, Modal, TypeBadge } from '../components/ui'
 import { ConnectionTable } from './Connections'
+import { SetupCard } from './DiscoverySetup'
 import type { Connection } from '../discoveryApi'
 
 interface Rec {
@@ -255,8 +256,12 @@ export default function Discovery() {
           <h1>Discovery</h1>
           <p className="muted">Items found by discovery connections. Nothing reaches the register until it is approved, and values people set are never overwritten without review.</p>
         </div>
-        <Link className="btn primary" to="/discovery/connections">＋ Connect a source</Link>
+        <div className="head-actions">
+          <Link className="btn" to="/discovery/setup">Set-up guide</Link>
+          <Link className="btn primary" to="/discovery/connections">＋ Connect a source</Link>
+        </div>
       </div>
+      <SetupCard />
       <div className="tabs">
         {VIEWS.map(([k, l]) => (
           <button key={k} className={view === k ? 'on' : ''} onClick={() => setParams({ view: k })}>

@@ -19,6 +19,19 @@ To try all of this without real systems, use the **lab**: a fake estate across a
 - **Optional auto-approval.** Per connection and type, you can approve **matched** items automatically, or **all** items. The default is to review everything.
 - **Health is watched.** Failed runs, suspect runs, connections that miss their schedule and collectors that stop checking in become findings.
 
+## The set-up guide
+
+The first time, use **Discovery → Set-up guide** (a card on the Discovery page offers it until set-up is finished or hidden). It takes an administrator from the tools the organisation has to discovery running:
+
+1. **What you have**: tick the tools in use, from identity and device management to cloud, inventory, CMDBs and spreadsheets.
+2. **Where collectors run**: why a collector is needed, where to put one, and adding and joining it in place.
+3. **Connect your sources**: the recommended sources in order (identity first, then devices, cloud, inventory, the CMDB and spreadsheets), each opening the usual wizard with sensible starting values (the AWS presets for Steampipe, say) and coming back to the guide. Sources can be skipped for now.
+4. **First review**: what *link* and *create* mean, and a good first pass through the queue.
+5. **Review rules**: which connections may approve matching items automatically, and where to set trusted fields.
+6. **Done**: what is running, what was skipped and what is waiting.
+
+Only the choices are stored; each step's progress comes from the collectors, connections, runs and review queue themselves, so the guide always reflects what is really set up. Anyone who can review discovery can follow it; changing it needs permission to manage collectors.
+
 ## Collectors
 
 Add one collector for each network that holds sources: usually one beside Taisclann for cloud and SaaS sources, and one in each data centre or private network for on-premises sources. Collectors only ever connect **out**: to Taisclann and to their sources.

@@ -69,6 +69,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	// Discovery: ingestion (collectors) and review (people)
 	mux.HandleFunc("POST /api/ingest/{source}", need(auth.PermIngest, s.ingest))
 	mux.HandleFunc("GET /api/discovery/summary", need(auth.PermReview, s.discoverySummary))
+	mux.HandleFunc("GET /api/discovery/setup", need(auth.PermReview, s.getJourney))
+	mux.HandleFunc("PUT /api/discovery/setup", need(auth.PermCollectors, s.putJourney))
 	mux.HandleFunc("GET /api/discovery/items", need(auth.PermReview, s.listDiscovered))
 	mux.HandleFunc("GET /api/discovery/items/{id}", need(auth.PermReview, s.getDiscovered))
 	mux.HandleFunc("POST /api/discovery/items/{id}/approve", need(auth.PermReview, s.approveDiscovered))

@@ -367,3 +367,66 @@ func TestDiscoveryHealthFindings(t *testing.T) {
 		t.Fatalf("disabled connections: %v", r)
 	}
 }
+
+// The set-up journey: a plan from the tools chosen, progress worked out from
+// what is really set up.
+func TestDiscoveryJourney(t *testing.T) {
+	ts, srv := newServer(t)
+	admin := setupAdmin(t, ts)
+	ctx := context.Background()
+	j := admin.json("GET", "/api/discovery/setup", nil, 200)
+	for _, st := range j["steps"].([]any) {
+		if st.(map[string]any)["done"] != false {
+			t.Fatalf("fresh: no step is done: %v", j["steps"])
+		}
+	}
+	admin.json("PUT", "/api/discovery/setup", map[string]any{"tools": []string{"nonsense"}}, 400)
+	j = admin.json("PUT", "/api/discovery/setup", map[string]any{"tools": []string{"servicenow", "entra", "aws", "okta"}}, 200)
+	var order []string
+	for _, x := range j["plan"].([]any) {
+		it := x.(map[string]any)
+		order = append(order, it["tool"].(string)+":"+it["status"].(string))
+	}
+	if strings.Join(order, ",") != "entra:todo,okta:unsupported,aws:todo,servicenow:todo" {
+		t.Fatalf("recommended order: %v", order)
+	}
+	if p := j["plan"].([]any)[2].(map[string]any)["prefill"].(map[string]any)["presets"]; p == nil {
+		t.Fatal("AWS should prefill Steampipe's presets")
+	}
+	step := func(j map[string]any, key string) bool {
+		for _, s := range j["steps"].([]any) {
+			if m := s.(map[string]any); m["key"] == key {
+				return m["done"] == true
+			}
+		}
+		t.Fatalf("no step %s", key)
+		return false
+	}
+	if !step(j, "tools") || step(j, "collectors") || step(j, "connect") {
+		t.Fatalf("steps after choosing tools: %v", j["steps"])
+	}
+	// A connection and an online collector move the journey on.
+	now := time.Now().UTC().Format(time.RFC3339)
+	_, _ = srv.Store.Create(ctx, model.CollCollectors, "c1", map[string]any{"name": "Cloud", "status": "joined", "lastSeen": now}, "test")
+	_, _ = srv.Store.Create(ctx, model.CollSources, "entra", map[string]any{"displayName": "Entra ID", "adapter": "entra", "managed": "agent", "lastRunStatus": "ok"}, "test")
+	_, _ = srv.Store.Create(ctx, model.CollSources, "sp", map[string]any{"displayName": "Steampipe", "adapter": "steampipe", "managed": "agent", "lastRunStatus": "failed"}, "test")
+	j = admin.json("PUT", "/api/discovery/setup", map[string]any{"tools": []string{"servicenow", "entra", "aws", "okta"}, "skipped": []string{"servicenow"}}, 200)
+	order = nil
+	for _, x := range j["plan"].([]any) {
+		it := x.(map[string]any)
+		order = append(order, it["tool"].(string)+":"+it["status"].(string))
+	}
+	if strings.Join(order, ",") != "entra:running,okta:unsupported,aws:failed,servicenow:skipped" {
+		t.Fatalf("statuses: %v", order)
+	}
+	if !step(j, "collectors") || !step(j, "connect") || step(j, "review") {
+		t.Fatalf("steps: %v", j["steps"])
+	}
+	// Only people who manage collectors change the plan.
+	admin.json("POST", "/api/users", map[string]any{"email": "rev@example.org", "displayName": "Reviewer", "password": "reviewer password 1", "roles": []string{"architect"}}, 201)
+	rev := newClient(t, ts)
+	rev.json("POST", "/api/auth/login", map[string]any{"email": "rev@example.org", "password": "reviewer password 1"}, 200)
+	rev.refreshCSRF()
+	rev.json("GET", "/api/discovery/setup", nil, 200)
+	rev.json("PUT", "/api/discovery/setup", map[string]any{"tools": []string{}}, 403)
+}

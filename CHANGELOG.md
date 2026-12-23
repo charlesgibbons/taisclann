@@ -4,6 +4,10 @@ Notable changes to Taisclann. Versions follow [semantic versioning](https://semv
 
 ## [Unreleased]
 
+### Discovery set-up guide
+
+- A guided first-time set-up, from the tools an organisation has to discovery running: choosing tools, placing and joining collectors, connecting the recommended sources in order (each through the usual wizard, with starting values, and back), a first review, review rules and a summary. A card on the Discovery page offers it until it is finished or hidden.
+
 ### New discovery sources
 
 - **ServiceNow CMDB**: servers, applications, business applications (criticality mapped to C1 to C4) and databases, with what runs on what. Retired CIs are left out, and an encoded query can narrow every table.
@@ -23,6 +27,7 @@ Notable changes to Taisclann. Versions follow [semantic versioning](https://semv
 - A REST base URL with a path (such as `https://host/jamf`) lost the request's query string.
 - The application profile's department bars were empty, and an application without sign-in data showed "active users" with no number.
 - Discovery's per-department counts no longer appear as raw attributes on the fact sheet's overview.
+- Discovery health findings (failed or suspect runs, missed schedules, offline collectors) now have tests, and the lab checks them.
 
 ### Upgrading
 

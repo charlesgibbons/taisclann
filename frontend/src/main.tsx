@@ -10,6 +10,7 @@ import FactSheet from './pages/FactSheet'
 import Graph from './pages/Graph'
 import Reports from './pages/Reports'
 import Discovery from './pages/Discovery'
+import DiscoverySetup from './pages/DiscoverySetup'
 import DiscoveredItem from './pages/DiscoveredItem'
 import Connections, { ConnectionDetail } from './pages/Connections'
 import ConnectWizard from './pages/ConnectWizard'
@@ -59,6 +60,7 @@ function App() {
           <Route path="graph" element={<Graph />} />
           <Route path="reports" element={<Reports />} />
           <Route path="discovery" element={<Need perm="ingest:review"><Discovery /></Need>} />
+          <Route path="discovery/setup" element={<Need perm="ingest:review"><DiscoverySetup /></Need>} />
           <Route path="discovery/items/:id" element={<Need perm="ingest:review"><DiscoveredItem /></Need>} />
           <Route path="discovery/connections" element={<Need perm="ingest:review"><Connections /></Need>} />
           <Route path="discovery/connections/:name" element={<Need perm="ingest:review"><ConnectionDetail /></Need>} />
