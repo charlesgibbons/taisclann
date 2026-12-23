@@ -1,0 +1,57 @@
+# Everything runs in containers: nothing is installed on the host except Docker.
+COMPOSE ?= docker compose
+GO_IMAGE ?= golang:1-bookworm
+NODE_IMAGE ?= node:22-bookworm-slim
+
+.PHONY: help up down logs key build dev test test-web lab-test lock clean backup
+
+help: ## Show targets
+	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
+
+secrets/db_key:
+	@mkdir -p secrets && chmod 700 secrets
+	@docker run --rm alpine:3 sh -c 'head -c 32 /dev/urandom | base64 | tr -d "=\n" | tr "+/" "-_"' > secrets/db_key
+	@chmod 600 secrets/db_key
+	@echo "Created secrets/db_key. BACK IT UP SECURELY: without it the database cannot be read."
+
+key: secrets/db_key ## Create the database encryption key if it does not exist
+
+build: ## Build the image (runs all tests, including encrypted DuckDB)
+	$(COMPOSE) build
+
+up: secrets/db_key ## Build and start Taisclann on https://localhost:8443
+	$(COMPOSE) up -d --build
+	@echo "Taisclann is starting on https://localhost:8443 (self-signed certificate: your browser will warn)."
+
+down: ## Stop Taisclann (data is kept in the taisclann-data volume)
+	$(COMPOSE) down
+
+logs: ## Follow the logs
+	$(COMPOSE) logs -f taisclann
+
+dev: secrets/db_key ## Hot-reloading UI on http://localhost:5173 against the API container
+	$(COMPOSE) -f docker-compose.yml -f docker-compose.dev.yml up --build
+
+test: ## Run the Go tests in a container
+	docker run --rm -v "$(CURDIR)/backend:/src" -w /src $(GO_IMAGE) sh -c 'go mod tidy >/dev/null && go vet ./... && go test -count=1 ./...'
+
+test-web: ## Type-check and build the front end in a container
+	docker run --rm -v "$(CURDIR)/frontend:/src" -w /src $(NODE_IMAGE) sh -c 'npm ci --no-audit --no-fund && npm run build'
+
+lab-test: ## Run discovery end to end against the lab, in a throwaway instance (see lab/README.md)
+	lab/e2e.sh
+
+lock: ## Write backend/go.sum (commit it for reproducible builds)
+	docker run --rm -v "$(CURDIR)/backend:/src" -w /src $(GO_IMAGE) go mod tidy
+
+backup: ## Stop, copy the encrypted database to ./backups, restart
+	@mkdir -p backups
+	$(COMPOSE) stop taisclann
+	docker run --rm -v taisclann_taisclann-data:/data:ro -v "$(CURDIR)/backups:/out" alpine:3 \
+	  sh -c 'd=/out/taisclann-$$(date +%Y%m%d-%H%M%S) && mkdir -p $$d && cp /data/taisclann.duckdb* $$d/'
+	$(COMPOSE) start taisclann
+	@echo "Backup written to ./backups. It is encrypted: keep secrets/db_key safe and separate from it."
+
+clean: ## Stop and DELETE all data (asks first)
+	@read -p "This deletes all Taisclann data. Type DELETE to continue: " a && [ "$$a" = "DELETE" ]
+	$(COMPOSE) down -v

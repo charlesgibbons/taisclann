@@ -1,0 +1,60 @@
+# Configuration
+
+Taisclann is configured with environment variables. Any variable can instead be read from a file by adding `_FILE` to its name (for example `TAISCLANN_DB_KEY_FILE=/run/secrets/db_key`). Use the file form for secrets.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `TAISCLANN_DB_KEY` / `_FILE` | *(required)* | Database encryption key: 32–256 characters of base64 or hex. Generate one with `make key` or `taisclann gen-key`. |
+| `TAISCLANN_DATA_DIR` | `/data` in the image | Where the encrypted database and the self-signed certificate live. |
+| `TAISCLANN_PUBLIC_URL` | `https://localhost:8443` | The address users type. Used for cookies, OIDC redirects and the origin check. |
+| `TAISCLANN_ADDR` | `:8443` | Listen address. |
+| `TAISCLANN_TLS_MODE` | `self-signed` | `files` (your certificate), `self-signed` (evaluation) or `proxy` (plain HTTP behind a TLS-terminating proxy). |
+| `TAISCLANN_TLS_CERT` / `TAISCLANN_TLS_KEY` | | PEM files for `TLS_MODE=files`. |
+| `TAISCLANN_TRUST_PROXY_HEADERS` | `false` | Trust `X-Forwarded-For` for client addresses (only behind your own proxy). |
+| `TAISCLANN_SETUP_TOKEN` / `_FILE` | | If set, the first-run wizard asks for this token, so nobody else who can reach a fresh server can claim the administrator account. Recommended whenever the port is reachable beyond your own machine. |
+| `TAISCLANN_TOKEN_MAX_DAYS` | `365` | Longest lifetime allowed for an API token. |
+| `TAISCLANN_COLLECTOR_PIN` | | With `TLS_MODE=proxy`: the pin of the proxy's certificate (`sha256-` and the base64url SHA-256 of its public key), put into collector join codes. Without it, collectors must trust the proxy's certificate another way. |
+| `TAISCLANN_SESSION_TTL` | `12h` | Absolute session lifetime. |
+| `TAISCLANN_SESSION_IDLE` | `1h` | Idle timeout. |
+| `TAISCLANN_STORE` | `duckdb` | `memory` keeps data in RAM only, for tests and demos. |
+| `TAISCLANN_STATIC_DIR` | `/opt/taisclann/web` in the image | Built web app to serve. |
+| `TAISCLANN_DUCKDB_EXTENSION_DIR` | `/opt/taisclann/duckdb-extensions` | DuckDB extensions installed at build time. |
+
+## Single sign-on (OIDC)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `TAISCLANN_OIDC_ISSUER` | | Issuer URL, e.g. `https://login.microsoftonline.com/<tenant>/v2.0` |
+| `TAISCLANN_OIDC_CLIENT_ID` | | Application (client) ID |
+| `TAISCLANN_OIDC_CLIENT_SECRET` / `_FILE` | | Client secret (confidential client). Leave unset for a public client with PKCE only. |
+| `TAISCLANN_OIDC_REDIRECT_URL` | `<PUBLIC_URL>/api/auth/oidc/callback` | Register this redirect URI at your provider. |
+| `TAISCLANN_OIDC_SCOPES` | `openid profile email` | |
+| `TAISCLANN_OIDC_AUTO_PROVISION` | `false` | Create unknown users on first sign-in. |
+| `TAISCLANN_OIDC_DEFAULT_ROLE` | `viewer` | Role for auto-provisioned users. |
+| `TAISCLANN_OIDC_DISPLAY_NAME` | `single sign-on` | Button text: "Sign in with …" |
+
+### Microsoft Entra ID example
+
+1. In Entra ID, open **App registrations → New registration**. Use the redirect URI `https://taisclann.example.org/api/auth/oidc/callback` (platform: Web).
+2. Under **Certificates & secrets**, create a client secret and save it to `secrets/oidc_client_secret`.
+3. Set:
+
+```sh
+TAISCLANN_OIDC_ISSUER=https://login.microsoftonline.com/<tenant-id>/v2.0
+TAISCLANN_OIDC_CLIENT_ID=<application-id>
+TAISCLANN_OIDC_CLIENT_SECRET_FILE=/run/secrets/oidc_client_secret
+TAISCLANN_OIDC_DISPLAY_NAME="Microsoft"
+```
+
+Use the tenant-specific issuer, not `/common` or `/organizations`, so only your tenant's users can sign in. Then add the secret to `docker-compose.yml` in the same way as `taisclann_db_key`. Enforce MFA with Conditional Access.
+
+## Collectors
+
+The `taisclann-collector` binary reads these when it runs as an agent or standalone:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `TAISCLANN_DATA_DIR` | `/data` | Where a joined agent keeps its identity and keys (owner-only). Use a volume. |
+| `TAISCLANN_JOIN_CODE` / `_FILE` | | The join code, instead of typing it when asked. |
+| `TAISCLANN_CA_FILE` | | A CA certificate to trust, when the join code has no pin or for standalone mode. |
+| `TAISCLANN_COLLECTOR_CONFIG` | `/etc/taisclann/collector.yaml` | Standalone mode's configuration file. |

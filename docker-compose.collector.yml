@@ -1,0 +1,30 @@
+# A discovery collector agent beside Taisclann, on the same Docker network.
+# Join it once with a code from Administration → Collectors (it asks for it):
+#   docker compose -f docker-compose.yml -f docker-compose.collector.yml run --rm collector join https://taisclann:8443
+# Then start it:
+#   docker compose -f docker-compose.yml -f docker-compose.collector.yml up -d collector
+# Its connections, schedules and sealed secrets come from Taisclann's set-up
+# wizard. To read files with the file adapter, put them in ./collector-inputs.
+services:
+  collector:
+    image: taisclann:local
+    depends_on: [taisclann]
+    entrypoint: ["taisclann-collector"]
+    command: ["run"]
+    environment:
+      TAISCLANN_DATA_DIR: /data
+    volumes:
+      - taisclann-collector:/data
+      - ./collector-inputs:/data/inputs:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    healthcheck:
+      disable: true
+
+volumes:
+  taisclann-collector:

@@ -1,0 +1,156 @@
+// Package config reads Taisclann's settings from environment variables.
+// Any setting ending in _FILE reads the value from a file instead, which is how
+// Docker and Kubernetes secrets are mounted.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+type TLSMode string
+
+const (
+	// TLSFiles serves HTTPS with the certificate and key given in TLS_CERT/TLS_KEY.
+	TLSFiles TLSMode = "files"
+	// TLSSelfSigned generates a self-signed certificate in the data directory (for evaluation).
+	TLSSelfSigned TLSMode = "self-signed"
+	// TLSProxy serves plain HTTP for a TLS-terminating reverse proxy on a private network.
+	TLSProxy TLSMode = "proxy"
+)
+
+type OIDC struct {
+	Issuer        string
+	ClientID      string
+	ClientSecret  string
+	RedirectURL   string
+	Scopes        []string
+	AutoProvision bool
+	DefaultRole   string
+	DisplayName   string
+}
+
+func (o OIDC) Enabled() bool { return o.Issuer != "" && o.ClientID != "" }
+
+type Config struct {
+	Addr          string
+	PublicURL     string
+	DataDir       string
+	StoreEngine   string // "duckdb" (default) or "memory" (tests/demos only)
+	DBKey         string
+	ExtensionDir  string
+	TLSMode       TLSMode
+	TLSCert       string
+	TLSKey        string
+	StaticDir     string
+	SessionTTL    time.Duration
+	SessionIdle   time.Duration
+	OIDC          OIDC
+	TrustProxyHdr bool
+	// SetupToken, if set, must be entered in the first-run wizard, so nobody
+	// else who can reach a fresh server can claim the administrator account.
+	SetupToken string
+	// TokenMaxDays caps API token lifetimes.
+	TokenMaxDays int
+}
+
+func get(name, def string) (string, error) {
+	if path := os.Getenv("TAISCLANN_" + name + "_FILE"); path != "" {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return "", fmt.Errorf("reading TAISCLANN_%s_FILE: %w", name, err)
+		}
+		return strings.TrimSpace(string(b)), nil
+	}
+	if v := os.Getenv("TAISCLANN_" + name); v != "" {
+		return v, nil
+	}
+	return def, nil
+}
+
+func mustGet(errs *[]error, name, def string) string {
+	v, err := get(name, def)
+	if err != nil {
+		*errs = append(*errs, err)
+	}
+	return v
+}
+
+func duration(errs *[]error, name, def string) time.Duration {
+	d, err := time.ParseDuration(mustGet(errs, name, def))
+	if err != nil {
+		*errs = append(*errs, fmt.Errorf("TAISCLANN_%s: %w", name, err))
+	}
+	return d
+}
+
+// Load reads the configuration from the environment.
+func Load() (Config, error) {
+	var errs []error
+	c := Config{
+		Addr:          mustGet(&errs, "ADDR", ":8443"),
+		PublicURL:     strings.TrimRight(mustGet(&errs, "PUBLIC_URL", "https://localhost:8443"), "/"),
+		DataDir:       mustGet(&errs, "DATA_DIR", "./data"),
+		StoreEngine:   mustGet(&errs, "STORE", "duckdb"),
+		DBKey:         mustGet(&errs, "DB_KEY", ""),
+		ExtensionDir:  mustGet(&errs, "DUCKDB_EXTENSION_DIR", ""),
+		TLSMode:       TLSMode(mustGet(&errs, "TLS_MODE", string(TLSSelfSigned))),
+		TLSCert:       mustGet(&errs, "TLS_CERT", ""),
+		TLSKey:        mustGet(&errs, "TLS_KEY", ""),
+		StaticDir:     mustGet(&errs, "STATIC_DIR", ""),
+		SessionTTL:    duration(&errs, "SESSION_TTL", "12h"),
+		SessionIdle:   duration(&errs, "SESSION_IDLE", "1h"),
+		TrustProxyHdr: mustGet(&errs, "TRUST_PROXY_HEADERS", "false") == "true",
+		SetupToken:    mustGet(&errs, "SETUP_TOKEN", ""),
+	}
+	if v := mustGet(&errs, "TOKEN_MAX_DAYS", "365"); v != "" {
+		if _, err := fmt.Sscanf(v, "%d", &c.TokenMaxDays); err != nil || c.TokenMaxDays < 1 || c.TokenMaxDays > 3650 {
+			errs = append(errs, errors.New("TAISCLANN_TOKEN_MAX_DAYS must be between 1 and 3650"))
+		}
+	}
+	c.OIDC = OIDC{
+		Issuer:        strings.TrimRight(mustGet(&errs, "OIDC_ISSUER", ""), "/"),
+		ClientID:      mustGet(&errs, "OIDC_CLIENT_ID", ""),
+		ClientSecret:  mustGet(&errs, "OIDC_CLIENT_SECRET", ""),
+		RedirectURL:   mustGet(&errs, "OIDC_REDIRECT_URL", ""),
+		Scopes:        strings.Fields(mustGet(&errs, "OIDC_SCOPES", "openid profile email")),
+		AutoProvision: mustGet(&errs, "OIDC_AUTO_PROVISION", "false") == "true",
+		DefaultRole:   mustGet(&errs, "OIDC_DEFAULT_ROLE", "viewer"),
+		DisplayName:   mustGet(&errs, "OIDC_DISPLAY_NAME", "single sign-on"),
+	}
+	if c.OIDC.Enabled() && c.OIDC.RedirectURL == "" {
+		c.OIDC.RedirectURL = c.PublicURL + "/api/auth/oidc/callback"
+	}
+
+	switch c.StoreEngine {
+	case "duckdb":
+		if c.DBKey == "" {
+			errs = append(errs, errors.New("TAISCLANN_DB_KEY (or TAISCLANN_DB_KEY_FILE) is required: the database is always encrypted at rest. Generate a key with `taisclann gen-key`"))
+		}
+	case "memory":
+	default:
+		errs = append(errs, fmt.Errorf("TAISCLANN_STORE must be duckdb or memory, not %q", c.StoreEngine))
+	}
+	switch c.TLSMode {
+	case TLSFiles:
+		if c.TLSCert == "" || c.TLSKey == "" {
+			errs = append(errs, errors.New("TLS_MODE=files needs TAISCLANN_TLS_CERT and TAISCLANN_TLS_KEY"))
+		}
+	case TLSSelfSigned, TLSProxy:
+	default:
+		errs = append(errs, fmt.Errorf("TAISCLANN_TLS_MODE must be files, self-signed or proxy, not %q", c.TLSMode))
+	}
+	if abs, err := filepath.Abs(c.DataDir); err == nil {
+		c.DataDir = abs
+	}
+	return c, errors.Join(errs...)
+}
+
+// SecureCookies reports whether cookies should carry the Secure attribute.
+// Browsers treat http://localhost as a secure context, so this stays true
+// except when the public URL itself is plain http.
+func (c Config) SecureCookies() bool { return !strings.HasPrefix(c.PublicURL, "http://") }

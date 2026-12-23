@@ -1,0 +1,109 @@
+# Taisclann
+
+**Taisclann** (Irish: *repository*) is an open-source register of an organisation's IT estate: applications, servers, databases, network devices, cloud accounts, environments, DNS records, SaaS, licences, suppliers and the dependencies between them.
+
+It takes its approach from enterprise architecture tools such as LeanIX (fact sheets, a configurable metamodel, completeness scores and dependency graphs) and is built to hold private organisational data securely: everything is encrypted at rest and served only over TLS.
+
+![Dashboard](docs/images/dashboard.png)
+
+## Features
+
+- **Fact sheets for everything in the estate.** Thirteen starter types (organisations such as business units and regions, applications, interfaces, databases, servers, network devices, cloud accounts, environments, DNS records, SaaS, licences, providers and business capabilities), each with suggested fields and a completeness score.
+- **Schemaless documents.** Fact sheets are JSON documents. The metamodel shapes the forms but never rejects data, so you can add any attribute without a migration. You can edit the metamodel in the UI.
+- **Reports.** A business capability map (heat-mapped by number of applications or by lifecycle risk), an application × organisation matrix (uses and owns, with roll-up to parent organisations), a lifecycle roadmap, and technology risk over time: technology by lifecycle phase each quarter, plus the applications depending on end-of-life technology.
+- **Lifecycle dates.** Applications, SaaS, databases, servers and network devices record when each phase starts (plan, phase in, active, phase out, end of life). The current status follows the dates automatically.
+- **Discovery with approval.** Connect sources in the browser with a six-step wizard: permissions to ask for, settings, a live test, a preview with environment rules, then schedule and review settings. Adapters for **Microsoft Entra ID**, **Cartography** (AWS, Azure, Google Cloud), **Steampipe** (hundreds of APIs over SQL), any **REST API** and **CSV, JSON or YAML files**. Collector agents join with a one-time code and only connect out; secrets are sealed in the browser to the collector that uses them. Nothing reaches the register until a reviewer approves it, every attribute records its provenance, and values people set are never overwritten without review. See [docs/DISCOVERY.md](docs/DISCOVERY.md).
+- **A discovery lab.** A fake estate in containers (fake Steampipe, a Cartography graph, mock asset tool and Microsoft Graph, spreadsheets) and a script that changes it, to try every adapter and scenario without real systems. See [lab/README.md](lab/README.md).
+- **Application profiles.** For each application and SaaS service, and for each one awaiting review: patching (with the patch dates of what it runs on), usage and its trend, the departments that use it, the functions it supports, its interactions and the sources that report it.
+- **API tokens.** Scoped, hashed and expiring tokens for service accounts and automation.
+- **Dependency graph.** An interactive graph of the whole estate, or of one fact sheet's neighbourhood: impact ("what depends on this?") and downstream views, filtered by type and relation, in four layouts, with PNG export.
+- **Environments, DNS and naming conventions.** Define environments with a DNS suffix, network ranges and a naming pattern such as `{app}-{env}-{role}{nn}`. The named-server wizard generates the next free hostname and creates the server, its DNS record and the relations in one go.
+- **Set up & add.** A guided hub for adding anything, bulk import (CSV and JSON), metamodel changes and inviting people.
+- **Users, roles and permissions.** Built-in roles (Administrator, Architect, Editor, Auditor, Viewer), custom roles from 15 permissions, and a full audit log.
+- **Sign-in.** Local accounts, plus OpenID Connect single sign-on (Microsoft Entra ID, Okta, Keycloak, Google and others). SCIM 2.0 provisioning is next on the roadmap.
+- **Exports for service management tools.** A ServiceNow CMDB pack (CSV per CMDB class plus `cmdb_rel_ci`), CSV per type (for Jira Service Management Assets, TOPdesk, iTop and so on), GraphML, and a full JSON bundle that Taisclann can import again.
+- **Findings.** Hygiene and risk checks run over the register: business-critical systems without owners, missing RTO/RPO, out-of-support servers and devices, unsupported operating systems, unencrypted sensitive databases, over-deployed licences, contracts ending, unsanctioned SaaS and dangling DNS records. Continuous security scanning will plug into the same interface.
+
+| Dependency graph | Fact sheet |
+|---|---|
+| ![Dependency graph](docs/images/dependency-graph.png) | ![Fact sheet](docs/images/fact-sheet.png) |
+| **Named server wizard** | **Roles and permissions** |
+| ![Naming wizard](docs/images/naming-wizard.png) | ![Roles](docs/images/roles.png) |
+
+## Quick start
+
+You need Docker (Docker Desktop, OrbStack, Colima or Docker Engine). Nothing else is installed on your machine: Go and Node run only inside build containers.
+
+```sh
+git clone https://github.com/charlesgibbons/taisclann.git
+cd taisclann
+make up
+```
+
+Then open **https://localhost:8443**, accept the self-signed certificate warning, and complete the set-up wizard. You can choose to load a small fictional sample estate.
+
+`make up`:
+
+1. creates a random 256-bit database encryption key in `secrets/db_key` (once);
+2. builds the image, which runs all the tests, including the encrypted-storage tests;
+3. starts Taisclann on `127.0.0.1:8443` with its data in the `taisclann-data` Docker volume.
+
+> **Back up `secrets/db_key` somewhere safe and separate from your data backups.** Without it the database cannot be read. Nobody can recover a lost key.
+
+On Linux with Docker Engine (rather than Docker Desktop), give the container user access to the key file with `sudo chown 65532 secrets/db_key`.
+
+Other commands: `make logs`, `make down`, `make backup`, `make test`, `make test-web`, `make dev` (hot-reloading UI on http://localhost:5173) and `make help`.
+
+Without `make`, run the equivalent by hand:
+
+```sh
+mkdir -p secrets && docker run --rm alpine:3 sh -c 'head -c 32 /dev/urandom | base64 | tr -d "=\n" | tr "+/" "-_"' > secrets/db_key
+chmod 600 secrets/db_key
+docker compose up -d --build
+```
+
+### Forgotten password
+
+If another administrator can sign in, they can set a new password for you under **Administration → Users**. If nobody can, use the command line on the Docker host:
+
+```sh
+docker compose stop taisclann                                    # the database allows one process at a time
+docker compose run --rm taisclann users                          # lists the email addresses
+docker compose run --rm taisclann reset-password you@example.org # prints a new random password
+docker compose up -d taisclann
+```
+
+Sign in with the new password, then choose your own under your account menu. The reset re-enables the account, signs it out everywhere and is written to the audit log. Running it needs access to the host and the database key, which already give full access to the data.
+
+## Production deployment
+
+- Use a real certificate: `TAISCLANN_TLS_MODE=files`, with `TAISCLANN_TLS_CERT` and `TAISCLANN_TLS_KEY` pointing at mounted PEM files. Alternatively, put Taisclann behind a TLS-terminating reverse proxy on a private network with `TAISCLANN_TLS_MODE=proxy` and `TAISCLANN_TRUST_PROXY_HEADERS=true`.
+- Set `TAISCLANN_PUBLIC_URL` to the address users type.
+- Supply the key as a secret file (`TAISCLANN_DB_KEY_FILE`) from your secrets manager, not as an environment variable.
+- Turn on OIDC and enforce MFA at your identity provider.
+- Back up the volume and the key separately.
+
+See [SECURITY.md](SECURITY.md) for the full security model and [docs/CONFIGURATION.md](docs/CONFIGURATION.md) for every setting.
+
+## How it is built
+
+| Part | Technology |
+|---|---|
+| API | Go standard library (`net/http`), no web framework. The only third-party Go dependency is the DuckDB driver. |
+| Storage | [DuckDB](https://duckdb.org) with AES-256-GCM database encryption, used as a JSON document store |
+| Web app | React 19, TypeScript, Vite, React Router, [Cytoscape.js](https://js.cytoscape.org) with the dagre layout |
+| Packaging | One container image (non-root, read-only root filesystem, no capabilities) |
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/API.md](docs/API.md).
+
+## Roadmap
+
+SCIM 2.0 provisioning, more discovery connectors (GLPI, NetBox), continuous security analysis of listed systems, MFA for local accounts, key rotation and outbound sync to service management tools. See [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Contributing
+
+Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md). Please report security issues privately as described in [SECURITY.md](SECURITY.md), not in public issues.
+
+## Licence
+
+[Apache License 2.0](LICENSE). Copyright 2026 Charles Gibbons and contributors.

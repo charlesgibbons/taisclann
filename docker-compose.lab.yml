@@ -1,0 +1,54 @@
+# The Taisclann lab: a fake estate for trying discovery end to end.
+# See lab/README.md. Start it with Taisclann and a collector:
+#   docker compose -f docker-compose.yml -f docker-compose.collector.yml -f docker-compose.lab.yml up -d
+#   lab/world.sh base
+# Lab passwords are fixed and public: never expose these services.
+services:
+  lab-mock:
+    image: python:3.13-slim
+    command: ["python", "/lab/mock_server.py"]
+    environment:
+      LAB_RUN_DIR: /lab/run
+      LAB_BASE_URL: http://lab-mock:8080
+    volumes:
+      - ./lab:/lab:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+
+  lab-steampipe:
+    # Postgres standing in for Steampipe's endpoint, with tables shaped
+    # like the aws and azure plugins' (see lab/world.py).
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: steampipe
+      POSTGRES_PASSWORD: lab-steampipe-password
+      POSTGRES_DB: steampipe
+    volumes:
+      - ./lab/run:/lab/run:ro
+    tmpfs:
+      - /var/lib/postgresql/data
+    restart: unless-stopped
+
+  lab-neo4j:
+    # Neo4j with a Cartography-shaped graph (see lab/world.py).
+    image: neo4j:5-community
+    environment:
+      NEO4J_AUTH: neo4j/lab-neo4j-password
+      NEO4J_server_memory_heap_max__size: 512m
+    volumes:
+      - ./lab/run:/lab/run:ro
+    restart: unless-stopped
+
+  lab-world:
+    # Writes the fake estate for a state; run by lab/world.sh.
+    image: python:3.13-slim
+    profiles: [tools]
+    entrypoint: ["python", "/lab/world.py"]
+    environment:
+      LAB_RUN_DIR: /lab/run
+      LAB_INPUTS_DIR: /inputs/lab
+    volumes:
+      - ./lab:/lab
+      - ./collector-inputs:/inputs

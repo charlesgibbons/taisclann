@@ -1,0 +1,33 @@
+# Microsoft Entra ID collector. See docs/DISCOVERY.md.
+#   docker compose -f docker-compose.yml -f docker-compose.entra.yml run --rm collector-entra -dry-run
+#   docker compose -f docker-compose.yml -f docker-compose.entra.yml up -d collector-entra
+services:
+  collector-entra:
+    image: taisclann:local
+    depends_on: [taisclann]
+    entrypoint: ["taisclann-collector", "entra"]
+    environment:
+      TAISCLANN_URL: https://taisclann:8443
+      TAISCLANN_TOKEN_FILE: /run/secrets/entra_collector_token
+      TAISCLANN_CA_FILE: /run/secrets/taisclann_ca      # remove when using a real certificate
+      TAISCLANN_COLLECTOR_INTERVAL: ${ENTRA_INTERVAL:-24h}
+      ENTRA_TENANT_ID: ${ENTRA_TENANT_ID:-}
+      ENTRA_CLIENT_ID: ${ENTRA_CLIENT_ID:-}
+      ENTRA_CLIENT_SECRET_FILE: /run/secrets/entra_client_secret
+      ENTRA_SIGNIN_DAYS: ${ENTRA_SIGNIN_DAYS:-30}
+      ENTRA_MIN_DEPARTMENT_USERS: ${ENTRA_MIN_DEPARTMENT_USERS:-3}
+    secrets: [entra_collector_token, entra_client_secret, taisclann_ca]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    healthcheck:
+      disable: true
+
+secrets:
+  taisclann_ca:
+    file: ./secrets/taisclann-ca.crt
+  entra_collector_token:
+    file: ./secrets/entra_collector_token
+  entra_client_secret:
+    file: ./secrets/entra_client_secret

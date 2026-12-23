@@ -1,0 +1,34 @@
+# Cartography collector (reads a Cartography Neo4j graph). See docs/DISCOVERY.md.
+#   docker compose -f docker-compose.yml -f docker-compose.cartography.yml run --rm collector-cartography -dry-run
+#   docker compose -f docker-compose.yml -f docker-compose.cartography.yml up -d collector-cartography
+services:
+  collector-cartography:
+    image: taisclann:local
+    depends_on: [taisclann]
+    entrypoint: ["taisclann-collector", "cartography"]
+    environment:
+      TAISCLANN_URL: https://taisclann:8443
+      TAISCLANN_TOKEN_FILE: /run/secrets/cartography_collector_token
+      TAISCLANN_CA_FILE: /run/secrets/taisclann_ca      # remove when using a real certificate
+      TAISCLANN_COLLECTOR_INTERVAL: ${CARTOGRAPHY_INTERVAL:-24h}
+      NEO4J_URL: ${NEO4J_URL:-http://host.docker.internal:7474}
+      NEO4J_USER: ${NEO4J_USER:-neo4j}
+      NEO4J_PASSWORD_FILE: /run/secrets/neo4j_password
+      CARTOGRAPHY_PROVIDERS: ${CARTOGRAPHY_PROVIDERS:-aws,azure,gcp}
+    secrets: [cartography_collector_token, neo4j_password, taisclann_ca]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    healthcheck:
+      disable: true
+
+secrets:
+  taisclann_ca:
+    file: ./secrets/taisclann-ca.crt
+  cartography_collector_token:
+    file: ./secrets/cartography_collector_token
+  neo4j_password:
+    file: ./secrets/neo4j_password

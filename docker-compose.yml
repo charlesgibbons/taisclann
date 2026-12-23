@@ -1,0 +1,40 @@
+# Taisclann: run with `make up` (creates the encryption key on first run).
+# Then open https://localhost:8443 and complete the set-up wizard.
+services:
+  taisclann:
+    build:
+      context: .
+      args:
+        VERSION: ${TAISCLANN_VERSION:-local}
+    image: taisclann:local
+    container_name: taisclann
+    ports:
+      - "127.0.0.1:8443:8443"   # loopback only; change deliberately to expose it
+    environment:
+      TAISCLANN_PUBLIC_URL: ${TAISCLANN_PUBLIC_URL:-https://localhost:8443}
+      TAISCLANN_TLS_MODE: ${TAISCLANN_TLS_MODE:-self-signed}
+      TAISCLANN_DB_KEY_FILE: /run/secrets/taisclann_db_key
+      # Single sign-on (optional). Put the client secret in secrets/oidc_client_secret.
+      TAISCLANN_OIDC_ISSUER: ${TAISCLANN_OIDC_ISSUER:-}
+      TAISCLANN_OIDC_CLIENT_ID: ${TAISCLANN_OIDC_CLIENT_ID:-}
+      TAISCLANN_OIDC_AUTO_PROVISION: ${TAISCLANN_OIDC_AUTO_PROVISION:-false}
+      # Require a token in the first-run wizard (recommended on servers).
+      TAISCLANN_SETUP_TOKEN: ${TAISCLANN_SETUP_TOKEN:-}
+    secrets:
+      - taisclann_db_key
+    volumes:
+      - taisclann-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+secrets:
+  taisclann_db_key:
+    file: ./secrets/db_key
+
+volumes:
+  taisclann-data:

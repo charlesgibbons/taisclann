@@ -1,0 +1,87 @@
+# Security
+
+Taisclann holds a detailed map of an organisation's systems, which is exactly what an attacker would want. This document explains how it protects that data, what you are responsible for as an operator, and the current limitations.
+
+## Reporting a vulnerability
+
+Please **do not open a public issue**. Use GitHub's private vulnerability reporting (Security tab → *Report a vulnerability*) on this repository. We aim to acknowledge reports within five working days and will credit reporters who wish to be named.
+
+## Data at rest
+
+- All data lives in one DuckDB database file encrypted with **AES-256-GCM** (DuckDB database encryption, available since DuckDB 1.4). Encryption covers the main file, its write-ahead log and temporary files. GCM is authenticated, so tampering is detected.
+- The database is always encrypted. There is no unencrypted mode for real data. The in-memory store (`TAISCLANN_STORE=memory`) writes nothing to disk and exists only for tests and demos.
+- Writes use OpenSSL from DuckDB's `httpfs` extension, which is installed into the image at build time. Taisclann refuses to start if it cannot load it. It never uses DuckDB's insecure fallback.
+- The key comes from `TAISCLANN_DB_KEY_FILE` (preferred) or `TAISCLANN_DB_KEY`. It is held only in process memory, cleared from the configuration after opening, never logged, and redacted from error messages.
+- Passwords are stored as PBKDF2-HMAC-SHA256 hashes with 600,000 iterations and a random salt (OWASP guidance; Go standard library). Session tokens are stored only as SHA-256 hashes.
+- The audit log records which fields changed, not their values, so it does not duplicate sensitive data.
+
+**Caveat:** DuckDB's own documentation notes that its encryption has not yet been validated against NIST requirements. If you need FIPS 140-3 validated encryption at rest, also place the data volume on validated, encrypted storage (for example LUKS with a validated module, or an encrypted cloud volume).
+
+## Data in transit
+
+- Taisclann serves HTTPS only: TLS 1.2 or later, forward-secret AEAD cipher suites, and hybrid post-quantum key exchange (X25519MLKEM768) where the client supports it.
+- `TLS_MODE=self-signed` generates a certificate for evaluation. Use `TLS_MODE=files` with a trusted certificate in production.
+- `TLS_MODE=proxy` serves plain HTTP for a TLS-terminating reverse proxy. Use it only on a private network segment.
+- HSTS, a strict Content Security Policy (no inline scripts), `X-Frame-Options: DENY`, `nosniff`, `no-referrer` and cross-origin isolation headers are sent on every response. API responses are `no-store`.
+- OIDC endpoints must be HTTPS.
+
+## Authentication and sessions
+
+- Local accounts need passwords of at least 12 characters (NIST SP 800-63B: length over composition rules). Failed sign-ins are limited per account (10 per 15 minutes) and per address (100 per 15 minutes). Error messages do not reveal whether an account exists, and responses take the same time either way.
+- OIDC sign-in uses the authorisation code flow with PKCE (S256), `state` bound to the browser by a cookie, and `nonce`. ID tokens are verified against the provider's published keys (RSA ≥ 2048 bits, RS/PS/ES algorithms). Issuer, audience, authorised party, expiry, issued-at and nonce are all checked. `alg: none` and HMAC tokens are rejected.
+- OIDC users must already exist. Only accounts an administrator pre-created for single sign-on are linked by email on first sign-in, and only if the email is verified. Password accounts are never linked by email, which blocks "nOAuth"-style takeovers where a provider lets users assert an email they do not own. Accounts are created automatically only if you set `TAISCLANN_OIDC_AUTO_PROVISION=true`, in which case they get `TAISCLANN_OIDC_DEFAULT_ROLE`. Use a tenant-specific issuer.
+- The first-run set-up wizard is open until the first administrator exists. Complete it straight away, keep the port on loopback (the default) until then, or set `TAISCLANN_SETUP_TOKEN`.
+- Sessions use a random 256-bit token in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie, with an absolute lifetime (default 12 hours) and an idle timeout (default 1 hour).
+- Disabling a user, deleting a user or resetting their password ends all their sessions immediately. Changing your own password ends your other sessions.
+- Cross-site request forgery is blocked three ways: `SameSite=Strict` cookies, an `Origin` check, and a per-session token that every state-changing request must send in `X-CSRF-Token`.
+
+Account recovery has no email or web route, so it cannot be abused remotely. An administrator resets another user's password in the app. If nobody can sign in, `taisclann reset-password <email>` sets a random password from the command line; it needs a shell on the host and the database key, and is audited. See the README.
+
+## API tokens and collectors
+
+- API tokens are 256-bit random values with a `tc_` prefix, shown once and stored only as SHA-256 hashes.
+- A token's permissions are the scopes chosen at creation, limited to whatever its owner holds at the time of each request. No token can hold every permission (`*`).
+- Every token expires (default 90 days; `TAISCLANN_TOKEN_MAX_DAYS` caps it, default 365). Tokens can be limited to network ranges and revoked instantly, and they are revoked automatically when their owner is disabled or deleted.
+- Repeated invalid tokens from one address are rate-limited. Token use is audited with the token's name, and last-used time and address are recorded.
+- Discovery collectors run in separate containers with read-only credentials to their sources, and only connect out. A compromised collector can submit items for review for its own connections, but cannot read or change the register.
+
+## Collectors and connection secrets
+
+- A collector joins with a one-time join code that expires after an hour. Taisclann stores only its SHA-256 hash, and failed attempts are rate-limited per address.
+- The code carries a pin of Taisclann's certificate's public key. The collector checks it before sending anything, so a self-signed certificate is trusted safely and a man in the middle is refused.
+- The collector generates an Ed25519 key to sign in and a P-256 key for secrets; the private keys never leave its data volume. It signs a fresh server challenge to get a 15-minute access token limited to its own connections: it cannot read the register, and cannot send items for another collector's connections.
+- Secrets typed into the set-up wizard are encrypted in the browser to the collector's key (ECIES on P-256, HKDF-SHA256, AES-256-GCM), bound to the connection and field. Taisclann, its database and backups hold only ciphertext. Connection pages show only which secrets are set.
+- Disabling a collector revokes its access at once. Joins, connection changes (field names, never values) and manual runs are audited.
+- Adapters use read-only access: Steampipe queries run in read-only transactions with a timeout; the REST adapter allows only GET and POST, refuses to follow pagination to another host and requires HTTPS unless explicitly allowed for a test system.
+- Standalone collectors read secrets from files. Keep them apart from Taisclann's own `secrets/` folder, which holds the database key.
+
+## Authorisation
+
+- Every API endpoint checks a named permission on the server. The interface hides what you cannot do, but it is not the enforcement point.
+- The last active administrator cannot be demoted, disabled or deleted, and the Administrator role always keeps all permissions.
+- Exports are permission-controlled and audited. Exported files are not encrypted, so handle them as sensitive.
+- CSV exports guard against spreadsheet formula injection.
+
+## Application hardening
+
+- The data layer never runs user-supplied SQL. Values are bound parameters, and collection and field names are checked against strict patterns. DuckDB extension auto-install and auto-load are switched off after start-up.
+- Request bodies are size-limited, and JSON with trailing data is rejected.
+- The container runs as a non-root user with a read-only root filesystem, no Linux capabilities and `no-new-privileges`. The default compose file publishes the port on loopback only.
+- Dependencies are kept minimal: the Go API uses only the standard library plus the DuckDB driver. CI runs `govulncheck` and `npm audit`.
+
+## Operator responsibilities
+
+1. **Protect and back up the encryption key** separately from data backups. Losing it means losing the data.
+2. Use a trusted TLS certificate and set `TAISCLANN_PUBLIC_URL` correctly.
+3. Prefer OIDC with MFA enforced at the identity provider. Local accounts do not yet support MFA.
+4. Restrict network access to the service (VPN, private network or zero-trust proxy).
+5. Review the audit log, and remove access for leavers. SCIM will automate this.
+6. Keep the image up to date.
+
+## Known limitations (tracked on the roadmap)
+
+- No MFA for local accounts yet (planned: TOTP and WebAuthn).
+- No built-in key rotation yet. To rotate today, export a JSON bundle and import it into a new instance created with a new key.
+- Single node. DuckDB allows one writing process, so run one container per database.
+- SCIM provisioning is not implemented (`/scim/v2` returns 501).
+- Collector keys are kept in the collector's data volume, not in a hardware module. Protect that volume, or re-join the collector if a host is compromised.

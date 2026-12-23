@@ -1,0 +1,144 @@
+# All the lab's connections, for a standalone collector (see lab/README.md).
+# The same settings can be entered in the set-up wizard instead.
+# Lab-only passwords: these services never leave your machine.
+taisclann:
+  url: https://taisclann:8443
+  tokenFile: /run/secrets/collector_token
+  caFile: /run/secrets/taisclann-ca.crt
+connections:
+  - name: lab-assets
+    displayName: Asset tool (lab)
+    adapter: rest
+    schedule: 24h
+    settings:
+      baseUrl: http://lab-mock:8080
+      allowHttp: true            # lab only: the mock speaks plain HTTP inside Docker
+      auth: bearer
+      definition: |
+        requests:
+          - name: assets
+            path: /assets/api/v1/assets
+            query: {limit: 100}
+            items: data
+            paginate: {type: offset, param: offset, size: 100}
+          - name: applications
+            path: /assets/api/v1/applications
+            query: {limit: 100}
+            items: data
+            paginate: {type: offset, param: offset, size: 100}
+        items:
+          - from: assets
+            type: server
+            key: "{id}"
+            match: [serialNumber, name]
+            fields:
+              name: "{hostname|lower}"
+              os: "{operatingSystem.name}"
+              serialNumber: "{serial}"
+              ipAddress: "{ipAddress}"
+              lastPatched: "{lastPatchDate|date}"
+              kind: "{kind}"
+          - from: applications
+            type: application
+            key: "{id}"
+            match: [name]
+            fields:
+              name: "{name}"
+              vendor: "{vendor}"
+              version: "{version}"
+              lastPatched: "{lastPatchDate|date}"
+            relations:
+              - {type: runs_on, toType: server, toKey: "{assets}"}
+    secretEnv:
+      token: LAB_ASSET_TOKEN
+
+  - name: lab-entra
+    displayName: Entra ID (lab mock)
+    adapter: entra
+    schedule: 24h
+    settings:
+      tenantId: 11111111-2222-3333-4444-555555555555
+      clientId: lab-client-id
+      authorityUrl: http://lab-mock:8080/login
+      graphUrl: http://lab-mock:8080/graph
+    secretEnv:
+      clientSecret: LAB_GRAPH_CLIENT_SECRET
+
+  - name: lab-steampipe
+    displayName: Steampipe (lab)
+    adapter: steampipe
+    schedule: 24h
+    settings:
+      host: lab-steampipe
+      port: 5432
+      database: steampipe
+      user: steampipe
+      sslMode: disable           # lab only
+      presets: [aws_ec2_instance, aws_rds_db_instance, azure_compute_virtual_machine]
+    secretEnv:
+      password: LAB_STEAMPIPE_PASSWORD
+
+  - name: lab-cartography
+    displayName: Cartography (lab)
+    adapter: cartography
+    schedule: 24h
+    settings:
+      neo4jUrl: http://lab-neo4j:7474
+      user: neo4j
+      providers: [aws, azure]
+    secretEnv:
+      password: LAB_NEO4J_PASSWORD
+
+  - name: lab-app-register
+    displayName: Application register (spreadsheet)
+    adapter: file
+    schedule: 24h
+    settings:
+      source: folder
+      path: /data/inputs/lab/applications.csv
+      mapping: |
+        items:
+          - type: application
+            when: "Hosting != 'SaaS'"
+            key: "{App ID}"
+            match: [name]
+            fields:
+              name: "{Application}"
+              vendor: "{Supplier}"
+              lastPatched: "{Last Patched Date|date}"
+            relations:
+              - {type: owned_by, toType: organisation, toKey: "{Owner}"}
+          - type: saas
+            when: "Hosting == 'SaaS'"
+            key: "{App ID}"
+            match: [name]
+            fields:
+              name: "{Application}"
+              vendor: "{Supplier}"
+            relations:
+              - {type: owned_by, toType: organisation, toKey: "{Owner}"}
+          - type: organisation
+            key: "{Owner}"
+            when: Owner
+            match: [name]
+            fields: {name: "{Owner}", kind: Business unit}
+
+  - name: lab-patch-report
+    displayName: Patch report (spreadsheet)
+    adapter: file
+    schedule: 24h
+    settings:
+      source: folder
+      path: /data/inputs/lab/patch-report.csv
+      type: server
+      keyColumn: Hostname
+      nameColumn: Hostname
+      mapping: |
+        items:
+          - type: server
+            key: "{Hostname|lower}"
+            match: [name]
+            fields:
+              name: "{Hostname|lower}"
+              os: "{OS}"
+              lastPatched: "{Last patched|date}"

@@ -1,0 +1,94 @@
+import { StrictMode, type ReactNode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { AppProvider, useApp } from './context'
+import Layout from './components/Layout'
+import { Login, Setup } from './pages/Auth'
+import Dashboard from './pages/Dashboard'
+import Inventory from './pages/Inventory'
+import FactSheet from './pages/FactSheet'
+import Graph from './pages/Graph'
+import Reports from './pages/Reports'
+import Discovery from './pages/Discovery'
+import DiscoveredItem from './pages/DiscoveredItem'
+import Connections, { ConnectionDetail } from './pages/Connections'
+import ConnectWizard from './pages/ConnectWizard'
+import Collectors from './pages/admin/Collectors'
+import Tokens from './pages/admin/Tokens'
+import Environments from './pages/Environments'
+import AddHub from './pages/AddHub'
+import { Account, Export, Findings, Import } from './pages/Data'
+import { Audit, Metamodel, Roles, Settings, Users } from './pages/admin/Admin'
+import './styles.css'
+
+function Gate({ children }: { children: ReactNode }) {
+  const { config, me, loading } = useApp()
+  const loc = useLocation()
+  // Wait for both the configuration and the session check before routing,
+  // so a reload of a deep link is not bounced through the sign-in page.
+  if (!config || (loading && !me)) return <div className="splash">Loading Taisclann…</div>
+  if (config.needsSetup && loc.pathname !== '/setup') return <Navigate to="/setup" replace />
+  if (!config.needsSetup && loc.pathname === '/setup') return <Navigate to="/" replace />
+  if (!me && !config.needsSetup && loc.pathname !== '/login') {
+    const next = loc.pathname + loc.search
+    return <Navigate to={next === '/' ? '/login' : '/login?next=' + encodeURIComponent(next)} replace />
+  }
+  if (me && loc.pathname === '/login') {
+    const next = new URLSearchParams(loc.search).get('next') ?? '/'
+    // Only same-site paths, never another origin.
+    return <Navigate to={/^\/(?![\/\\])[^\\]*$/.test(next) ? next : '/'} replace />
+  }
+  return <>{children}</>
+}
+
+function Need({ perm, children }: { perm: string; children: ReactNode }) {
+  const { can } = useApp()
+  return can(perm) ? <>{children}</> : <div className="empty"><h3>You do not have access to this page.</h3></div>
+}
+
+function App() {
+  return (
+    <Gate>
+      <Routes>
+        <Route path="/setup" element={<Setup />} />
+        <Route path="/login" element={<Login />} />
+        <Route element={<Layout />}>
+          <Route index element={<Dashboard />} />
+          <Route path="inventory/:type" element={<Inventory />} />
+          <Route path="fs/:type/:id" element={<FactSheet />} />
+          <Route path="graph" element={<Graph />} />
+          <Route path="reports" element={<Reports />} />
+          <Route path="discovery" element={<Need perm="ingest:review"><Discovery /></Need>} />
+          <Route path="discovery/items/:id" element={<Need perm="ingest:review"><DiscoveredItem /></Need>} />
+          <Route path="discovery/connections" element={<Need perm="ingest:review"><Connections /></Need>} />
+          <Route path="discovery/connections/:name" element={<Need perm="ingest:review"><ConnectionDetail /></Need>} />
+          <Route path="discovery/connect/:adapter" element={<Need perm="ingest:review"><ConnectWizard /></Need>} />
+          <Route path="admin/collectors" element={<Need perm="ingest:review"><Collectors /></Need>} />
+          <Route path="admin/tokens" element={<Need perm="tokens:manage"><Tokens /></Need>} />
+          <Route path="environments" element={<Environments />} />
+          <Route path="add" element={<AddHub />} />
+          <Route path="findings" element={<Need perm="findings:read"><Findings /></Need>} />
+          <Route path="export" element={<Need perm="export:run"><Export /></Need>} />
+          <Route path="import" element={<Need perm="import:run"><Import /></Need>} />
+          <Route path="account" element={<Account />} />
+          <Route path="admin/users" element={<Need perm="users:manage"><Users /></Need>} />
+          <Route path="admin/roles" element={<Need perm="users:manage"><Roles /></Need>} />
+          <Route path="admin/metamodel" element={<Need perm="metamodel:manage"><Metamodel /></Need>} />
+          <Route path="admin/audit" element={<Need perm="audit:read"><Audit /></Need>} />
+          <Route path="admin/settings" element={<Settings />} />
+          <Route path="*" element={<div className="empty"><h3>Page not found</h3></div>} />
+        </Route>
+      </Routes>
+    </Gate>
+  )
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <BrowserRouter>
+      <AppProvider>
+        <App />
+      </AppProvider>
+    </BrowserRouter>
+  </StrictMode>,
+)

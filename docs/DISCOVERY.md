@@ -1,0 +1,290 @@
+# Discovery
+
+Discovery keeps the register up to date from the systems that already know about your estate. Taisclann does not scan networks itself. **Connections** read from existing sources, using **adapters**, and what they find waits for review before it reaches the register.
+
+- An **adapter** knows how to read one kind of source: Microsoft Entra ID, Cartography, a CSV file, a REST API, Steampipe.
+- A **connection** is one configured source: an adapter, its settings, its secrets, where it runs and how often. You can have several connections with the same adapter, for example one vCenter per data centre.
+- A **collector** is a small agent that runs connections inside a network. Uploaded files need no collector: Taisclann reads them itself.
+
+Everything is set up in the browser under **Discovery → Connect a source** (or **Set up & add → Automated discovery**).
+
+To try all of this without real systems, use the **lab**: a fake estate across a fake Steampipe, a Cartography graph, a mock asset tool, a mock Microsoft Graph and spreadsheets, with a script that changes it. See [lab/README.md](../lab/README.md).
+
+## How it stays safe and correct
+
+- **Nothing enters the register without approval.** Every discovered item lands in **Discovery → To review**. Open an item to see it as the fact sheet it would become: its patching, usage, departments, functions and interactions. Approving creates a fact sheet or links it to an existing one; Taisclann proposes a match when exactly one fact sheet shares an identifier or name. When you approve an application you can also set its criticality, owner and the business capabilities it supports. Rejected items stay rejected on later runs.
+- **People's decisions win.** Every attribute records its *provenance*: set by a person, by an import, or by a named connection. Later runs update only fields that are empty or that discovery set. A value a person set, or that another connection reported, is never overwritten: the difference waits under **Changes to review**, which shows where the current value came from. So two sources that disagree (one says `Linux/UNIX`, another `Ubuntu 24.04`) do not overwrite each other on every run. You can mark a connection as **trusted** for particular fields (for example, vCenter for `cpu` and `memory`).
+- **Relations follow approval.** Relations a connection reports (a server *hosted in* a cloud account, an application *used by* a department) are created once both ends are approved, and are marked with their source.
+- **Missing items are flagged, carefully.** If an approved item is absent from a connection's complete run, it appears under **No longer seen**, and after 30 days becomes a finding. It is never deleted automatically. If a run suddenly sees far fewer items of a type than the last one (under 70% of at least 10, or half or less of at least 4), Taisclann treats the whole run as **suspect** and flags nothing from it, for any type, and the next run is compared with the last good one: a lost permission or an API change should not make the whole estate look decommissioned.
+- **Optional auto-approval.** Per connection and type, you can approve **matched** items automatically, or **all** items. The default is to review everything.
+- **Health is watched.** Failed runs, suspect runs, connections that miss their schedule and collectors that stop checking in become findings.
+
+## Collectors
+
+Add one collector for each network that holds sources: usually one beside Taisclann for cloud and SaaS sources, and one in each data centre or private network for on-premises sources. Collectors only ever connect **out**: to Taisclann and to their sources.
+
+### Add and join a collector
+
+1. In Taisclann, open **Administration → Collectors → ＋ Add collector** (or **＋ New collector** in the wizard). Give it a name and its network zone.
+2. Taisclann shows a **join code** once. It works once, for an hour.
+3. Join the collector. On the Docker host that runs Taisclann, from your `taisclann` folder:
+   ```sh
+   docker compose -f docker-compose.yml -f docker-compose.collector.yml run --rm collector join https://taisclann:8443
+   docker compose -f docker-compose.yml -f docker-compose.collector.yml up -d collector
+   ```
+   On another machine (with the `taisclann` image available there):
+   ```sh
+   docker run -it --rm -v taisclann-collector:/data --entrypoint taisclann-collector taisclann:local join https://taisclann.example.org:8443
+   docker run -d --name taisclann-collector --restart unless-stopped --read-only --cap-drop ALL \
+     --security-opt no-new-privileges -v taisclann-collector:/data --entrypoint taisclann-collector taisclann:local run
+   ```
+   `join` asks for the code, so it never appears in your shell history or `docker inspect`. The page shows when the collector is online.
+
+### What joining does
+
+- The collector creates two key pairs that never leave it: **Ed25519** to sign in and **P-256** to receive sealed secrets. They are kept in its `/data` volume, readable only by the collector.
+- The join code is `tcj_<collector>.<secret>.<pin>`. Taisclann keeps only the SHA-256 of the secret. The **pin** is the SHA-256 of Taisclann's certificate's public key: the collector checks it before sending anything, so it can trust a self-signed certificate without copying files, and a man in the middle is refused. Failed join attempts are rate-limited.
+- After joining, the collector signs in by signing a fresh challenge and gets a **15-minute access token**. That token can only fetch the collector's own connections, send items for them and report runs. It cannot read the register.
+- **Disable** a collector to cut it off at once. **Re-join** issues a new code and replaces its keys (secrets sealed to the old keys must be entered again). If Taisclann sits behind a TLS proxy, set `TAISCLANN_COLLECTOR_PIN` to the proxy certificate's pin, or let collectors use a CA file (`-ca-file`).
+
+### Sealed secrets
+
+Passwords, tokens and client secrets typed into the wizard are encrypted **in your browser** to the collector that will use them (ECIES on P-256 with HKDF-SHA256 and AES-256-GCM, bound to the connection and field). Taisclann stores only the sealed value and cannot open it; neither can its database, backups or administrators. Only the collector can. The connection page shows only which secrets are set.
+
+## Setting up a connection
+
+**Discovery → Connect a source** shows every adapter. The wizard then takes six steps:
+
+1. **Where it runs**: the collector (or, for files, upload or a collector's folder).
+2. **Prepare the source**: the exact read-only permissions to ask for, with scripts for the source's administrator and a "copy as a request" button.
+3. **Connect**: the adapter's settings. Secrets are sealed when you test or save.
+4. **Test**: the collector checks the connection and each permission, and collects a small sample.
+5. **Preview**: the sample as Taisclann would see it, with what each item would be linked to, and **environment rules** (below), which you can change and re-check without testing again.
+6. **Schedule and review**: how often to run, auto-approval and trusted fields per type. Saving starts the first run.
+
+Each connection's page shows its runs (seen, new, updated, changes, no longer seen), its last access checks, what it can see, its settings (never its secrets) and its review settings, with **Run now**, **Edit**, **Pause**, **Duplicate** (the same source for another environment) and **Delete** (approved fact sheets stay).
+
+**Configure as code instead** (in the wizard) gives a configuration file for the standalone collector; see below.
+
+### Environment rules
+
+For servers and DNS records, a connection can set the **environment**:
+
+- **One environment for everything**, for example a vCenter that only holds production.
+- **Work it out per item**: rules such as *folder starts with `/Prod/` → Production*, checked in order; then, optionally, **environment codes in names** from your naming convention (`lon-prd-web-01` → the environment whose code is `prd`); then a fallback, or **unknown**, which reviewers see.
+
+## Adapters
+
+### CSV, JSON or YAML file
+
+Spreadsheets, exports from other tools, spend reports, legacy registers.
+
+- **Upload** a file in the wizard (up to 20 MB): Taisclann reads it itself, with no collector. Upload a new file from **Edit** to update.
+- Or let a collector read a **folder** on every run, for files another system drops there. With `docker-compose.collector.yml`, put them in `./collector-inputs` and use the pattern `/data/inputs/*.csv`.
+
+Simple settings cover most files: the fact sheet **type**, the **key column** (something that never changes for a row, such as an ID), the **name column** and the columns to **match on**. Every other column becomes a field (`Operating System` → `operatingSystem`); columns with "date" or "patched" in their name become dates. CSV delimiters are detected, and ambiguous dates are read day first, as in the UK. For anything more, write an **advanced mapping** (see [Mappings](#mappings)).
+
+### REST API
+
+Any JSON API, such as Lansweeper, an internal CMDB or a SaaS admin API. Choose the authentication (bearer token, API key header, basic, or OAuth 2.0 client credentials) and describe the requests and mapping in YAML:
+
+```yaml
+requests:
+  - name: assets
+    path: /api/v1/assets
+    query: {limit: 500}
+    items: data                      # where the list is in each response
+    paginate: {type: offset, param: offset, size: 500}
+items:
+  - from: assets
+    type: server
+    key: "{id}"
+    match: [serialNumber, name]
+    fields:
+      name: "{hostname|lower}"
+      os: "{operatingSystem.name}"
+      serialNumber: "{serial}"
+      lastPatched: "{lastPatchDate|date}"
+```
+
+Pagination types: `offset`, `page`, `cursor` (with `path` to the next cursor), `next-url` (with `path` to the next URL) and `link-header`. Only `GET`, and `POST` for query APIs such as GraphQL, are allowed. Taisclann refuses to follow a next link to another host, and requires `https://` unless you allow plain `http://` for a test system. Throttling (`429`, `Retry-After`) is respected.
+
+### Steampipe
+
+[Steampipe](https://steampipe.io) exposes hundreds of cloud and SaaS APIs as SQL tables through its plugins. Run it as a service where a collector can reach it (the wizard's *Prepare* step has a container command), then choose **presets** or write your own queries:
+
+| Preset | Becomes |
+|---|---|
+| `aws_ec2_instance` | **Server** (name from the `Name` tag), *hosted in* its **cloud account** |
+| `aws_rds_db_instance` | **Database** (engine, version, class, endpoint, public access, encryption), *hosted in* its account |
+| `azure_compute_virtual_machine` | **Server** (size, OS, power state, IPs, resource group), *hosted in* its subscription |
+| `gcp_compute_instance` | **Server** (machine type, status, zone, IP), *hosted in* its project |
+
+The presets' column names come from the plugins' own table definitions. Your own queries use the same mapping:
+
+```yaml
+queries:
+  - name: m365_users_by_department
+    sql: |
+      select department, count(*) as users
+      from azuread_user where department is not null
+      group by department
+    items:
+      - type: organisation
+        key: "entra:department:{department|lower}"
+        match: [name]
+        fields: {name: "{department}", kind: Business unit, headcount: "{users|number}"}
+```
+
+Queries run in **read-only transactions** with a timeout (300 seconds by default), so a query cannot change anything even by mistake. The keys match Cartography's (`aws:ec2:<instance id>`), and matching on `cloudResourceId` links the same server whichever source reports it.
+
+### Microsoft Entra ID
+
+Enterprise applications and app registrations, who uses them, by department, and when they were last used.
+
+| Discovered | Becomes |
+|---|---|
+| Enterprise application from another publisher | **SaaS service** (vendor from the verified publisher, home page, SSO mode, active users, last used) |
+| App registration owned by your tenant | **Application** |
+| A department with at least 3 active users of an app in the usage period (30 days) | **Organisation** (business unit), plus *application is used by organisation*, with the number of users |
+
+Microsoft's own first-party apps are skipped unless you include them. The wizard's *Prepare* step has an Azure CLI script that creates the app registration with `Application.Read.All`, `AuditLog.Read.All` (sign-in logs; needs Entra ID P1 or P2) and `User.Read.All`, grants admin consent and prints the client secret. Without the last two permissions, applications are still collected, without usage.
+
+### Cartography (AWS, Azure, Google Cloud)
+
+[Cartography](https://github.com/cartography-cncf/cartography) loads cloud infrastructure and its relationships into Neo4j, with its own read-only cloud credentials. This adapter reads the graph with read-only Cypher over Neo4j's HTTP API.
+
+| Cartography node | Becomes |
+|---|---|
+| `AWSAccount`, `AzureSubscription`, `GCPProject` | **Cloud account** |
+| `AWSEC2Instance`, `AzureVirtualMachine`, `GCPInstance` (not terminated) | **Server**, *hosted in* its account |
+| `AWSRDSInstance`, `AzureSQLDatabase` | **Database**, *hosted in* its account |
+| `AWSDNSRecord` | **DNS record**, *resolves to* the EC2 instance it points to |
+
+The older labels `EC2Instance` and `RDSInstance` are also accepted.
+
+## The application profile
+
+Applications and SaaS services have a **Patching, usage and functions** tab, and items under review show the same view:
+
+- **Patching**: the last patch date with its age (*current* up to 35 days, *due* up to 90, then *overdue*), the version, and the patch dates of the servers and databases it runs on.
+- **Usage**: active users, last use and the trend over time.
+- **Departments**: who owns it and which departments use it, with user counts.
+- **Functions**: the business capabilities it supports.
+- **Interactions**: interfaces, data flows and dependencies, each with its source.
+- **Sources**: every connection that reports it, with first and last seen.
+
+Patch dates come from any connection that maps `lastPatched`: an export from endpoint management or a vulnerability tool (file adapter), an API (REST), or Steampipe.
+
+## Mappings
+
+The file, REST and Steampipe adapters share one mapping language. Each rule maps rows to one fact sheet type:
+
+| Key | Meaning |
+|---|---|
+| `type` | the fact sheet type |
+| `key` | a template for a value that never changes for that row; rows without one are skipped |
+| `when` | an optional condition: `status == 'Live'`, `cpu > 4`, `name =~ '^lon-'`, `owner` (has a value), `!retired`, joined with `and` / `or` |
+| `match` | fields used to find an existing fact sheet, strongest first |
+| `fields` | field name → template or fixed value; `name` is required |
+| `relations` | `type`, `toType`, `toKey` (a template for the other item's key), optional `split` for several targets in one value |
+| `from` | (REST, Steampipe) only rows from this request or query |
+
+Templates put values in braces: `{hostname}`, `{os.name}`, `{ips[0]}`, `{Column Name}`. A template that is a single placeholder keeps the value's type. Filters: `lower`, `upper`, `trim`, `date` (to `YYYY-MM-DD`), `datetime`, `number`, `bool` (Yes or No), `first`, `join`, `split`, `default:text`.
+
+Set `complete: false` if a run does not return everything, so nothing is flagged as no longer seen.
+
+## Standalone collectors and configuration as code
+
+For locked-down networks, or to keep settings in Git, a collector can run from a configuration file with an API token instead of joining. Its connections appear in Taisclann, marked *managed in a configuration file*, with their runs; their settings are read-only in the browser.
+
+```yaml
+taisclann:
+  url: https://taisclann:8443
+  tokenFile: /run/secrets/collector_token      # a token with ingest:write (Administration → API tokens)
+  caFile: /run/secrets/taisclann-ca.crt        # for the self-signed certificate
+connections:
+  - name: lansweeper
+    displayName: Lansweeper
+    adapter: rest
+    schedule: 24h
+    settings:
+      baseUrl: https://api.lansweeper.com
+      auth: bearer
+      definition: |
+        requests: ...
+    secretFiles:
+      token: /run/secrets/lansweeper_token
+```
+
+Keep these secrets in their own folder (such as `collector-secrets/`), never in `secrets/`, which holds Taisclann's database key. Then:
+
+```sh
+docker run --rm --network taisclann_default --entrypoint taisclann-collector \
+  -v "$PWD/collector.yaml:/etc/taisclann/collector.yaml:ro" -v "$PWD/collector-secrets:/run/secrets:ro" \
+  taisclann:local standalone -check        # test access; also -dry-run, -once, -connection <name>
+```
+
+The wizard's **Configure as code instead** writes this file for you.
+
+The older one-adapter-per-container files, `docker-compose.entra.yml` and `docker-compose.cartography.yml`, still work, with environment variables (`ENTRA_TENANT_ID`, `NEO4J_URL` and so on) and secret files. New set-ups should use a joined collector instead.
+
+## The ingest API
+
+Any program with a token holding `ingest:write` can send items directly:
+
+```http
+POST /api/ingest/{source}
+Authorization: Bearer tc_…
+Content-Type: application/json
+
+{
+  "runId": "2026-12-20-nightly",
+  "sourceName": "My CMDB",
+  "complete": true,
+  "types": ["server"],
+  "items": [
+    {
+      "type": "server",
+      "key": "cmdb:srv:12345",
+      "data": {"name": "app-prd-01", "ipAddress": "10.0.0.5", "os": "Ubuntu", "lastPatched": "2026-12-01"},
+      "match": [{"field": "serialNumber", "value": "XYZ123"}, {"field": "name", "value": "app-prd-01"}],
+      "relations": [{"type": "deployed_in", "toType": "environment", "toKey": "cmdb:env:prod"}]
+    }
+  ]
+}
+```
+
+- `source` and `key` identify an item across runs. Keep keys stable.
+- `match` lists identifiers in order of strength. The first one that matches exactly one fact sheet becomes the proposed link.
+- `relations` point to other items from the same source by `toType` and `toKey`.
+- Send at most 5,000 items per request. Split bigger runs into batches with the same `runId`, and set `complete` and `types` on the last batch only.
+
+The response reports `new`, `updated`, `unchanged`, `conflicts`, `relations`, `missing` and any per-item `errors`.
+
+## Writing an adapter
+
+An adapter is one Go file in `backend/internal/adapters` that implements three methods and registers itself:
+
+```go
+type Adapter interface {
+    Manifest() adapter.Manifest                                                  // title, settings, permissions, set-up scripts
+    Check(ctx context.Context, cfg adapter.Config) []adapter.Check                  // connection and permission tests
+    Collect(ctx context.Context, cfg adapter.Config, out adapter.Emitter) (adapter.Result, error)
+}
+
+func init() { adapter.Register(myAdapter{}) }
+```
+
+The manifest's fields drive the wizard's form, so an adapter needs no front-end code. Batching, run IDs, retries, scheduling, sealed secrets, run reports, environment rules, approval and provenance are shared. Before writing Go, check whether the REST, file or Steampipe adapter with a mapping already covers the source.
+
+For each adapter:
+
+- **Least privilege**: read-only, with the exact permissions in the manifest.
+- **A stable key**: the source's immutable ID, never a name.
+- **Match fields** that link to fact sheets other sources created (serial number, cloud resource ID, application ID).
+- **Types it covers completely**, returned in `Result.Types`, so missing items are flagged; return an empty list if a run may be partial.
+- **Pagination, throttling and timeouts.**
+- **No more data than needed**, especially about people.
+
+Test it with `internal/adaptertest`, which runs a real Taisclann in-process and checks the lifecycle every adapter must pass: a second identical run adds nothing; approval creates fact sheets; a source change updates them; a person's value is protected; a removed item is flagged. See `internal/adapters/adapters_test.go` for fake Graph, Neo4j and REST servers, and a Steampipe test that runs against a real Postgres when `TAISCLANN_TEST_POSTGRES=host:port:user:password` is set.

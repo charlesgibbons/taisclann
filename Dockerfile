@@ -1,0 +1,64 @@
+# syntax=docker/dockerfile:1.7
+# Taisclann: one container with the Go API, the built React app and the
+# DuckDB extensions it needs. Nothing is downloaded at runtime.
+
+ARG VERSION=dev
+
+# ---- web front end ----
+FROM node:22-bookworm-slim AS web
+WORKDIR /src/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/ ./
+RUN npm run build
+
+# ---- Go API (cgo is required by DuckDB) ----
+FROM golang:1-bookworm AS api
+ARG VERSION
+WORKDIR /src/backend
+COPY backend/go.mod backend/go.sum* ./
+RUN if [ -f go.sum ]; then go mod download; fi
+COPY backend/ ./
+RUN if [ ! -f go.sum ]; then go mod tidy; fi
+ENV CGO_ENABLED=1
+RUN go vet ./... && go build -trimpath \
+      -ldflags "-s -w -X github.com/charlesgibbons/taisclann/backend/internal/api.Version=${VERSION}" \
+      -o /out/taisclann ./cmd/taisclann \
+ && go build -trimpath -ldflags "-s -w -X github.com/charlesgibbons/taisclann/backend/internal/collector.Version=${VERSION}" \
+      -o /out/taisclann-collector ./cmd/taisclann-collector
+# Install the DuckDB httpfs extension (OpenSSL-backed encryption) into the image.
+RUN TAISCLANN_DUCKDB_EXTENSION_DIR=/out/duckdb-extensions /out/taisclann install-extensions
+# Run the test suite, including the encrypted DuckDB store, as part of the build.
+RUN TAISCLANN_DUCKDB_EXTENSION_DIR=/out/duckdb-extensions go test -count=1 ./... > /out/test-report.txt 2>&1 \
+    || (cat /out/test-report.txt; exit 1)
+
+# ---- runtime ----
+FROM debian:bookworm-slim
+ARG VERSION
+LABEL org.opencontainers.image.title="Taisclann" \
+      org.opencontainers.image.description="Open-source IT estate repository: systems, servers, licences, DNS and dependencies" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.source="https://github.com/charlesgibbons/taisclann"
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates libstdc++6 \
+ && rm -rf /var/lib/apt/lists/* \
+ && groupadd --system --gid 65532 taisclann \
+ && useradd --system --uid 65532 --gid 65532 --home-dir /nonexistent --shell /usr/sbin/nologin taisclann \
+ && mkdir -p /data /opt/taisclann \
+ && chown 65532:65532 /data && chmod 700 /data
+COPY --from=api /out/taisclann /usr/local/bin/taisclann
+COPY --from=api /out/taisclann-collector /usr/local/bin/taisclann-collector
+COPY --from=api /out/duckdb-extensions /opt/taisclann/duckdb-extensions
+COPY --from=web /src/frontend/dist /opt/taisclann/web
+ENV TAISCLANN_ADDR=:8443 \
+    TAISCLANN_DATA_DIR=/data \
+    TAISCLANN_STATIC_DIR=/opt/taisclann/web \
+    TAISCLANN_DUCKDB_EXTENSION_DIR=/opt/taisclann/duckdb-extensions \
+    TAISCLANN_TLS_MODE=self-signed
+USER 65532:65532
+VOLUME ["/data"]
+EXPOSE 8443
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD ["taisclann", "healthcheck"]
+ENTRYPOINT ["taisclann"]
+CMD ["serve"]

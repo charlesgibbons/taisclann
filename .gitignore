@@ -1,0 +1,22 @@
+# Secrets and data: never commit these
+secrets/
+data/
+backups/
+*.duckdb
+*.duckdb.wal
+*.duckdb.tmp/
+.env
+
+# Build output
+frontend/node_modules/
+frontend/dist/
+backend/taisclann
+*.test
+*.tsbuildinfo
+.DS_Store
+collector-secrets/
+collector-inputs/*
+!collector-inputs/README.md
+collector.yaml
+lab/run/
+_to_delete/

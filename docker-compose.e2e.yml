@@ -1,0 +1,11 @@
+# A throwaway Taisclann for lab/e2e.sh, run as its own Compose project
+# (taisclann-e2e) beside any instance of yours: no published port, no fixed
+# container name, its own database key and data volume, deleted afterwards.
+services:
+  taisclann:
+    container_name: !reset null
+    ports: !reset []
+
+secrets:
+  taisclann_db_key:
+    file: ./lab/run/e2e/db_key

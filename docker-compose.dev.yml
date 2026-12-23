@@ -1,0 +1,22 @@
+# Development: hot-reloading front end in a Node container, proxied to the
+# API container. Start with `make dev`, then open http://localhost:5173.
+services:
+  web:
+    image: node:22-bookworm-slim
+    working_dir: /src
+    command: sh -c "npm ci --no-audit --no-fund && npm run dev -- --host 0.0.0.0"
+    environment:
+      TAISCLANN_BACKEND: https://taisclann:8443
+    volumes:
+      - ./frontend:/src
+      - web-node-modules:/src/node_modules
+    ports:
+      - "127.0.0.1:5173:5173"
+    depends_on:
+      - taisclann
+  taisclann:
+    environment:
+      TAISCLANN_PUBLIC_URL: https://localhost:8443
+
+volumes:
+  web-node-modules:

@@ -1,0 +1,53 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: backend } }
+    services:
+      # A real Postgres for the Steampipe adapter's tests (Steampipe serves Postgres).
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: steampipe, POSTGRES_PASSWORD: ci-only-password, POSTGRES_DB: steampipe }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U steampipe" --health-interval 2s --health-retries 30
+    env:
+      TAISCLANN_TEST_POSTGRES: 127.0.0.1:5432:steampipe:ci-only-password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: stable }
+      - run: if [ ! -f go.sum ]; then go mod tidy; fi
+      - run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - run: go vet ./...
+      - run: go test -race -count=1 ./...
+      - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: frontend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: npm audit --omit=dev --audit-level=high
+
+  image:
+    # Build the real image (its build runs the tests against encrypted
+    # DuckDB), then run discovery end to end against the lab.
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --build-arg VERSION=${{ github.sha }} -t taisclann:local .
+      - name: Discovery end to end (lab/e2e.sh)
+        run: NO_BUILD=1 lab/e2e.sh   # the image was just built

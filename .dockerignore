@@ -1,0 +1,9 @@
+**/node_modules
+**/dist
+data
+secrets
+.git
+.github
+*.duckdb
+*.duckdb.wal
+docs/images

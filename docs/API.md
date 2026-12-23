@@ -1,0 +1,93 @@
+# API
+
+The JSON API is what the web app uses. All endpoints except the public ones need a session cookie. State-changing requests also need the `X-CSRF-Token` header, whose value comes from `GET /api/auth/me`. The permission each endpoint needs is shown in brackets.
+
+## Public
+
+| Method | Path | |
+|---|---|---|
+| GET | `/api/health` | Liveness |
+| GET | `/api/auth/config` | Whether setup is needed, organisation name, whether OIDC is enabled |
+| POST | `/api/setup` | First administrator and organisation (only while no users exist) |
+| POST | `/api/auth/login` | `{email, password}` |
+| GET | `/api/auth/oidc/login`, `/api/auth/oidc/callback` | OIDC sign-in |
+
+## API tokens
+
+Programs authenticate with `Authorization: Bearer tc_…`. A token's permissions are the scopes chosen when it was created, limited to what its owner holds. Token requests need no CSRF header, and a request may not carry both a token and a session cookie.
+
+## Signed in
+
+| Method | Path | Permission |
+|---|---|---|
+| GET | `/api/auth/me` | Current user, permissions, CSRF token |
+| POST | `/api/auth/logout` | |
+| POST | `/api/auth/password` | `{currentPassword, newPassword}` |
+| GET | `/api/metamodel` | inventory:read |
+| PUT/DELETE | `/api/metamodel/types/{key}` | metamodel:manage |
+| PUT | `/api/metamodel/relations/{key}` | metamodel:manage |
+| GET | `/api/fs/{type}?q=&f.<field>=&sort=[-]field&limit=&offset=` | inventory:read |
+| POST | `/api/fs/{type}` `{data}` | inventory:write |
+| GET | `/api/fs/{type}/{id}` (document and its relations) | inventory:read |
+| PUT | `/api/fs/{type}/{id}` `{data, version}` | inventory:write |
+| DELETE | `/api/fs/{type}/{id}` (also removes its relations) | inventory:delete |
+| GET | `/api/fs/{type}/{id}/history` | inventory:read |
+| POST | `/api/relations` `{fromType, from, toType, to, type, description}` | inventory:write |
+| DELETE | `/api/relations/{id}` | inventory:write |
+| GET | `/api/search?q=&type=` | inventory:read |
+| GET | `/api/stats` | inventory:read |
+| GET | `/api/graph?root=type/id&depth=&direction=both\|out\|in&types=&relations=` | inventory:read |
+| POST | `/api/naming/suggest` `{environmentId, app, role, site}` | inventory:read |
+| GET | `/api/reports/capabilities` (capability tree with supporting applications) | inventory:read |
+| GET | `/api/reports/app-org?kind=&rollup=true` | inventory:read |
+| GET | `/api/reports/roadmap?types=application,server&from=&to=` | inventory:read |
+| GET | `/api/reports/tech-risk?from=&to=` | inventory:read |
+| GET | `/api/findings` | findings:read |
+| POST | `/api/ingest/{source}` (see docs/DISCOVERY.md) | ingest:write |
+| GET | `/api/discovery/summary` | ingest:review |
+| GET | `/api/discovery/items?view=pending\|conflicts\|missing\|approved\|rejected&source=&type=&q=` | ingest:review |
+| GET | `/api/discovery/items/{id}` | ingest:review |
+| GET | `/api/discovery/items/{id}/profile` (the item as the fact sheet it would become) | ingest:review |
+| POST | `/api/discovery/items/{id}/approve` `{action: create\|link, factSheetId, fields, relations: [{type, toType, toId}]}` | ingest:review |
+| POST | `/api/discovery/items/{id}/reject` · `/reopen` | ingest:review |
+| POST | `/api/discovery/items/{id}/changes` `{accept: [fields], dismiss: [fields]}` | ingest:review |
+| POST | `/api/discovery/bulk` `{ids, action: approve\|reject}` | ingest:review |
+| GET | `/api/discovery/sources` · PUT `/api/discovery/sources/{name}` | ingest:review |
+| GET | `/api/fs/{type}/{id}/profile` (patching, usage, departments, functions, interactions, sources) | inventory:read |
+| GET | `/api/adapters` (manifests, with connection counts) | ingest:review |
+| GET/POST | `/api/connections` · GET/PUT/DELETE `/api/connections/{name}` | ingest:review |
+| POST | `/api/connections/{name}/run` | ingest:review |
+| POST | `/api/connection-tests` · GET `/api/connection-tests/{id}` · POST `/api/connection-tests/{id}/preview` | ingest:review |
+| GET | `/api/collectors` | ingest:review |
+| POST | `/api/collectors` (returns a join code once) · POST `/api/collectors/{id}/join-code` | collectors:manage |
+| PUT/DELETE | `/api/collectors/{id}` `{name, zone, disabled}` | collectors:manage |
+| GET/POST | `/api/tokens` · DELETE `/api/tokens/{id}` (revoke) | tokens:manage |
+| POST | `/api/service-accounts` | tokens:manage |
+| GET | `/api/export/json` · `/api/export/csv/{type}` · `/api/export/servicenow` · `/api/export/graphml` | export:run |
+| POST | `/api/import` `{format: csv\|json, type, content, mode: upsert\|create}` | import:run |
+| GET/POST | `/api/users` | users:manage |
+| PUT/DELETE | `/api/users/{id}` | users:manage |
+| POST | `/api/users/{id}/password` | users:manage |
+| GET | `/api/roles` · `/api/permissions` | users:manage |
+| PUT/DELETE | `/api/roles/{key}` | users:manage |
+| GET | `/api/audit?actor=&collection=&action=&q=` | audit:read |
+| GET | `/api/settings` | signed in (details need settings:manage) |
+| PUT | `/api/settings` | settings:manage |
+
+## Collector agents
+
+Collectors use their own endpoints. `join`, `challenge` and `token` are public and rate-limited; the rest need a collector access token (`tca_…`, 15 minutes), which people's sessions and API tokens cannot use.
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/collector/join` `{code, signingKey, sealingKey, hostname, version}` | Enrol with a one-time join code and public keys |
+| POST | `/api/collector/challenge` `{collectorId}` | Get a nonce to sign |
+| POST | `/api/collector/token` `{collectorId, nonce, signature}` | Exchange an Ed25519 signature for an access token |
+| GET | `/api/collector/config?wait=25&tag=` | Connections, sealed secrets and tests for this collector (long-polls for changes) |
+| POST | `/api/collector/runs` | Report how a run went |
+| POST | `/api/collector/tests/{id}` | Report a connection test's checks and sample |
+| POST | `/api/ingest/{source}` | Send items, only for this collector's connections |
+
+## SCIM
+
+`/scim/v2/*` is reserved for SCIM 2.0 provisioning (RFC 7643/7644) and currently returns `501 Not Implemented`. User documents already carry `externalId`, `status` (active/disabled) and `email`, ready for it.
