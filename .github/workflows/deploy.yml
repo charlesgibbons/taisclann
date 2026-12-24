@@ -48,11 +48,14 @@ jobs:
       - run: tofu fmt -check -recursive deploy/opentofu
       - name: Validate every set-up
         run: |
+          failed=""
           for d in deploy/opentofu/*/vm deploy/opentofu/*/kubernetes; do
             echo "== $d"
-            tofu -chdir="$d" init -backend=false -input=false -no-color >/dev/null
-            tofu -chdir="$d" validate -no-color
+            if ! { tofu -chdir="$d" init -backend=false -input=false -no-color >/dev/null && tofu -chdir="$d" validate -no-color; }; then
+              failed="$failed $d"
+            fi
           done
+          [ -z "$failed" ] || { echo "Failed:$failed"; exit 1; }
 
   kubernetes:
     # The chart on a real (kind) cluster: set-up token, a collector joining
