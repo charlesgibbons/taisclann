@@ -188,3 +188,51 @@ connections:
       clientId: lab-jamf-client
     secretEnv:
       clientSecret: LAB_JAMF_CLIENT_SECRET
+
+  - name: lab-okta
+    displayName: Okta (lab mock)
+    adapter: okta
+    schedule: 24h
+    settings:
+      domain: http://lab-mock:8080/okta
+      allowHttp: true
+    secretEnv:
+      token: LAB_OKTA_TOKEN
+
+  - name: lab-vcenter
+    displayName: vCenter (lab mock)
+    adapter: vcenter
+    schedule: 24h
+    settings:
+      url: http://lab-mock:8080/vcenter
+      allowHttp: true
+      username: lab-vc-reader@vsphere.local
+    secretEnv:
+      password: LAB_VCENTER_PASSWORD
+
+  - name: lab-hyperv
+    displayName: Hyper-V export (lab)
+    adapter: hyperv
+    schedule: 24h
+    settings:
+      path: /data/inputs/lab/hyperv.json
+
+  - name: lab-github
+    displayName: GitHub (lab mock)
+    adapter: github
+    schedule: 24h
+    settings:
+      org: example-trust
+      apiUrl: http://lab-mock:8080/github
+      allowHttp: true
+    secretEnv:
+      token: LAB_GITHUB_TOKEN
+
+  - name: lab-ods
+    displayName: NHS ODS (lab mock)
+    adapter: nhs-ods
+    schedule: 24h
+    settings:
+      odsCode: RZZ
+      apiUrl: http://lab-mock:8080/ods/ORD/2-0-0
+      allowHttp: true

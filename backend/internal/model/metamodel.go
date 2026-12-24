@@ -101,7 +101,7 @@ func DiscoveryFields(typ string) []Field {
 var DiscoveryTypes = []string{"application", "saas", "server", "database", "dns_record", "cloud_account"}
 
 // OrganisationKinds mirror LeanIX's Organization subtypes.
-var OrganisationKinds = []string{"Business unit", "Region", "Legal entity", "Customer group"}
+var OrganisationKinds = []string{"Business unit", "Region", "Legal entity", "Site", "Customer group"}
 
 var (
 	criticality = []string{"C1 Business critical", "C2 Important", "C3 Supporting", "C4 Non-essential"}
@@ -207,6 +207,18 @@ func baseFactSheetTypes() []FactSheetType {
 				{Key: "patchStatus", Label: "Patch status", Type: "select", Options: []string{"Current", "Behind", "Unsupported", "Unknown"}},
 				{Key: "technicalOwner", Label: "Technical owner", Type: "text", Recommended: true},
 			}},
+		{Key: "cluster", Label: "Cluster", Plural: "Clusters", Colour: "#b5651d", Icon: "cluster", Group: "Technology", Order: 42,
+			Description: "A group of hosts that runs workloads together: a vSphere or Hyper-V cluster, or a Kubernetes cluster.",
+			Fields: []Field{
+				{Key: "name", Label: "Name", Type: "text", Recommended: true},
+				{Key: "kind", Label: "Kind", Type: "select", Options: []string{"vSphere", "Hyper-V", "Kubernetes", "Other"}, Recommended: true},
+				{Key: "environment", Label: "Environment", Type: "reference", RefType: "environment", Recommended: true},
+				{Key: "version", Label: "Version", Type: "text", Recommended: true},
+				{Key: "hosts", Label: "Hosts / nodes", Type: "number"},
+				{Key: "location", Label: "Site / region", Type: "text"},
+				{Key: "highAvailability", Label: "High availability", Type: "select", Options: []string{"Yes", "No"}},
+				{Key: "technicalOwner", Label: "Technical owner", Type: "text", Recommended: true},
+			}},
 		{Key: "network_device", Label: "Network device", Plural: "Network devices", Colour: "#00798c", Icon: "network", Group: "Technology", Order: 45,
 			Description: "A router, switch, firewall, load balancer or wireless controller.",
 			Fields: []Field{
@@ -251,6 +263,19 @@ func baseFactSheetTypes() []FactSheetType {
 				{Key: "zone", Label: "Zone", Type: "text"},
 				{Key: "environment", Label: "Environment", Type: "reference", RefType: "environment"},
 				{Key: "visibility", Label: "Visibility", Type: "select", Options: []string{"Public", "Internal"}, Recommended: true},
+			}},
+		{Key: "repository", Label: "Code repository", Plural: "Code repositories", Colour: "#24292f", Icon: "code", Group: "Application", Order: 28,
+			Description: "Source code in GitHub, GitLab or Azure DevOps, and the application it builds.",
+			Fields: []Field{
+				{Key: "name", Label: "Name", Type: "text", Recommended: true},
+				{Key: "url", Label: "Address", Type: "url", Recommended: true},
+				{Key: "platform", Label: "Platform", Type: "select", Options: []string{"GitHub", "GitLab", "Azure DevOps", "Other"}, Recommended: true},
+				{Key: "language", Label: "Main language", Type: "text"},
+				{Key: "visibility", Label: "Visibility", Type: "select", Options: []string{"Public", "Internal", "Private"}},
+				{Key: "defaultBranch", Label: "Default branch", Type: "text"},
+				{Key: "lastActivity", Label: "Last activity", Type: "date", Help: "The last push or change"},
+				{Key: "archived", Label: "Archived", Type: "select", Options: []string{"Yes", "No"}},
+				{Key: "owners", Label: "Owners", Type: "text", Help: "The teams or people responsible"},
 			}},
 		{Key: "saas", Label: "SaaS service", Plural: "SaaS services", Colour: "#5f0f40", Icon: "saas", Group: "Application", Order: 60,
 			Description: "A software-as-a-service product in use, sanctioned or not.",
@@ -309,6 +334,8 @@ func DefaultRelationTypes() []RelationType {
 		{Key: "part_of", Label: "is part of", Inverse: "includes"},
 		{Key: "used_by", Label: "is used by", Inverse: "uses"},
 		{Key: "owned_by", Label: "is owned by", Inverse: "owns"},
+		{Key: "builds", Label: "builds", Inverse: "is built from"},
+		{Key: "member_of", Label: "is a member of", Inverse: "has member"},
 	}
 }
 

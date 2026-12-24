@@ -324,8 +324,17 @@ export default function ConnectWizard() {
               {m.setup?.map((s) => (
                 <div key={s.title}>
                   <h3>{s.title}</h3>
-                  <pre className="code">{s.body}</pre>
+                  <pre className={'code' + (s.body.split('\n').length > 30 ? ' code-long' : '')}>{s.body}</pre>
                   <button className="btn small ghost" onClick={() => void navigator.clipboard?.writeText(s.body)}>Copy</button>
+                  {/\.ps1\b/.test(s.title) && (
+                    <button className="btn small ghost" onClick={() => {
+                      const a = document.createElement('a')
+                      a.href = URL.createObjectURL(new Blob([s.body], { type: 'text/plain' }))
+                      a.download = s.title.split(':')[0].trim()
+                      a.click()
+                      URL.revokeObjectURL(a.href)
+                    }}>Download {s.title.split(':')[0].trim()}</button>
+                  )}
                 </div>
               ))}
             </>

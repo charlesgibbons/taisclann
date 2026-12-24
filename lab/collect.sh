@@ -21,4 +21,7 @@ exec docker run --rm --network "$NETWORK" --entrypoint taisclann-collector \
   -e LAB_SN_PASSWORD=lab-sn-password \
   -e LAB_LANSWEEPER_TOKEN=lab-lansweeper-token \
   -e LAB_JAMF_CLIENT_SECRET=lab-jamf-secret \
+  -e LAB_OKTA_TOKEN=lab-okta-token \
+  -e LAB_VCENTER_PASSWORD=lab-vc-password \
+  -e LAB_GITHUB_TOKEN=lab-github-token \
   "${TAISCLANN_IMAGE:-taisclann:local}" standalone -config /etc/taisclann/collector.yaml "$@"

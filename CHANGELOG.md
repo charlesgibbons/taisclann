@@ -2,6 +2,31 @@
 
 Notable changes to Taisclann. Versions follow [semantic versioning](https://semver.org); until 1.0, a minor version (0.x) can include changes that need action when upgrading, and its notes say what.
 
+## [Unreleased]
+
+Planned as 0.2.1.
+
+### New discovery sources
+
+- **Okta**: the applications people sign in to, with assigned and active users and departments.
+- **Google Workspace**: the third-party apps people have granted access to their Google accounts, with the scopes granted and departments.
+- **Microsoft Defender for Endpoint**: servers with the updates they are missing, and software with its known vulnerabilities.
+- **Microsoft 365 usage**: active and licensed users of Exchange Online, OneDrive, SharePoint and Teams.
+- **Microsoft Configuration Manager (SCCM)** and **Hyper-V or SCVMM**, through PowerShell export scripts (downloadable from the wizard) that a collector reads. An export that is too old fails the run.
+- **VMware vCenter**: clusters, ESXi hosts and virtual machines, and what runs on which host.
+- **Kubernetes**: a cluster's nodes, and the applications running in it with their container images.
+- **GitHub**, **GitLab** and **Azure DevOps**: code repositories, and the applications they build.
+- **NHS Organisation Data Service**: an NHS organisation and the sites it operates, by ODS code. (The Spine Directory Service is not read yet; see the discovery guide.)
+- All of them are in the set-up guide.
+
+### Register
+
+- New fact sheet types: **Cluster** (technology) and **Code repository** (application), and relations *builds* and *member of*. Organisation kinds gain "Site". These are added on upgrade.
+
+### Security
+
+- Tokens for these sources go only to the configured address over https (plain http only where a test system allows it), and are never sent to a next-page link on another host or to Microsoft 365's report download.
+
 ## [0.2.0] - 2026-12-24
 
 ### Discovery set-up guide

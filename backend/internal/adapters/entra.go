@@ -42,6 +42,7 @@ type EntraOptions struct {
 	ClientSecret     string
 	AuthorityURL     string // default https://login.microsoftonline.com
 	GraphURL         string // default https://graph.microsoft.com
+	Scope            string // the token's scope; default GraphURL + "/.default"
 	SignInDays       int    // look-back for usage; 0 disables usage
 	MaxSignIns       int
 	MinDeptUsers     int // departments need at least this many active users of an app
@@ -59,7 +60,7 @@ func (g *graph) authenticate(ctx context.Context) error {
 	form := url.Values{
 		"client_id":     {g.opt.ClientID},
 		"client_secret": {g.opt.ClientSecret},
-		"scope":         {strings.TrimRight(g.opt.GraphURL, "/") + "/.default"},
+		"scope":         {cmpOr(g.opt.Scope, strings.TrimRight(g.opt.GraphURL, "/")+"/.default")},
 		"grant_type":    {"client_credentials"},
 	}
 	u := strings.TrimRight(g.opt.AuthorityURL, "/") + "/" + url.PathEscape(g.opt.TenantID) + "/oauth2/v2.0/token"

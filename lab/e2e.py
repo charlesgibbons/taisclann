@@ -84,7 +84,8 @@ def profile(typ, name):
 
 SKIP = set(filter(None, os.environ.get("LAB_SKIP", "").split(",")))  # for running parts of the lab only
 CONNECTIONS = [c for c in ["lab-assets", "lab-entra", "lab-steampipe", "lab-cartography", "lab-app-register", "lab-patch-report",
-                            "lab-servicenow", "lab-lansweeper", "lab-intune", "lab-jamf"] if c not in SKIP]
+                            "lab-servicenow", "lab-lansweeper", "lab-intune", "lab-jamf",
+                            "lab-okta", "lab-vcenter", "lab-hyperv", "lab-github", "lab-ods"] if c not in SKIP]
 NETWORK = ["core-sw-01", "edge-fw-01", "ward-ap-01"]
 
 
@@ -154,6 +155,8 @@ def check_base():
         for junk in ["Microsoft Visual C++ 2015-2022 Redistributable (x64)", "Rare Tool", "Safari"]:
             check(not by_name("application", junk), f"{junk} is left out of the register")
 
+    check_new_sources("base")
+
     p = profile("application", "Patient Portal")
     state["portalUsers"] = (p.get("usage") or {}).get("activeUsers") or 0
     check(state["portalUsers"] > 0, f"Patient Portal has active users ({state['portalUsers']})")
@@ -163,6 +166,31 @@ def check_base():
     sources = {s["source"] for s in p.get("sources") or []}
     check({"lab-entra", "lab-app-register", "lab-assets"} <= sources, f"Patient Portal combines three sources ({sorted(sources)})")
     check(not items("missing"), "nothing is flagged as no longer seen")
+
+
+def check_new_sources(st):
+    """The 0.2.1 sources: Okta, vCenter, Hyper-V, GitHub and NHS ODS."""
+    if "lab-vcenter" in CONNECTIONS:
+        check(len(by_name("cluster", "Production")) == 1, "vCenter's Production cluster exists")
+        check(len(by_name("server", "esx01")) == 1, "the ESXi host esx01 is a server")
+    if "lab-hyperv" in CONNECTIONS:
+        check(len(by_name("cluster", "hvclus01")) == 1, "the Hyper-V cluster exists")
+        check(len(by_name("server", "hv01")) == 1, "the Hyper-V host hv01 is a server")
+    if "lab-okta" in CONNECTIONS:
+        lh = by_name("saas", "Learning Hub")
+        want = 24 if st == "base" else 28
+        got = lh[0]["data"].get("activeUsers") if lh else None
+        check(got == want, f"Okta's Learning Hub has {want} active users ({got})")
+        check(not by_name("saas", "Okta Dashboard"), "Okta's own dashboard is left out")
+    if "lab-github" in CONNECTIONS:
+        repos = sorted(d["data"].get("name") for d in fact_sheets("repository"))
+        check(repos == ["estate-scripts", "integration-mappings", "patient-portal-api", "patient-portal-web"],
+              f"GitHub's repositories, without the archived one ({repos})")
+        check(len(by_name("application", "Patient Portal")) == 1, "the repositories' Patient Portal is the existing application")
+    if "lab-ods" in CONNECTIONS:
+        site = by_name("organisation", "Example General Hospital")
+        check(len(site) == 1 and site[0]["data"].get("kind") == "Site" and site[0]["data"].get("code") == "RZZ01",
+              f"the ODS site came through ({[d['data'] for d in site]})")
 
 
 def check_changed():
@@ -188,6 +216,7 @@ def check_changed():
         br = by_name("application", "Board Reporting")
         v = br[0]["data"].get("installedMacVersions") if br else None
         check(v == "3.2 (6)", f"Board Reporting's Mac update came through ({v})")
+    check_new_sources("changed")
     check(not items("missing"), "nothing is flagged as no longer seen")
 
 
@@ -208,7 +237,8 @@ def check_broken():
         check(c.get("lastRunStatus") == "suspect" and warned, f"{name} is marked suspect, with a warning ({c.get('lastRunStatus')})")
     found = {f["docId"] for f in call("GET", "/api/findings") if f["rule"] == "discovery-run-suspect"}
     check(found == set(broken), f"Findings lists each broken source ({sorted(found)})")
-    for name in [c for c in ["lab-entra", "lab-app-register", "lab-patch-report", "lab-servicenow", "lab-intune", "lab-jamf"] if c not in SKIP]:
+    for name in [c for c in ["lab-entra", "lab-app-register", "lab-patch-report", "lab-servicenow", "lab-intune", "lab-jamf",
+                             "lab-okta", "lab-vcenter", "lab-hyperv", "lab-github", "lab-ods"] if c not in SKIP]:
         check(connection(name).get("lastRunStatus") == "ok", f"{name} still ran normally")
     missing = sorted({x["name"] for x in items("missing")})
     check(missing == state.get("missing"), f"the broken runs flagged nothing more ({missing})")

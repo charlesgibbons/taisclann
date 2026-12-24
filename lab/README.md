@@ -13,6 +13,11 @@ It is the same fictional organisation as Taisclann's sample data, **Example NHS 
 | `lab-mock` `/servicenow` | A ServiceNow CMDB: on-premises servers (and a retired one), applications, business applications, a database, what runs on what | ServiceNow |
 | `lab-mock` `/lansweeper` | A Lansweeper site: servers, a switch, a firewall, an access point and ward PCs | Lansweeper |
 | `lab-mock` `/jamf` | Jamf Pro: Digital Services' Macs and their apps | Jamf Pro |
+| `lab-mock` `/okta` | Okta: Payroll and a Learning Hub only Okta knows about | Okta |
+| `lab-mock` `/vcenter` | vCenter: the EPR servers and the rota test server on two ESXi hosts | VMware vCenter |
+| `collector-inputs/lab/hyperv.json` | A Hyper-V export, as the PowerShell script writes it | Hyper-V or SCVMM |
+| `lab-mock` `/github` | GitHub: the trust's repositories, linked to Patient Portal and Integration Engine | GitHub |
+| `lab-mock` `/ods` | NHS ODS: the fictional trust RZZ and its two hospitals | NHS Organisation Data Service |
 | `collector-inputs/lab/applications.csv` | The applications register spreadsheet (UK dates, a row with no ID) | File |
 | `collector-inputs/lab/patch-report.csv` | A patch report exported with semicolons | File |
 
@@ -53,6 +58,11 @@ lab/world.sh base
 | **Lansweeper** | Personal access token `lab-lansweeper-token`, Site ID `lab-site-1`. Advanced: API URL `http://lab-mock:8080/lansweeper`, Allow plain http. |
 | **Microsoft Intune** | As Entra ID: Tenant ID `11111111-2222-3333-4444-555555555555`, Client ID `lab-client-id`, Client secret `lab-client-secret`, and the same two Advanced endpoints. |
 | **Jamf Pro** | Jamf Pro URL `http://lab-mock:8080/jamf`, API client ID `lab-jamf-client`, secret `lab-jamf-secret`, Advanced → Allow plain http. |
+| **Okta** | Domain `http://lab-mock:8080/okta`, API token `lab-okta-token`, Advanced → Allow plain http. |
+| **VMware vCenter** | Address `http://lab-mock:8080/vcenter`, user `lab-vc-reader@vsphere.local`, password `lab-vc-password`, Advanced → Allow plain http. |
+| **Hyper-V or SCVMM** | Export file `/data/inputs/lab/hyperv.json`. |
+| **GitHub** | Organisation `example-trust`, token `lab-github-token`, Advanced → API URL `http://lab-mock:8080/github` and Allow plain http. |
+| **NHS Organisation Data Service** | ODS code `RZZ`, Advanced → API URL `http://lab-mock:8080/ods/ORD/2-0-0` and Allow plain http. |
 | **CSV file** (twice) | Where is the file? *A collector reads files from a folder.* Pattern `/data/inputs/lab/applications.csv` and `/data/inputs/lab/patch-report.csv`, with the advanced mappings from `lab-app-register` and `lab-patch-report` in `collector.lab.yaml`. |
 
 On the **Preview** step, choose *Work it out per item* with *environment codes in names*, and see the servers land in Production, Staging and Development.

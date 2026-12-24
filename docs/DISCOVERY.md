@@ -245,6 +245,96 @@ Microsoft's own first-party apps are skipped unless you include them. The wizard
 
 The older labels `EC2Instance` and `RDSInstance` are also accepted.
 
+### Okta
+
+Reads the applications people sign in to through Okta, with an API token (`SSWS`) from a **read-only administrator**. Okta's own apps (the dashboard, admin console and browser plug-in) are left out.
+
+| Discovered | Becomes |
+|---|---|
+| An active application | **SaaS service** (sign-in method, assigned users, active users and last use from the system log over the usage period, 30 days) |
+| A department with at least 3 active users of an app | **Organisation** (business unit), plus *used by*, with the number of users |
+
+### Google Workspace
+
+Reads the third-party apps people have granted access to their Google accounts (OAuth tokens), through a service account with **domain-wide delegation**, acting as an administrator. In the Google Cloud console, create the service account and a JSON key; in the Admin console (**Security → API controls → Domain-wide delegation**), give its client ID the scopes `https://www.googleapis.com/auth/admin.directory.user.readonly` and `https://www.googleapis.com/auth/admin.directory.user.security`. Paste the key into the wizard; it is sealed like any secret.
+
+| Discovered | Becomes |
+|---|---|
+| An app granted by at least 3 people (Google's own and phone apps left out) | **SaaS service** (users who granted access, the scopes granted) |
+| A department (from the user's department, or else their organisational unit) | **Organisation**, plus *used by* |
+
+### Microsoft Defender for Endpoint and Microsoft 365 usage
+
+Both use an Entra ID app registration with a client secret, as for Entra ID, with **application** permissions and admin consent.
+
+- **Defender for Endpoint** (WindowsDefenderATP API: `Machine.Read.All`, `Software.Read.All`, `Vulnerability.Read.All`) gives **servers** with the updates they are missing (`missingUpdates`, `missingUpdateCves`, `patchStatus`), and the software in use with its known vulnerabilities, exposed devices and whether a public exploit exists. Workstations are left out unless you include them.
+- **Microsoft 365 usage** (Graph: `Reports.Read.All`) gives Exchange Online, OneDrive, SharePoint and Teams (and Viva Engage where used) as **SaaS services**, with active, inactive and licensed users over the period. If the tenant hides user details in reports, the counts are still correct.
+
+### Microsoft Configuration Manager (SCCM) and Hyper-V or SCVMM
+
+Neither has a web API a collector can read, so a **PowerShell script** does the reading on Windows and writes JSON, and the collector reads the file. The wizard shows each script, with a button to download it.
+
+1. On a Windows machine that can reach the SMS Provider (Configuration Manager), or SCVMM or the Hyper-V hosts, save the script and schedule it daily with Task Scheduler, under an account with the read-only role the wizard lists:
+   ```powershell
+   .\Export-SccmInventory.ps1 -SiteCode P01 -SiteServer sccm01.example.org -OutFile \\fileserver\taisclann\sccm\inventory.json
+   .\Export-HyperVInventory.ps1 -VmmServer vmm01.example.org -OutFile \\fileserver\taisclann\hyperv\inventory.json
+   .\Export-HyperVInventory.ps1 -Cluster HVCLUS01 -OutFile \\fileserver\taisclann\hyperv\inventory.json   # without SCVMM
+   ```
+2. Make the folder available to a collector, in its `/data/inputs` folder (`collector-inputs` beside the compose file).
+3. In the wizard, give the file's path as the collector sees it.
+
+An export older than the limit (48 hours) fails the run, rather than being read as an estate that has stopped changing. The scripts are written against Microsoft's documented interfaces; test them on your own systems before relying on them.
+
+| Source | Becomes |
+|---|---|
+| Configuration Manager server | **Server** (OS and version, IP, serial, model, last update installed as `lastPatched`, last seen) |
+| Configuration Manager software on at least 5 devices | **Application** (`sccmDevices`, `sccmVersions`), runtimes and updates left out |
+| Hyper-V or failover cluster | **Cluster** |
+| Hyper-V host | **Server** (physical, role "Hyper-V host"), *member of* its cluster |
+| Virtual machine | **Server** (CPUs, memory, state, IP), *runs on* its host |
+
+### VMware vCenter
+
+Reads vCenter 7.0 Update 2 or later through its REST API, with a vCenter user given the **Read-only** role at the top of the inventory. If vCenter uses its own certificate authority, paste the CA certificate.
+
+| vCenter | Becomes |
+|---|---|
+| Cluster | **Cluster** (hosts, high availability) |
+| ESXi host | **Server** (physical, role "VMware ESXi host"), *member of* its cluster |
+| Virtual machine | **Server** (the guest's host name where VMware Tools reports it, CPUs, memory, power state, IP, guest OS), *runs on* its host |
+
+### Kubernetes
+
+Reads one cluster with a service account token bound to a read-only cluster role (the wizard gives the `kubectl` commands). Works with on-premises clusters, AKS, EKS and GKE.
+
+| Kubernetes | Becomes |
+|---|---|
+| The cluster | **Cluster** (version, nodes) |
+| Node | **Server** (role "Container host"), *member of* the cluster |
+| Running pods, grouped by namespace and the `app.kubernetes.io/part-of` label (else `app.kubernetes.io/name`, else `app`) | **Application** (container images, running pods), *runs on* the cluster |
+
+System namespaces are left out, and so are pods with none of those labels.
+
+### GitHub, GitLab and Azure DevOps
+
+Read an organisation's (or a GitLab group's) repositories, with a read-only token. Archived repositories are left out unless included.
+
+| Discovered | Becomes |
+|---|---|
+| Repository | **Code repository** (address, platform, language, visibility, default branch, last activity) |
+| The application a repository builds: a GitHub custom property (`application`), or a topic such as `app-patient-portal`, or (Azure DevOps, optionally) its project | **Application**, which the repository *builds* |
+
+### NHS Organisation Data Service
+
+For NHS organisations: reads your organisation and the sites it operates (ODS relationship RE6) from the public ODS ORD API by ODS code. No sign-in is needed, only a collector that can reach `directory.spineservices.nhs.uk`.
+
+| ODS | Becomes |
+|---|---|
+| Your organisation | **Organisation** (legal entity, ODS code, town and postcode) |
+| Each site it operates | **Organisation** (site, ODS code, postcode), *part of* your organisation |
+
+The NHS **Spine Directory Service** (SDS), which lists the systems (accredited systems and endpoints) an organisation uses on Spine, is not read yet: its FHIR API answers questions about a known interaction and organisation, and cannot list everything an organisation has, so it needs a different design.
+
 ## The application profile
 
 Applications and SaaS services have a **Patching, usage and functions** tab, and items under review show the same view:

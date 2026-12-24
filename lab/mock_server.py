@@ -35,6 +35,10 @@ LANSWEEPER_TOKEN = os.environ.get("LAB_LANSWEEPER_TOKEN", "lab-lansweeper-token"
 LANSWEEPER_SITE = "lab-site-1"
 JAMF_CLIENT, JAMF_SECRET, JAMF_TOKEN = "lab-jamf-client", os.environ.get("LAB_JAMF_CLIENT_SECRET", "lab-jamf-secret"), "lab-jamf-token"
 PAGE = 50
+OKTA_TOKEN = os.environ.get("LAB_OKTA_TOKEN", "lab-okta-token")
+VC_USER, VC_PASSWORD, VC_SESSION = "lab-vc-reader@vsphere.local", os.environ.get("LAB_VCENTER_PASSWORD", "lab-vc-password"), "lab-vc-session"
+GITHUB_TOKEN = os.environ.get("LAB_GITHUB_TOKEN", "lab-github-token")
+GITHUB_ORG = "example-trust"
 
 
 def load(name):
@@ -50,6 +54,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(raw)))
+        for k, v in (getattr(self, "extra_headers", None) or {}).items():
+            self.send_header(k, v)
+        self.extra_headers = None
         self.end_headers()
         self.wfile.write(raw)
 
@@ -106,10 +113,116 @@ class Handler(BaseHTTPRequestHandler):
         size = min(size, 5)  # small pages, so paging is exercised
         return self.send(200, {"totalCount": len(rows), "results": rows[page * size:(page + 1) * size]})
 
+    def link_page(self, u, q, rows, cap, param="after"):
+        """Link-header paging, as Okta ("after", an offset) and GitHub ("page",
+        from 1) do, with the next link on this host."""
+        size = max(1, min(int(q.get("limit", q.get("per_page", ["100"]))[0]), cap))
+        if param == "page":
+            n = int(q.get("page", ["1"])[0])
+            off, nxt = (n - 1) * size, str(n + 1)
+        else:
+            off = int(q.get("after", ["0"])[0])
+            nxt = str(off + size)
+        if off + size < len(rows):
+            nq = {k: v[0] for k, v in q.items()}
+            nq[param] = nxt
+            self.extra_headers = {"Link": f'<{BASE}{u.path}?{urllib.parse.urlencode(nq)}>; rel="next"'}
+        return self.send(200, rows[off:off + size])
+
+    def okta(self, u, q):
+        if self.headers.get("Authorization", "") != "SSWS " + OKTA_TOKEN:
+            return self.send(401, {"errorCode": "E0000011", "errorSummary": "Invalid token provided"})
+        data = load("okta.json")
+        p = u.path[len("/okta"):]
+        if p == "/api/v1/users":
+            return self.link_page(u, q, data["users"], 7)
+        if p == "/api/v1/apps":
+            f = q.get("filter", [""])[0]
+            if f and f != 'status eq "ACTIVE"':
+                return self.send(400, {"errorCode": "E0000031", "errorSummary": "Invalid search criteria."})
+            return self.link_page(u, q, data["apps"], 2)
+        m = re.fullmatch(r"/api/v1/apps/([^/]+)/users", p)
+        if m:
+            if m.group(1) not in data["assigned"]:
+                return self.send(404, {"errorCode": "E0000007"})
+            return self.link_page(u, q, [{"id": x} for x in data["assigned"][m.group(1)]], 10)
+        if p == "/api/v1/logs":
+            if q.get("filter", [""])[0] not in ("", 'eventType eq "user.authentication.sso"'):
+                return self.send(400, {"errorCode": "E0000031"})
+            since = q.get("since", [""])[0]
+            rows = [e for e in data["logs"] if not since or e["published"] >= since]
+            return self.link_page(u, q, rows, 25)
+        return self.send(404, {"errorCode": "E0000022"})
+
+    def vcenter(self, u, q):
+        if self.headers.get("vmware-api-session-id") != VC_SESSION:
+            return self.send(401, {"error_type": "UNAUTHENTICATED"})
+        data = load("vcenter.json")
+        p = u.path[len("/vcenter"):]
+        if p == "/api/vcenter/cluster":
+            return self.send(200, data["clusters"])
+        if p == "/api/vcenter/host":
+            hosts = data["hosts"]
+            if "clusters" in q:
+                hosts = [h for h in hosts if h["cluster"] in q["clusters"][0].split(",")]
+            return self.send(200, [{"host": h["host"], "name": h["name"], "connection_state": "CONNECTED", "power_state": "POWERED_ON"} for h in hosts])
+        if p == "/api/vcenter/vm":
+            vms = data["vms"]
+            if "hosts" in q:
+                names = {h["name"] for h in data["hosts"] if h["host"] in q["hosts"][0].split(",")}
+                vms = [v for v in vms if v["host"] in names]
+            return self.send(200, [{"vm": v["vm"], "name": v["name"], "power_state": "POWERED_ON", "cpu_count": 4, "memory_size_MiB": 16384} for v in vms])
+        m = re.fullmatch(r"/api/vcenter/vm/([^/]+)/guest/identity", p)
+        if m:
+            for v in data["vms"]:
+                if v["vm"] == m.group(1):
+                    return self.send(200, {"host_name": v["hostname"], "ip_address": v["ip"], "full_name": {"default_message": v["os"]}})
+            return self.send(404, {"error_type": "NOT_FOUND"})
+        return self.send(404, {"error_type": "NOT_FOUND"})
+
+    def github(self, u, q):
+        if self.headers.get("Authorization", "") != "Bearer " + GITHUB_TOKEN:
+            return self.send(401, {"message": "Bad credentials"})
+        data = load("github.json")
+        p = u.path[len("/github"):]
+        if p == f"/orgs/{GITHUB_ORG}/repos":
+            return self.link_page(u, q, data["repos"], 2, param="page")
+        if p == f"/orgs/{GITHUB_ORG}/properties/values":
+            return self.link_page(u, q, data["properties"], 100, param="page")
+        return self.send(404, {"message": "Not Found"})
+
+    def ods(self, u, q):
+        data = load("ods.json")
+        p = u.path[len("/ods/ORD/2-0-0"):]
+        code = data["organisation"]["OrgId"]["extension"]
+        if p == "/organisations/" + code:
+            return self.send(200, {"Organisation": data["organisation"]})
+        if p.startswith("/organisations/"):
+            return self.send(404, {"errorCode": 404, "errorText": "Not Found"})
+        if p == "/organisations":
+            if q.get("RelTypeId", [""])[0] != "RE6" or q.get("TargetOrgId", [""])[0] != code:
+                return self.send(200, {"Organisations": []})
+            off, lim = int(q.get("Offset", ["0"])[0]), int(q.get("Limit", ["20"])[0])
+            return self.send(200, {"Organisations": data["sites"][off:off + lim]})
+        return self.send(404, {"errorCode": 404})
+
+    def do_DELETE(self):
+        if urllib.parse.urlparse(self.path).path == "/vcenter/api/session":
+            return self.send(204 if self.headers.get("vmware-api-session-id") == VC_SESSION else 401, {})
+        return self.send(404, {"error": "not found"})
+
     def do_GET(self):
         u = urllib.parse.urlparse(self.path)
         q = urllib.parse.parse_qs(u.query)
         try:
+            if u.path.startswith("/okta/"):
+                return self.okta(u, q)
+            if u.path.startswith("/vcenter/"):
+                return self.vcenter(u, q)
+            if u.path.startswith("/github/"):
+                return self.github(u, q)
+            if u.path.startswith("/ods/"):
+                return self.ods(u, q)
             if u.path == "/health":
                 return self.send(200, {"status": "ok", "state": open(os.path.join(RUN, "state.txt")).read().strip()})
             if u.path.startswith("/assets/"):
@@ -174,6 +287,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.lansweeper()
         except FileNotFoundError:
             return self.send(503, {"error": "no lab data yet: run lab/world.sh base"})
+        if u.path == "/vcenter/api/session":
+            h = self.headers.get("Authorization", "")
+            want = "Basic " + base64.b64encode(f"{VC_USER}:{VC_PASSWORD}".encode()).decode()
+            if h != want:
+                return self.send(401, {"error_type": "UNAUTHENTICATED", "messages": [{"default_message": "Authentication required."}]})
+            return self.send(201, VC_SESSION)
         if u.path == "/jamf/api/oauth/token":
             form = urllib.parse.parse_qs(self.body())
             if form.get("client_id", [""])[0] != JAMF_CLIENT or form.get("client_secret", [""])[0] != JAMF_SECRET:

@@ -23,6 +23,8 @@ It writes, for the mock services and the collector to read:
     /lab/run/servicenow.json                  the mock ServiceNow CMDB tables
     /lab/run/lansweeper.json                  the mock Lansweeper site's assets
     /lab/run/jamf.json                        the mock Jamf Pro inventory
+    /lab/run/okta.json, vcenter.json, github.json, ods.json   mock Okta, vCenter, GitHub and NHS ODS
+    /inputs/lab/hyperv.json                   a Hyper-V export, as the PowerShell script writes it
     /lab/run/steampipe.sql                    tables for the fake Steampipe (Postgres)
     /lab/run/cartography.cypher               the Cartography graph (Neo4j)
     /inputs/lab/applications.csv, patch-report.csv   spreadsheets (file adapter)
@@ -110,6 +112,26 @@ DATABASES = [
     dict(id="portal-db", engine="postgres", version="16.3", cls="db.m6g.large", encrypted=True, public=False),
     dict(id="pharmacy-db", engine="mysql", version="8.0.36", cls="db.t3.medium", encrypted=False, public=True),
 ]
+
+
+# On-premises servers by hypervisor: vCenter or Hyper-V.
+VCENTER_VMS = {"epr-prd-app01": "esx01", "epr-prd-db01": "esx02", "rota-tst-app01": "esx02"}
+HYPERV_VMS = {"int-prd-app01": "hv01", "fs-prd-file01": "hv02"}
+
+# SaaS people reach through Okta (the trust is part way through moving to
+# Entra ID): one also in Entra ID, and one that only Okta knows about.
+OKTA_APPS = [dict(id="0oa1payroll", label="Payroll", users={"Finance": 5, "HR": 4}),
+             dict(id="0oa2learning", label="Learning Hub", users={"Clinical Services": 20, "HR": 3, "Estates": 1})]
+
+# Code repositories, and the applications they build.
+REPOS = [dict(id=101, name="patient-portal-web", app="Patient Portal", lang="TypeScript"),
+         dict(id=102, name="patient-portal-api", app="Patient Portal", lang="Go", topic=True),
+         dict(id=103, name="integration-mappings", app="Integration Engine", lang="XSLT"),
+         dict(id=104, name="estate-scripts", app=None, lang="PowerShell"),
+         dict(id=105, name="old-intranet", app=None, lang="PHP", archived=True)]
+
+ODS_CODE = "RZZ"  # not a real trust's code
+ODS_SITES = [("RZZ01", "EXAMPLE GENERAL HOSPITAL", "EX1 1AA"), ("RZZ02", "EXAMPLE COMMUNITY HOSPITAL", "EX2 2BB")]
 
 
 # ---- States ----------------------------------------------------------------
@@ -382,6 +404,70 @@ def write_cartography(servers, dbs, state):
     return "\n".join(out) + "\n"
 
 
+def write_virtual(servers, state):
+    """vCenter's API data, and a Hyper-V export file."""
+    by = {s["name"]: s for s in servers}
+    vms = [dict(vm="vm-%d" % (i + 1), name=n.upper(), host=h, hostname=n + ".example-trust.local", ip=by[n]["ip"], os=by[n]["os"])
+           for i, (n, h) in enumerate(VCENTER_VMS.items()) if n in by]
+    if state == "changed":
+        for v in vms:
+            if v["name"] == "EPR-PRD-DB01":
+                v["host"] = "esx01"  # moved by vMotion
+    vcenter = {"clusters": [{"cluster": "domain-c8", "name": "Production", "ha_enabled": True}],
+               "hosts": [{"host": "host-11", "name": "esx01", "cluster": "domain-c8"}, {"host": "host-12", "name": "esx02", "cluster": "domain-c8"}],
+               "vms": vms}
+    hv = {"format": "taisclann-hyperv/1", "generatedAt": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+          "source": "hyperv", "clusters": [{"name": "HVCLUS01", "nodes": 2}],
+          "hosts": [{"name": h, "cluster": "HVCLUS01", "os": "Windows Server 2022 Datacenter", "cpu": 64, "memoryGb": 512, "serialNumber": "HV-" + h.upper()}
+                    for h in ("hv01", "hv02")],
+          "vms": [{"id": "6f2a0000-0000-0000-0000-00000000000%d" % i, "name": n, "host": h, "cluster": "HVCLUS01", "cpu": 4, "memoryGb": 16,
+                   "state": "Running", "os": by[n]["os"], "ipAddresses": [by[n]["ip"]]} for i, (n, h) in enumerate(HYPERV_VMS.items()) if n in by]}
+    return vcenter, hv
+
+
+def write_okta(state):
+    users, _ = users_for([])
+    by_dept = {}
+    for u in users:
+        by_dept.setdefault(u["department"], []).append(u["id"])
+    apps = [{"id": a["id"], "name": a["label"].lower().replace(" ", "_"), "label": a["label"], "status": "ACTIVE", "signOnMode": "SAML_2_0"}
+            for a in OKTA_APPS]
+    apps.append({"id": "0oa0dash", "name": "okta_enduser", "label": "Okta Dashboard", "status": "ACTIVE", "signOnMode": "OPENID_CONNECT"})
+    assigned, logs = {}, []
+    for i, a in enumerate(OKTA_APPS):
+        people = [uid for d, k in a["users"].items() for uid in by_dept[d][:k]]
+        if state != "base" and a["label"] == "Learning Hub":
+            people += by_dept["Finance"][:4]  # rolled out to Finance
+        assigned[a["id"]] = people + by_dept["Digital Services"][:2]  # assigned, but not signing in
+        for j, uid in enumerate(people):
+            when = dt.datetime.combine(days_ago((i + j) % 12), dt.time(8, j % 60), tzinfo=dt.timezone.utc)
+            logs.append({"published": when.strftime("%Y-%m-%dT%H:%M:%S.000Z"), "eventType": "user.authentication.sso",
+                         "actor": {"id": uid, "type": "User"}, "outcome": {"result": "SUCCESS"},
+                         "target": [{"id": a["id"], "type": "AppInstance", "displayName": a["label"]}]})
+    return {"users": [{"id": u["id"], "status": "ACTIVE", "profile": {"login": u["userPrincipalName"], "department": u["department"]}} for u in users],
+            "apps": apps, "assigned": assigned, "logs": logs}
+
+
+def write_github(state):
+    repos, props = [], []
+    for r in REPOS:
+        repo = {"id": r["id"], "name": r["name"], "full_name": "example-trust/" + r["name"], "html_url": "https://github.com/example-trust/" + r["name"],
+                "language": r["lang"], "visibility": "private", "default_branch": "main", "archived": bool(r.get("archived")),
+                "pushed_at": days_ago(r["id"] % 7 if state == "base" else 0).isoformat() + "T10:00:00Z",
+                "topics": ["app-" + r["app"].lower().replace(" ", "-")] if r.get("topic") else []}
+        repos.append(repo)
+        if r["app"] and not r.get("topic"):
+            props.append({"repository_name": r["name"], "properties": [{"property_name": "application", "value": r["app"]}]})
+    return {"repos": repos, "properties": props}
+
+
+def write_ods():
+    return {"organisation": {"Name": "EXAMPLE NHS TRUST", "OrgId": {"root": "2.16.840.1.113883.2.1.3.2.4.18.48", "extension": ODS_CODE},
+                             "Status": "Active", "GeoLoc": {"Location": {"AddrLn1": "1 HOSPITAL ROAD", "Town": "EXAMPLETON", "PostCode": "EX1 1AA"}}},
+            "sites": [{"Name": n, "OrgId": c, "Status": "Active", "PostCode": pc, "PrimaryRoleId": "RO198", "PrimaryRoleDescription": "NHS TRUST SITE"}
+                      for c, n, pc in ODS_SITES]}
+
+
 def write_sheets(servers, apps, sheet_extra):
     """Spreadsheets as people really keep them: UK dates, odd headings, a gap."""
     os.makedirs(INPUTS, exist_ok=True)
@@ -412,6 +498,7 @@ def main():
     os.makedirs(RUN, exist_ok=True)
     assets, applications = write_assets(servers, apps, state)
     graph, jamf = graph_and_jamf(apps, state)
+    vcenter, hyperv = write_virtual(servers, state)
     files = {
         "assets.json": json.dumps({"data": assets}, indent=1),
         "applications.json": json.dumps({"data": applications}, indent=1),
@@ -419,6 +506,10 @@ def main():
         "servicenow.json": json.dumps(write_servicenow(servers), indent=1),
         "lansweeper.json": json.dumps(write_lansweeper(servers, state), indent=1),
         "jamf.json": json.dumps(jamf, indent=1),
+        "okta.json": json.dumps(write_okta(state), indent=1),
+        "vcenter.json": json.dumps(vcenter, indent=1),
+        "github.json": json.dumps(write_github(state), indent=1),
+        "ods.json": json.dumps(write_ods(), indent=1),
         "steampipe.sql": write_steampipe(servers, dbs, state),
         "cartography.cypher": write_cartography(servers, dbs, state),
         "state.txt": state + "\n",
@@ -429,6 +520,9 @@ def main():
             f.write(body)
         os.replace(tmp, os.path.join(RUN, name))
     write_sheets(servers, apps, extra)
+    with open(os.path.join(INPUTS, "hyperv.json.tmp"), "w", encoding="utf-8") as f:
+        json.dump(hyperv, f, indent=1)
+    os.replace(os.path.join(INPUTS, "hyperv.json.tmp"), os.path.join(INPUTS, "hyperv.json"))
     print(f"Lab world set to '{state}': {len(servers)} servers, {len(apps)} applications, "
           f"{len(assets)} assets in the asset API.")
 

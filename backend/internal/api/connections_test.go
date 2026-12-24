@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charlesgibbons/taisclann/backend/internal/adapter"
 	"github.com/charlesgibbons/taisclann/backend/internal/model"
 )
 
@@ -387,7 +388,7 @@ func TestDiscoveryJourney(t *testing.T) {
 		it := x.(map[string]any)
 		order = append(order, it["tool"].(string)+":"+it["status"].(string))
 	}
-	if strings.Join(order, ",") != "entra:todo,okta:unsupported,aws:todo,servicenow:todo" {
+	if strings.Join(order, ",") != "entra:todo,okta:todo,aws:todo,servicenow:todo" {
 		t.Fatalf("recommended order: %v", order)
 	}
 	if p := j["plan"].([]any)[2].(map[string]any)["prefill"].(map[string]any)["presets"]; p == nil {
@@ -410,13 +411,13 @@ func TestDiscoveryJourney(t *testing.T) {
 	_, _ = srv.Store.Create(ctx, model.CollCollectors, "c1", map[string]any{"name": "Cloud", "status": "joined", "lastSeen": now}, "test")
 	_, _ = srv.Store.Create(ctx, model.CollSources, "entra", map[string]any{"displayName": "Entra ID", "adapter": "entra", "managed": "agent", "lastRunStatus": "ok"}, "test")
 	_, _ = srv.Store.Create(ctx, model.CollSources, "sp", map[string]any{"displayName": "Steampipe", "adapter": "steampipe", "managed": "agent", "lastRunStatus": "failed"}, "test")
-	j = admin.json("PUT", "/api/discovery/setup", map[string]any{"tools": []string{"servicenow", "entra", "aws", "okta"}, "skipped": []string{"servicenow"}}, 200)
+	j = admin.json("PUT", "/api/discovery/setup", map[string]any{"tools": []string{"servicenow", "entra", "aws", "okta"}, "skipped": []string{"servicenow", "okta"}}, 200)
 	order = nil
 	for _, x := range j["plan"].([]any) {
 		it := x.(map[string]any)
 		order = append(order, it["tool"].(string)+":"+it["status"].(string))
 	}
-	if strings.Join(order, ",") != "entra:running,okta:unsupported,aws:failed,servicenow:skipped" {
+	if strings.Join(order, ",") != "entra:running,okta:skipped,aws:failed,servicenow:skipped" {
 		t.Fatalf("statuses: %v", order)
 	}
 	if !step(j, "collectors") || !step(j, "connect") || step(j, "review") {
@@ -429,4 +430,15 @@ func TestDiscoveryJourney(t *testing.T) {
 	rev.refreshCSRF()
 	rev.json("GET", "/api/discovery/setup", nil, 200)
 	rev.json("PUT", "/api/discovery/setup", map[string]any{"tools": []string{}}, 403)
+}
+
+func TestJourneyToolsHaveAdapters(t *testing.T) {
+	for _, tool := range journeyTools {
+		if tool.Adapter == "" {
+			continue
+		}
+		if _, ok := adapter.Get(tool.Adapter); !ok {
+			t.Errorf("set-up guide tool %s names %q, which is not registered", tool.Key, tool.Adapter)
+		}
+	}
 }
