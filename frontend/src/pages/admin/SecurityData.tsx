@@ -191,7 +191,7 @@ function CPECard({ nvdOn }: { nvdOn: boolean }) {
     <section className="card">
       <div className="card-head">
         <h2>Products for NVD lookups</h2>
-        <select value={filter} onChange={(e) => setFilter(e.target.value as 'all' | 'unset')} style={{ width: 'auto' }}>
+        <select aria-label="Which products to show" value={filter} onChange={(e) => setFilter(e.target.value as 'all' | 'unset')} style={{ width: 'auto' }}>
           <option value="unset">Without a CPE name</option>
           <option value="all">All</option>
         </select>
@@ -206,7 +206,7 @@ function CPECard({ nvdOn }: { nvdOn: boolean }) {
             {shown.length === 0 && <tr><td colSpan={5} className="muted">Nothing here.</td></tr>}
             {shown.map((r) => (
               <tr key={r.type + r.id}>
-                <td><Link to={`/fs/${r.type}/${r.id}`}>{r.name}</Link>{r.vendor && <span className="muted small"> {r.vendor}</span>}</td>
+                <td><Link to={`/fs/${r.type}/${r.id}`}>{r.name}</Link>{r.vendor && <div className="muted small">{r.vendor}</div>}</td>
                 <td>{r.version || <span className="muted">none</span>}</td>
                 <td>{r.cpe ? <code>{r.cpe}</code> : <span className="muted">—</span>}</td>
                 <td>{r.checked ? r.vulnerabilities : r.match ? <span className="muted">next refresh</span> : <span className="muted">—</span>}</td>

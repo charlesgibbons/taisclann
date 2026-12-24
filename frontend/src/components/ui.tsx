@@ -3,11 +3,23 @@ import { Link } from 'react-router-dom'
 import { get, type Doc, type FactSheetType, type Field } from '../api'
 import { useApp } from '../context'
 
+// inkOn picks dark or white text for a coloured background, whichever reads
+// better (WCAG contrast), since fact sheet type colours are chosen by people.
+export function inkOn(bg: string): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(bg.trim())
+  if (!m) return '#fff'
+  const lum = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+  const l = 0.2126 * lum[0] + 0.7152 * lum[1] + 0.0722 * lum[2]
+  const white = 1.05 / (l + 0.05)
+  const dark = (l + 0.05) / (0.0168 + 0.05) // #1d2433
+  return white >= dark ? '#fff' : '#1d2433'
+}
+
 export function TypeBadge({ type, small }: { type: string; small?: boolean }) {
   const { typeOf } = useApp()
   const t = typeOf(type)
   return (
-    <span className={'type-badge' + (small ? ' small' : '')} style={{ background: t?.colour ?? '#6c757d' }}>
+    <span className={'type-badge' + (small ? ' small' : '')} style={{ background: t?.colour ?? '#6c757d', color: inkOn(t?.colour ?? '#6c757d') }}>
       {t?.label ?? type}
     </span>
   )

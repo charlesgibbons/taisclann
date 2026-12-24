@@ -77,8 +77,10 @@ func (s *Sessions) Lookup(ctx context.Context, token string) (Session, error) {
 		_ = s.Store.Delete(ctx, model.CollSessions, id)
 		return Session{}, ErrNoSession
 	}
-	// Refresh at most once a minute to avoid a write on every request.
-	if now.Sub(sess.LastSeen) > time.Minute {
+	// Refresh at most once a minute to avoid a write on every request, and
+	// more often when the idle limit is short, so an active session never
+	// lapses between refreshes (found by the test harness with a 30s limit).
+	if now.Sub(sess.LastSeen) > min(time.Minute, s.Idle/4) {
 		doc.Data["lastSeen"] = now.Unix()
 		_, _ = s.Store.Update(ctx, model.CollSessions, id, doc.Data, 0, sess.UserID)
 		sess.LastSeen = now

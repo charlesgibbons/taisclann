@@ -29,3 +29,4 @@ deploy/credentials/*
 .terraform/
 *.tfvars
 !*.tfvars.example
+test/results/

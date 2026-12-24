@@ -1,0 +1,25 @@
+# gitleaks settings for Taisclann's repository scan (test/run.sh security).
+# The default rules, minus files that hold only public test values: the lab,
+# the test harness, Go test files and example settings. Real secrets live in
+# secrets/, collector-secrets/ and deploy/credentials/, which git ignores.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Public test values and examples"
+paths = [
+  '''(^|/)lab/''',
+  '''(^|/)test/''',
+  '''_test\.go$''',
+  '''\.example$''',
+  '''(^|/)docs/''',
+  '''(^|/)frontend/package-lock\.json$''',
+  '''(^|/)backend/go\.sum$''',
+  '''(^|/)node_modules/''',
+  '''(^|/)dist/''',
+  '''(^|/)secrets/''',
+  '''(^|/)collector-secrets/''',
+  '''(^|/)deploy/credentials/''',
+  '''(^|/)\.git/''',
+  '''(^|/)test/results/''',
+]

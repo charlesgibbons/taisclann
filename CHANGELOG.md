@@ -2,6 +2,25 @@
 
 Notable changes to Taisclann. Versions follow [semantic versioning](https://semver.org); until 1.0, a minor version (0.x) can include changes that need action when upgrading, and its notes say what.
 
+## [0.3.1] - 2026-12-24
+
+### A test harness
+
+- **`make test-all`** runs the automated rows of the test plan in containers, and the new **Test harness** workflow runs them on GitHub on every push, weekly and on demand. Each test names its plan rows (T01…); results go to `test/results/` (`summary.md`, `plan.json`, an HTML report, and each scanner's own report). See [test/README.md](test/README.md).
+- **The app in real browsers:** every page in Chromium, Firefox and WebKit at desktop, tablet and phone sizes (no script errors, nothing wider than the screen), axe-core accessibility checks, keyboard navigation and the phone menu.
+- **Single sign-on end to end** against a mock OpenID Connect provider (`test/mocks/idp.py`) in a real browser: several providers at once, group-to-role mapping and refusal, MFA by `amr` and by `acr_values`, linking pre-made accounts by email (and never password accounts), disabled users, and SSO-only with the emergency administrator.
+- **Discovery against WireMock** through a real collector agent: paging, rate limits and server errors with Retry-After, refused credentials, HTML instead of JSON, slow answers, dropped connections and odd rows.
+- **Accounts and security:** set-up tokens, lock-out, password changes, idle and absolute session limits, each built-in role, custom roles, API token scopes and revocation, CSRF, and checks that no password, key, token or client secret appears in API answers, exports or logs. Trivy, a ZAP baseline scan and gitleaks run too.
+- **The PowerShell export scripts** run under Pester with every cmdlet mocked, on Linux and on Windows, and the Go adapters read the files they write.
+- **Upgrades:** the previous release's data is upgraded, restarted, refused with the wrong key, backed up and restored.
+
+### Fixed (found by the harness)
+
+- A session with an idle limit under four minutes could end while in use, because its last-seen time was refreshed only once a minute.
+- The REST adapter fetched the same page up to 1,000 times when an API ignored the paging parameter; it now stops at the repeat and says to check the pagination settings.
+- Accessibility: text and links now meet WCAG AA contrast (muted text, links, danger buttons, navigation headings, audit actions); links inside sentences are underlined; fact sheet type badges pick dark or white text to suit their colour; the set-up guide's progress bar and the Security data filter have accessible names. The Database type's default colour is darker.
+- On phones, the Environments & DNS page's buttons now wrap instead of widening the page.
+
 ## [0.3.0] - 2026-12-24
 
 ### Hosting on Civo, AWS, Google Cloud, Azure and OVHcloud

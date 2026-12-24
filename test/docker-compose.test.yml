@@ -1,0 +1,86 @@
+# The test harness: Taisclann with its mocks, all sharing one network
+# namespace, so Taisclann, the mock identity provider and the browser all see
+# the same localhost addresses. Run it with `make test-all` (see test/README.md).
+#
+#   https://localhost:8443   Taisclann under test (encrypted DuckDB)
+#   https://localhost:9443   a second Taisclann with short session lifetimes
+#   http://localhost:8080    mock OpenID Connect provider (issuers /okta, /entra)
+#   http://localhost:8081    WireMock, for connector APIs and their faults
+#
+# Every password, key and token here is a public test value.
+services:
+  taisclann:
+    image: ${TAISCLANN_IMAGE:-taisclann:local}
+    environment:
+      TAISCLANN_PUBLIC_URL: https://localhost:8443
+      TAISCLANN_DB_KEY: harness-only-database-key-0123456789abcdefghij
+      TAISCLANN_SETUP_TOKEN: harness-setup-token
+      TAISCLANN_TLS_MODE: self-signed
+    tmpfs:
+      - /data:uid=65532,gid=65532,mode=0700
+      - /tmp
+    ports:
+      - "127.0.0.1:8443:8443"
+      - "127.0.0.1:9443:9443"
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:8081:8081"
+    healthcheck:
+      test: ["CMD", "taisclann", "healthcheck"]
+      interval: 3s
+      retries: 40
+
+  taisclann-short:
+    image: ${TAISCLANN_IMAGE:-taisclann:local}
+    network_mode: service:taisclann
+    environment:
+      TAISCLANN_ADDR: ":9443"
+      TAISCLANN_PUBLIC_URL: https://localhost:9443
+      TAISCLANN_STORE: memory
+      TAISCLANN_SESSION_IDLE: 30s
+      TAISCLANN_SESSION_TTL: 75s
+      TAISCLANN_TLS_MODE: self-signed
+    tmpfs:
+      - /data:uid=65532,gid=65532,mode=0700
+      - /tmp
+    depends_on: [taisclann]
+
+  # test/mocks/idp.py: an OpenID Connect provider whose sign-in page lets a
+  # test choose the user, groups and how they authenticated.
+  idp:
+    image: ${RUNNER_IMAGE:-taisclann-test-runner}
+    network_mode: service:taisclann
+    command: ["python3", "-u", "/mocks/idp.py", "8080"]
+    volumes:
+      - ./mocks:/mocks:ro
+    depends_on: [taisclann]
+
+  wiremock:
+    image: wiremock/wiremock:3.10.0
+    network_mode: service:taisclann
+    command: ["--port", "8081", "--global-response-templating", "--disable-banner"]
+    volumes:
+      - ./wiremock:/home/wiremock:ro
+    depends_on: [taisclann]
+
+  # A discovery collector: it joins with the code the tests write to
+  # .shared/join-code, then runs what Taisclann gives it.
+  collector:
+    image: ${TAISCLANN_IMAGE:-taisclann:local}
+    network_mode: service:taisclann
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        until [ -s /shared/join-code ]; do sleep 1; done
+        export TAISCLANN_JOIN_CODE_FILE=/shared/join-code
+        taisclann-collector join https://localhost:8443 -if-needed && exec taisclann-collector run
+    restart: on-failure
+    environment:
+      TAISCLANN_DATA_DIR: /data
+      TAISCLANN_COLLECTOR_INTERVAL: 5s
+    tmpfs:
+      - /data:uid=65532,gid=65532,mode=0700
+      - /tmp
+    volumes:
+      - ./.shared:/shared:ro
+    depends_on:
+      taisclann: {condition: service_healthy}

@@ -191,7 +191,7 @@ func baseFactSheetTypes() []FactSheetType {
 				{Key: "dataClassification", Label: "Data classification", Type: "select", Options: dataClass, Recommended: true},
 				{Key: "description", Label: "Description", Type: "textarea"},
 			}},
-		{Key: "database", Label: "Database", Plural: "Databases", Colour: "#d1495b", Icon: "database", Group: "Technology", Order: 30,
+		{Key: "database", Label: "Database", Plural: "Databases", Colour: "#b8323f", Icon: "database", Group: "Technology", Order: 30,
 			Description: "A database instance or data store that holds application data.",
 			Fields: append([]Field{
 				{Key: "name", Label: "Name", Type: "text", Recommended: true},

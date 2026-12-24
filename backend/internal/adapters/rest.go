@@ -3,6 +3,7 @@ package adapters
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -350,6 +351,9 @@ func (c *restClient) fetch(ctx context.Context, r restRequest, maxRows int, fn f
 		largest = max(largest, n)
 		return n == 0 || (p.Size > 0 && n < min(p.Size, largest))
 	}
+	// An API that ignores the paging parameter sends the same page every
+	// time; stop at the second copy rather than fetch it maxPages times.
+	var prevPage [32]byte
 	for n := 0; n < maxPages; n++ {
 		doc, hdr, err := c.do(ctx, r, u, payload)
 		if err != nil {
@@ -364,6 +368,18 @@ func (c *restClient) fetch(ctx context.Context, r restRequest, maxRows int, fn f
 			} else {
 				return fmt.Errorf("request %s: no list at %q in the response", r.Name, r.Items)
 			}
+		}
+		if p.Type != "" && len(list) > 0 {
+			raw, _ := json.Marshal(list)
+			h := sha256.Sum256(raw)
+			if n > 0 && h == prevPage {
+				hint := ""
+				if p.Param != "" {
+					hint = fmt.Sprintf(" (does the API take %q?)", p.Param)
+				}
+				return fmt.Errorf("request %s: page %d is the same as the page before; check the pagination settings%s", r.Name, n+1, hint)
+			}
+			prevPage = h
 		}
 		for _, x := range list {
 			if m, ok := x.(map[string]any); ok {

@@ -1,0 +1,87 @@
+# Test harness
+
+Automated tests for the rows of the Taisclann test plan that can run without
+real systems. Everything runs in containers: you need Docker and nothing else.
+
+```
+make test-all          # every layer, about 20–30 minutes
+make test-app          # the app with its mocks, in three browser engines
+make test-security     # Trivy, ZAP baseline, gitleaks
+make test-pester       # the PowerShell export scripts
+make test-upgrade      # upgrade from the previous release, backup and restore
+```
+
+Results go to `test/results/`:
+
+| File | What it holds |
+| --- | --- |
+| `summary.md` | One line per test plan row (T01…): passed, failed or skipped |
+| `plan.json` | The same, with every test behind each row and why it failed |
+| `report.html` | The pytest report, with each failure in full |
+| `trivy.txt`, `zap/zap.html`, `gitleaks.txt` | The security scanners' own reports |
+| `pester.txt`, `pester.xml` | The PowerShell tests |
+| `upgrade/` | The upgrade run, including the wrong-key log |
+
+On GitHub the **Test harness** workflow runs the same layers on every push,
+weekly (for new CVEs and browser releases), and on demand. It writes the
+summary on the run's page and keeps `test/results/` as an artifact for 14 days.
+
+## What runs where
+
+`docker-compose.test.yml` starts Taisclann and its mocks sharing one network
+namespace, so the browser, Taisclann and the mocks all use the same
+`localhost` addresses:
+
+| Address | What |
+| --- | --- |
+| https://localhost:8443 | Taisclann under test (encrypted DuckDB, a set-up token) |
+| https://localhost:9443 | A second Taisclann with a 30-second idle limit and 75-second sessions |
+| http://localhost:8080 | `mocks/idp.py`: an OpenID Connect provider; each path is its own issuer |
+| http://localhost:8081 | WireMock, with the stubs in `wiremock/mappings/harness.json` |
+| (no port) | A collector agent, which joins with the code the tests leave in `.shared/` |
+
+The tests run in the runner image (`harness/Dockerfile`: Python, Playwright
+with Chromium, Firefox and WebKit, axe-core).
+
+| Layer | Files | Plan rows |
+| --- | --- | --- |
+| Set-up, accounts, roles, tokens, CSRF | `harness/test_00_setup.py`, `test_accounts.py` | T09–T13, T24–T29 |
+| Every page in three engines at desktop, tablet and phone sizes; accessibility; keyboard; UK dates | `harness/test_browser.py` | T11, T67–T71, T78 |
+| Single sign-on in a real browser: several providers, group-to-role mapping, MFA (amr and acr), linking by email, disabled users, SSO-only with the emergency administrator | `harness/test_sso.py` | T17–T19, T21–T24 |
+| Discovery through the collector agent against WireMock: paging, 429 and 503 with Retry-After, 500s, 401, HTML instead of JSON, slow answers, dropped connections, odd rows, APIs that ignore paging | `harness/test_connectors.py` | T37, T39, T41, T54, T66 |
+| No secrets in API answers, exports or logs; logs are JSON | `harness/test_zz_secrets.py` | T33, T74, T77 |
+| Image vulnerabilities, a ZAP baseline scan, committed secrets | `run.sh` (security) | T72 (baseline only), T73, T74 |
+| The SCCM and Hyper-V/SCVMM scripts with every cmdlet mocked, then the Go adapters reading their files | `powershell/Exports.Tests.ps1` | T60, T61 |
+| Upgrade from the previous release, restart, wrong key, backup and restore | `upgrade/upgrade.sh`, `harness/test_upgrade.py` | T03, T05–T07 |
+
+Each pytest test names its plan rows with `@pytest.mark.plan("T11")`.
+
+## What still needs people
+
+The harness stands in for systems you don't have in a container. These stay
+manual (see the test plan): real identity provider tenants (T14–T16, T04),
+real connector systems (T47–T65), real phones and tablets (T68, T69 on
+devices), an independent penetration test (T72), and every cloud set-up
+(T87–T98). The WireMock stubs are written from the vendors' documentation;
+recordings from sandbox accounts (an Okta Integrator org, a ServiceNow PDI, a
+GitHub organisation) would make them exact.
+
+## Running parts by hand
+
+With the harness left running (`KEEP=1 test/run.sh app`), run single tests
+from the runner image:
+
+```
+docker run --rm --network container:$(docker compose -p taisclann-harness -f test/docker-compose.test.yml ps -q taisclann) \
+  -v "$PWD/test:/test" -w /test/harness taisclann-test-runner pytest -k sso --browser webkit
+```
+
+Stop it with `docker compose -p taisclann-harness -f test/docker-compose.test.yml down -v`.
+
+The upgrade test pulls `ghcr.io/charlesgibbons/taisclann:0.2.0`; while the
+package is private, sign in first with `docker login ghcr.io` (a GitHub token
+with `read:packages`). `UPGRADE_FROM=0.2.2 make test-upgrade` starts from
+another release.
+
+Every password, key and token in this folder is a public test value for
+throwaway containers.

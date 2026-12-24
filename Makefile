@@ -6,7 +6,7 @@ TOFU_IMAGE ?= ghcr.io/opentofu/opentofu:1.8.8
 CLOUD ?=
 ROUTE ?= vm
 
-.PHONY: help up down logs key build dev test test-web lab-test lock clean backup tofu
+.PHONY: help up down logs key build dev test test-web lab-test lock clean backup tofu test-all test-app test-security test-pester test-upgrade
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -43,6 +43,22 @@ test-web: ## Type-check and build the front end in a container
 
 lab-test: ## Run discovery end to end against the lab, in a throwaway instance (see lab/README.md)
 	lab/e2e.sh
+
+# The test harness (test/README.md): every layer runs in containers.
+test-all: ## The whole test harness: app, browsers, SSO, connectors, security, PowerShell, upgrade
+	test/run.sh
+
+test-app: ## Harness: API, three browser engines, single sign-on, connectors, secrets in logs
+	test/run.sh app
+
+test-security: ## Harness: Trivy, ZAP baseline and gitleaks
+	test/run.sh security
+
+test-pester: ## Harness: the PowerShell export scripts with mocked cmdlets
+	TAISCLANN_IMAGE=none SKIP_BUILD=1 test/run.sh pester
+
+test-upgrade: ## Harness: upgrade from the previous release, restart, backup and restore
+	test/run.sh upgrade
 
 lock: ## Write backend/go.sum (commit it for reproducible builds)
 	docker run --rm -v "$(CURDIR)/backend:/src" -w /src $(GO_IMAGE) go mod tidy

@@ -52,7 +52,7 @@ Then open **https://localhost:8443**, accept the self-signed certificate warning
 
 On Linux with Docker Engine (rather than Docker Desktop), give the container user access to the key file with `sudo chown 65532 secrets/db_key`.
 
-Other commands: `make logs`, `make down`, `make backup`, `make test`, `make test-web`, `make dev` (hot-reloading UI on http://localhost:5173) and `make help`.
+Other commands: `make logs`, `make down`, `make backup`, `make test`, `make test-web`, `make dev` (hot-reloading UI on http://localhost:5173) and `make help`. `make test-all` runs the test harness: the app in three browser engines with a mock identity provider, WireMock and a collector, security scans, the PowerShell scripts and the upgrade path (see [test/README.md](test/README.md)).
 
 Without `make`, run the equivalent by hand:
 

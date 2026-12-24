@@ -564,3 +564,54 @@ func TestTokensStayWithTheirHost(t *testing.T) {
 		}
 	}
 }
+
+// TestWindowsExportsFromPester reads the files the real PowerShell scripts
+// wrote under Pester with mocked cmdlets (test/powershell), so a change to a
+// script that the Go side would no longer understand fails here. It runs
+// when PESTER_EXPORTS names the folder (make test-pester; CI).
+func TestWindowsExportsFromPester(t *testing.T) {
+	dir := os.Getenv("PESTER_EXPORTS")
+	if dir == "" {
+		t.Skip("PESTER_EXPORTS is not set")
+	}
+	files, _ := filepath.Glob(filepath.Join(dir, "*.json"))
+	if len(files) < 3 {
+		t.Fatalf("expected the SCCM, SCVMM and Hyper-V exports in %s, found %v", dir, files)
+	}
+	for _, f := range files {
+		kind := "hyperv"
+		if strings.Contains(filepath.Base(f), "sccm") {
+			kind = "sccm"
+		}
+		a, _ := adapter.Get(kind)
+		cfg := adapter.Config{Values: map[string]any{"path": f}}
+		for _, c := range a.Check(context.Background(), cfg) {
+			if !c.OK {
+				t.Fatalf("%s: check %s: %s", f, c.Name, c.Detail)
+			}
+		}
+		items := byKey(run(t, kind, cfg))
+		switch filepath.Base(f) {
+		case "sccm.json":
+			s := items["server/sccm:p01:fs-prd-file01"]
+			if s.Data["lastPatched"] != "2026-11-28" || s.Data["serialNumber"] != "VMW-42" || s.Data["ipAddress"] != "10.2.0.5" {
+				t.Fatalf("sccm server: %+v", s)
+			}
+			if a := items["application/sccm:p01:software:electronic patient record client"]; a.Data["sccmDevices"] != 6.0 {
+				t.Fatalf("sccm software: %v", items)
+			}
+			if _, rare := items["application/sccm:p01:software:rare tool"]; rare {
+				t.Fatal("software on fewer devices than -MinDevices should be left out")
+			}
+		case "hyperv-hosts.json":
+			vm := items["server/hyperv:vm:7c1e0000-0000-0000-0000-000000000000"]
+			if vm.Data["ipAddress"] != "10.3.0.7" || vm.Relations[0].ToKey != "hyperv:host:hv01" || items["cluster/hyperv:cluster:hvclus01"].Data["hosts"] != 2.0 {
+				t.Fatalf("hyper-v: %v", items)
+			}
+		case "hyperv-vmm.json":
+			if vm := items["server/hyperv:vm:9a000000-0000-0000-0000-000000000000"]; vm.Data["ipAddress"] != "10.4.0.9" {
+				t.Fatalf("scvmm: %v", items)
+			}
+		}
+	}
+}

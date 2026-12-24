@@ -47,7 +47,7 @@ export function SetupCard() {
         <p className="muted">{done === 0
           ? 'A guided start: tell Taisclann what tools you have, and it takes you through connecting them and your first review.'
           : `${done} of ${total} steps done.${next ? ` Next: ${next.title.toLowerCase()}.` : ''}`}</p>
-        <div className="progress" aria-label={`${done} of ${total} steps done`}><span style={{ width: `${(done / total) * 100}%` }} /></div>
+        <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} aria-label={`${done} of ${total} steps done`}><span style={{ width: `${(done / total) * 100}%` }} /></div>
       </div>
       <Link className="btn primary" to="/discovery/setup">{done === 0 ? 'Start' : 'Continue'}</Link>
     </div>

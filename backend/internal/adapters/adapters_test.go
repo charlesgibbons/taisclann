@@ -500,3 +500,32 @@ func TestSteampipeAdapter(t *testing.T) {
 		t.Fatalf("send: %+v (%d items)", r, len(items))
 	}
 }
+
+// An API that ignores the paging parameter returns the same page forever;
+// the adapter stops at the repeat with a clear error (found by the harness).
+func TestRESTStopsWhenAPageRepeats(t *testing.T) {
+	calls := 0
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": []any{map[string]any{"id": "1", "name": "a"}, map[string]any{"id": "2", "name": "b"}}})
+	}))
+	defer srv.Close()
+	adapters.HTTPClient = srv.Client()
+	defer func() { adapters.HTTPClient = nil }()
+	def := `requests:
+  - name: servers
+    path: /servers
+    items: data
+    paginate: {type: offset, param: offset, size: 2}
+items:
+  - from: servers
+    type: server
+    key: "{id}"
+    fields: {name: "{name}"}
+`
+	conn := collector.Connection{Name: "same", Adapter: "rest", Config: adapter.Config{Values: map[string]any{"baseUrl": srv.URL, "definition": def}}}
+	_, _, err := collector.Collect(context.Background(), conn)
+	if err == nil || !strings.Contains(err.Error(), "same as the page before") || calls != 2 {
+		t.Fatalf("calls %d, err %v", calls, err)
+	}
+}

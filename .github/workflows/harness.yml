@@ -1,0 +1,96 @@
+name: Test harness
+# test/run.sh in CI: the app with its mocks in three browser engines,
+# security scans, the PowerShell scripts (Linux and Windows) and the upgrade
+# path from the previous release. Results: the job summary, and the
+# harness-results artifact (plan.json, report.html, the scanners' reports).
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      upgrade_from:
+        description: Release to upgrade from
+        default: 0.2.0
+  schedule:
+    - cron: "17 3 * * 1"   # Mondays: catches new CVEs and browser releases
+permissions:
+  contents: read
+  packages: read   # the previous release's image, for the upgrade test
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --build-arg VERSION=${{ github.sha }} -t taisclann:local .
+      - name: App, browsers, single sign-on, connectors, secrets; security scans
+        run: SKIP_BUILD=1 test/run.sh app security
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: harness-results
+          path: test/results/
+          retention-days: 14
+
+  pester-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pester in the PowerShell container, then the Go adapters on its files
+        run: SKIP_BUILD=1 TAISCLANN_IMAGE=none test/run.sh pester
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pester-linux-results
+          path: test/results/
+          retention-days: 14
+
+  pester-windows:
+    # The same Pester tests on Windows PowerShell 7, where the CIM cmdlets
+    # are the real ones (still mocked: there is no Configuration Manager here).
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pester
+        shell: pwsh
+        run: |
+          Install-Module Pester -RequiredVersion 5.6.1 -Force -Scope CurrentUser -SkipPublisherCheck
+          Import-Module Pester -RequiredVersion 5.6.1
+          $env:PESTER_EXPORTS = Join-Path $PWD 'test/results/pester-exports'
+          $c = New-PesterConfiguration
+          $c.Run.Path = 'test/powershell'
+          $c.Run.Exit = $true
+          $c.Output.Verbosity = 'Detailed'
+          Invoke-Pester -Configuration $c
+      - uses: actions/setup-go@v5
+        with: { go-version: stable, cache-dependency-path: backend/go.sum }
+      - name: The Go adapters read what the scripts wrote
+        shell: pwsh
+        working-directory: backend
+        run: |
+          $env:PESTER_EXPORTS = Join-Path $PWD '../test/results/pester-exports'
+          go test -count=1 -run TestWindowsExportsFromPester -v ./internal/adapters/
+
+  upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - run: docker build --build-arg VERSION=${{ github.sha }} -t taisclann:local .
+      - name: Upgrade, restart, wrong key, backup and restore
+        run: SKIP_BUILD=1 UPGRADE_FROM=${{ inputs.upgrade_from || '0.2.0' }} test/run.sh upgrade
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upgrade-results
+          path: test/results/
+          retention-days: 14

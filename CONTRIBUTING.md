@@ -9,6 +9,7 @@ make dev        # API container plus a hot-reloading UI on http://localhost:5173
 make test       # Go vet and tests (including encrypted DuckDB) in a golang container
 make test-web   # front-end type-check and build in a node container
 make lab-test   # discovery end to end against the lab, in a throwaway instance
+make test-all   # the test harness: browsers, single sign-on, connectors, security, PowerShell, upgrade (test/README.md)
 make lock       # update backend/go.sum after changing Go dependencies
 ```
 
