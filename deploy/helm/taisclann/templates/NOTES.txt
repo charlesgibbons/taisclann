@@ -1,0 +1,21 @@
+Taisclann {{ .Chart.AppVersion }} is starting at {{ .Values.publicUrl }}
+
+1. Point {{ include "taisclann.host" . }} at the ingress controller's address:
+     kubectl get service -n {{ .Values.networkPolicy.ingressNamespace }}
+
+{{- if not .Values.dbKey.existingSecret }}
+
+2. BACK UP THE DATABASE KEY NOW, somewhere safe and separate from data backups.
+   Without it the data cannot be read by anyone:
+     kubectl get secret -n {{ .Release.Namespace }} {{ include "taisclann.dbKeySecret" . }} -o jsonpath='{.data.db-key}' | base64 -d
+   Helm keeps this secret if the chart is uninstalled.
+{{- end }}
+
+{{- if .Values.setupToken.enabled }}
+
+3. Open {{ .Values.publicUrl }} and complete set-up with this token:
+     kubectl get secret -n {{ .Release.Namespace }} {{ include "taisclann.setupTokenSecret" . }} -o jsonpath='{.data.setup-token}' | base64 -d
+{{- end }}
+
+Back up the disk ({{ .Release.Name }}'s "data" volume) with your cloud's disk
+snapshots: see deploy/README.md.

@@ -1,0 +1,7 @@
+# Copy to terraform.tfvars and fill in. terraform.tfvars is ignored by Git.
+domain     = "taisclann.example.org"
+acme_email = "it@example.org"
+project = "my-project-id"
+# While the image is private on GitHub:
+# registry_username = "charlesgibbons"
+# registry_password = "a token with read:packages"

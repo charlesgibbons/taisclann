@@ -1,0 +1,8 @@
+# Copy to terraform.tfvars and fill in. terraform.tfvars is ignored by Git.
+domain     = "taisclann.example.org"
+acme_email = "it@example.org"
+ssh_public_key    = "ssh-ed25519 AAAA... you@laptop"
+ssh_allowed_cidrs = ["203.0.113.7/32"] # your address; [] closes SSH
+# While the image is private on GitHub:
+# registry_username = "charlesgibbons"
+# registry_password = "a token with read:packages"

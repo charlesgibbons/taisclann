@@ -1,0 +1,9 @@
+# Azure Kubernetes Service. Block storage: Azure managed disks (premium SSD).
+persistence:
+  storageClass: managed-csi-premium
+ingress:
+  className: traefik
+  tls:
+    clusterIssuer: letsencrypt
+networkPolicy:
+  ingressNamespace: traefik

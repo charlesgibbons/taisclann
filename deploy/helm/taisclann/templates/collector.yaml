@@ -1,0 +1,80 @@
+{{- if .Values.collector.enabled }}
+{{- $fullname := include "taisclann.fullname" . -}}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $fullname }}-collector
+  labels:
+    {{- include "taisclann.labels" . | nindent 4 }}
+    app.kubernetes.io/component: collector
+spec:
+  replicas: 1
+  serviceName: {{ $fullname }}-collector
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "taisclann.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: collector
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ include "taisclann.name" . }}
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: collector
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        fsGroup: 65532
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      {{- include "taisclann.pullSecrets" . | nindent 6 }}
+      initContainers:
+        # Joins with the code in the secret the first time; afterwards does nothing.
+        - name: join
+          image: {{ include "taisclann.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [taisclann-collector, join, "https://{{ $fullname }}:8443", -if-needed]
+          env:
+            - name: TAISCLANN_DATA_DIR
+              value: /data
+            - name: TAISCLANN_JOIN_CODE_FILE
+              value: /run/secrets/join/join-code
+          securityContext: {{- include "taisclann.containerSecurity" . | nindent 12 }}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: tmp, mountPath: /tmp}
+            - {name: join, mountPath: /run/secrets/join, readOnly: true}
+      containers:
+        - name: collector
+          image: {{ include "taisclann.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [taisclann-collector, run]
+          env:
+            - name: TAISCLANN_DATA_DIR
+              value: /data
+          resources: {{- toYaml .Values.collector.resources | nindent 12 }}
+          securityContext: {{- include "taisclann.containerSecurity" . | nindent 12 }}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
+        - name: join
+          secret:
+            secretName: {{ required "collector.joinCodeSecret: a secret with the join code under join-code" .Values.collector.joinCodeSecret }}
+            defaultMode: 0400
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- with .Values.collector.persistence.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.collector.persistence.size }}
+{{- end }}

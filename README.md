@@ -88,6 +88,10 @@ docker compose up -d taisclann
 
 Sign in with the new password, then choose your own under your account menu. The reset re-enables the account, signs it out everywhere and is written to the audit log. Running it needs access to the host and the database key, which already give full access to the data.
 
+## Hosting in the cloud
+
+Taisclann runs on Civo, AWS, Google Cloud, Azure and OVHcloud, on a virtual machine or on Kubernetes, set up with OpenTofu (run in a container: `make tofu`). See [deploy/README.md](deploy/README.md).
+
 ## Production deployment
 
 - Use a real certificate: `TAISCLANN_TLS_MODE=files`, with `TAISCLANN_TLS_CERT` and `TAISCLANN_TLS_KEY` pointing at mounted PEM files. Alternatively, put Taisclann behind a TLS-terminating reverse proxy on a private network with `TAISCLANN_TLS_MODE=proxy` and `TAISCLANN_TRUST_PROXY_HEADERS=true`.

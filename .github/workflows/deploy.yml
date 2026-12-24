@@ -1,0 +1,70 @@
+name: Deploy
+# The hosting set-ups: the Helm chart (linted, rendered for every cloud and
+# validated, then installed on a kind cluster and tested end to end), the
+# OpenTofu set-ups (formatted and validated) and the VM bootstrap script.
+on:
+  push:
+    branches: [main]
+    paths: ["deploy/**", "Dockerfile", "backend/**", ".github/workflows/deploy.yml"]
+  pull_request:
+    paths: ["deploy/**", "Dockerfile", "backend/**", ".github/workflows/deploy.yml"]
+permissions:
+  contents: read
+
+jobs:
+  chart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with: { version: v3.16.4 }
+      - name: Lint
+        run: |
+          helm lint --strict deploy/helm/taisclann --set publicUrl=https://taisclann.example.org
+          helm lint --strict deploy/helm/cluster-extras --set acmeEmail=it@example.org
+      - name: Render for every cloud and validate against the Kubernetes schemas
+        run: |
+          curl -sSfL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar xz kubeconform
+          for c in civo aws gcp azure ovh; do
+            echo "== $c"
+            helm template taisclann deploy/helm/taisclann -n taisclann -f deploy/helm/taisclann/values-$c.yaml \
+              --set publicUrl=https://taisclann.example.org --set collector.enabled=true --set collector.joinCodeSecret=join \
+              --set imageCredentials.username=u --set imageCredentials.password=p > /tmp/$c.yaml
+            ./kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.31.0 /tmp/$c.yaml
+            grep -q 'storageClassName:' /tmp/$c.yaml
+          done
+          helm template x deploy/helm/cluster-extras --set acmeEmail=it@example.org --set awsStorageClass.enabled=true \
+            | ./kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.31.0 -
+          if helm template t deploy/helm/taisclann >/dev/null 2>&1; then echo "publicUrl should be required"; exit 1; fi
+      - name: The VM bootstrap script renders and is valid shell
+        run: python3 deploy/test/render-bootstrap.py
+
+  opentofu:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: opentofu/setup-opentofu@v1
+        with: { tofu_version: 1.8.8, tofu_wrapper: false }
+      - run: tofu fmt -check -recursive deploy/opentofu
+      - name: Validate every set-up
+        run: |
+          for d in deploy/opentofu/*/vm deploy/opentofu/*/kubernetes; do
+            echo "== $d"
+            tofu -chdir="$d" init -backend=false -input=false -no-color >/dev/null
+            tofu -chdir="$d" validate -no-color
+          done
+
+  kubernetes:
+    # The chart on a real (kind) cluster: set-up token, a collector joining
+    # from a secret, restarts, upgrades and uninstalling.
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --build-arg VERSION=${{ github.sha }} -t taisclann:local .
+      - uses: helm/kind-action@v1
+        with: { cluster_name: taisclann }
+      - uses: azure/setup-helm@v4
+        with: { version: v3.16.4 }
+      - run: kind load docker-image taisclann:local --name taisclann
+      - run: deploy/test/kind-test.sh

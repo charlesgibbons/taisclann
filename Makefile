@@ -2,8 +2,11 @@
 COMPOSE ?= docker compose
 GO_IMAGE ?= golang:1-bookworm
 NODE_IMAGE ?= node:22-bookworm-slim
+TOFU_IMAGE ?= ghcr.io/opentofu/opentofu:1.8.8
+CLOUD ?=
+ROUTE ?= vm
 
-.PHONY: help up down logs key build dev test test-web lab-test lock clean backup
+.PHONY: help up down logs key build dev test test-web lab-test lock clean backup tofu
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -55,3 +58,13 @@ backup: ## Stop, copy the encrypted database to ./backups, restart
 clean: ## Stop and DELETE all data (asks first)
 	@read -p "This deletes all Taisclann data. Type DELETE to continue: " a && [ "$$a" = "DELETE" ]
 	$(COMPOSE) down -v
+
+# Hosting on Civo, AWS, Google Cloud, Azure or OVHcloud (see deploy/README.md).
+# Credentials come from deploy/credentials/<cloud>.env (and, for Google Cloud,
+# deploy/credentials/gcp.json); the state stays in the set-up's folder.
+tofu: ## OpenTofu in a container: make tofu CLOUD=aws ROUTE=vm ARGS="plan"
+	@test -n "$(CLOUD)" || { echo "Say which cloud: make tofu CLOUD=civo|aws|gcp|azure|ovh ROUTE=vm|kubernetes ARGS=..."; exit 2; }
+	@test -d deploy/opentofu/$(CLOUD)/$(ROUTE) || { echo "No set-up in deploy/opentofu/$(CLOUD)/$(ROUTE)"; exit 2; }
+	@test -f deploy/credentials/$(CLOUD).env || { echo "Put $(CLOUD)'s credentials in deploy/credentials/$(CLOUD).env (see deploy/README.md)"; exit 2; }
+	docker run --rm -it -v "$(CURDIR)/deploy:/deploy" -v "$(CURDIR)/deploy/credentials:/credentials:ro" \
+	  --env-file deploy/credentials/$(CLOUD).env -w /deploy/opentofu/$(CLOUD)/$(ROUTE) $(TOFU_IMAGE) $(or $(ARGS),plan)

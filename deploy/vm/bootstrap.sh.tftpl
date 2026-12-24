@@ -1,0 +1,167 @@
+#!/bin/bash
+# Taisclann on one virtual machine: Docker, the data disk, Taisclann behind
+# Caddy (HTTPS from Let's Encrypt) and nightly backups. OpenTofu fills in the
+# values in $${...}; the script uses only $NAME shell variables. Safe to run
+# again: it changes nothing that is already set up.
+set -euo pipefail
+exec >>/var/log/taisclann-bootstrap.log 2>&1
+echo "== Taisclann bootstrap $(date -u +%FT%TZ)"
+
+DOMAIN='${domain}'
+ACME_EMAIL='${acme_email}'
+IMAGE='${image}'
+REGISTRY_USER='${registry_username}'
+REGISTRY_PASSWORD='${registry_password}'
+BASE=/var/lib/taisclann
+
+# First, as cloud-init: hand over to a systemd service, which runs this at
+# every boot and retries until it succeeds (a disk can attach a little after
+# the machine starts).
+if [ -z "$${INVOCATION_ID:-}" ]; then
+  mkdir -p /opt/taisclann
+  install -m 700 "$0" /opt/taisclann/bootstrap.sh
+  cat >/etc/systemd/system/taisclann-bootstrap.service <<UNIT
+[Unit]
+Description=Taisclann bootstrap
+After=docker.service network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/opt/taisclann/bootstrap.sh
+Restart=on-failure
+RestartSec=20
+[Install]
+WantedBy=multi-user.target
+UNIT
+  systemctl daemon-reload
+  systemctl enable taisclann-bootstrap.service
+  systemctl start --no-block taisclann-bootstrap.service
+  exit 0
+fi
+
+export DEBIAN_FRONTEND=noninteractive
+if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then
+  apt-get update -q
+  apt-get install -yq docker.io docker-compose-v2 openssl
+fi
+systemctl enable --now docker
+
+# The data disk: the first whole disk with no partitions and nothing mounted,
+# which is not the boot disk. Its names differ by cloud (sdb, nvme1n1, vdb).
+if ! mountpoint -q "$BASE"; then
+  BOOT=$(lsblk -no PKNAME "$(findmnt -no SOURCE /)" | head -1)
+  DISK=""
+  for d in $(lsblk -dno NAME,TYPE | awk '$2=="disk"{print $1}'); do
+    [ "$d" = "$BOOT" ] && continue
+    [ -n "$(lsblk -no MOUNTPOINT "/dev/$d" | tr -d '[:space:]')" ] && continue
+    [ "$(lsblk -no NAME "/dev/$d" | wc -l)" -gt 1 ] && continue
+    DISK=/dev/$d
+    break
+  done
+  if [ -z "$DISK" ]; then
+    echo "No data disk found yet: trying again shortly" >&2
+    exit 1 # systemd runs this again
+  fi
+  if ! blkid "$DISK" >/dev/null 2>&1; then
+    mkfs.ext4 -q -L taisclann "$DISK"
+  fi
+  mkdir -p "$BASE"
+  UUID=$(blkid -s UUID -o value "$DISK")
+  grep -q "$UUID" /etc/fstab || echo "UUID=$UUID $BASE ext4 defaults,nofail,discard 0 2" >>/etc/fstab
+  mount "$BASE"
+fi
+mkdir -p "$BASE/data" "$BASE/secrets" "$BASE/backups" "$BASE/caddy" /opt/taisclann
+chown 65532:65532 "$BASE/data" && chmod 700 "$BASE/data"
+chmod 700 "$BASE/secrets"
+
+# The database key and the set-up token, made here and never sent anywhere.
+# Copy the key somewhere safe: without it the data cannot be read.
+for f in db_key setup_token; do
+  if [ ! -s "$BASE/secrets/$f" ]; then
+    openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n' >"$BASE/secrets/$f"
+  fi
+  chown 65532:65532 "$BASE/secrets/$f" && chmod 400 "$BASE/secrets/$f"
+done
+
+# Written once: edit them on the machine afterwards (an upgrade changes the
+# image in docker-compose.yml), and boots will not undo it.
+if [ ! -f /opt/taisclann/Caddyfile ]; then
+cat >/opt/taisclann/Caddyfile <<CADDY
+{
+	email $ACME_EMAIL
+}
+$DOMAIN {
+	encode zstd gzip
+	reverse_proxy taisclann:8443
+}
+CADDY
+fi
+
+if [ ! -f /opt/taisclann/docker-compose.yml ]; then
+cat >/opt/taisclann/docker-compose.yml <<COMPOSE
+# Written by the Taisclann bootstrap. Taisclann listens only on the private
+# Docker network; Caddy terminates HTTPS with a Let's Encrypt certificate.
+services:
+  taisclann:
+    image: $IMAGE
+    restart: unless-stopped
+    environment:
+      TAISCLANN_PUBLIC_URL: https://$DOMAIN
+      TAISCLANN_TLS_MODE: proxy
+      TAISCLANN_TRUST_PROXY_HEADERS: "true"
+      TAISCLANN_DB_KEY_FILE: /run/secrets/taisclann/db_key
+      TAISCLANN_SETUP_TOKEN_FILE: /run/secrets/taisclann/setup_token
+    volumes:
+      - $BASE/data:/data
+      - $BASE/secrets:/run/secrets/taisclann:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    networks: [internal]
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [taisclann]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - /opt/taisclann/Caddyfile:/etc/caddy/Caddyfile:ro
+      - $BASE/caddy:/data
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    networks: [internal]
+networks:
+  internal: {}
+COMPOSE
+fi
+
+# Nightly backup: stop Taisclann for a moment, copy the encrypted database
+# to the data disk, start it again, keep a week. The cloud's disk snapshots
+# (where the OpenTofu set-up makes them) copy the disk off the machine.
+cat >/opt/taisclann/backup.sh <<'BACKUP'
+#!/bin/bash
+set -euo pipefail
+BASE=/var/lib/taisclann
+cd /opt/taisclann
+stamp=$(date -u +%Y%m%d-%H%M%S)
+docker compose stop taisclann
+trap 'docker compose start taisclann' EXIT
+mkdir -p "$BASE/backups/$stamp"
+cp -a "$BASE"/data/taisclann.duckdb* "$BASE/backups/$stamp/"
+find "$BASE/backups" -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} +
+BACKUP
+chmod 700 /opt/taisclann/backup.sh
+echo "17 2 * * * root /opt/taisclann/backup.sh >>/var/log/taisclann-backup.log 2>&1" >/etc/cron.d/taisclann-backup
+
+cd /opt/taisclann
+if [ -n "$REGISTRY_PASSWORD" ]; then
+  echo "$REGISTRY_PASSWORD" | docker login ghcr.io -u "$REGISTRY_USER" --password-stdin
+fi
+docker compose pull -q
+docker compose up -d
+echo "== Taisclann is starting at https://$DOMAIN"

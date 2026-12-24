@@ -1,0 +1,11 @@
+# Let's Encrypt account email. Empty: no issuer is made.
+acmeEmail: ""
+# The ingress class that answers Let's Encrypt's HTTP challenges.
+ingressClass: traefik
+# Use Let's Encrypt's staging server (for trials: untrusted certificates,
+# but no rate limits).
+staging: false
+# AWS: a gp3 EBS storage class whose volumes are tagged for snapshots.
+awsStorageClass:
+  enabled: false
+  backupTag: taisclann-backup

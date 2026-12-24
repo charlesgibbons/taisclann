@@ -1,0 +1,114 @@
+# Taisclann on Kubernetes. One pod with its own disk: the database is a
+# single file that only one copy of Taisclann may write, so there is never
+# more than one replica, and the disk must be block storage (ReadWriteOnce),
+# never a shared network file system.
+
+# The address people type, with https://. Required.
+publicUrl: ""
+
+image:
+  repository: ghcr.io/charlesgibbons/taisclann
+  # Defaults to the chart's appVersion. Pin a version; never use latest.
+  tag: ""
+  pullPolicy: IfNotPresent
+# While the image is private on GitHub, a secret with a token that can read
+# packages: kubectl create secret docker-registry ghcr --docker-server=ghcr.io
+#   --docker-username=<you> --docker-password=<token>
+imagePullSecrets: []
+#  - name: ghcr
+# Or let the chart make that secret (OpenTofu passes these).
+imageCredentials:
+  registry: ghcr.io
+  username: ""
+  password: ""
+
+# The database encryption key. Without it the data cannot be read, by
+# anyone: back it up somewhere safe and separate from data backups.
+dbKey:
+  # A secret of your own with the key under "db-key" (recommended:
+  # created from `taisclann gen-key`, and kept in your secret store).
+  existingSecret: ""
+  # Otherwise the chart creates a random key once, keeps it when the chart
+  # is upgraded or uninstalled, and NOTES.txt says how to back it up.
+
+# The first-run set-up wizard is open until the first administrator exists.
+# With a token, only someone who has it can complete set-up. The chart
+# makes a random one unless you give a secret with it under "setup-token".
+setupToken:
+  enabled: true
+  existingSecret: ""
+
+# Single sign-on through one OpenID Connect provider, set by environment
+# variables. More providers can be added in the app, under Administration
+# → Sign-in & identity.
+oidc:
+  issuer: ""
+  clientId: ""
+  # Secret with the client secret under "client-secret".
+  existingSecret: ""
+  displayName: "single sign-on"
+  autoProvision: false
+  defaultRole: viewer
+
+# Further settings as TAISCLANN_* environment variables, such as
+# SESSION_TTL. See docs/CONFIGURATION.md.
+extraEnv: []
+#  - name: TAISCLANN_SESSION_IDLE
+#    value: 30m
+
+persistence:
+  size: 10Gi
+  # The cluster's default if empty. Block storage only.
+  storageClass: ""
+  annotations: {}
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 1Gi
+
+ingress:
+  enabled: true
+  # traefik (as the OpenTofu set-ups install) or nginx. For another
+  # controller, tell it the backend speaks HTTPS with a self-signed
+  # certificate, through annotations.
+  className: traefik
+  # From publicUrl if empty.
+  host: ""
+  annotations: {}
+  tls:
+    enabled: true
+    # A cert-manager ClusterIssuer, such as letsencrypt. Empty: give the
+    # certificate yourself in secretName.
+    clusterIssuer: ""
+    secretName: ""
+
+# Only the ingress controller (and collectors in this release) may reach
+# Taisclann.
+networkPolicy:
+  enabled: true
+  # The namespace of the ingress controller.
+  ingressNamespace: traefik
+
+# A discovery collector in the cluster, for sources it can reach (cloud APIs,
+# SaaS). Add it in Administration → Collectors, then put its join code in a
+# secret: kubectl create secret generic taisclann-join --from-literal=join-code=<code>
+collector:
+  enabled: false
+  joinCodeSecret: ""
+  persistence:
+    size: 1Gi
+    storageClass: ""
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+podAnnotations: {}

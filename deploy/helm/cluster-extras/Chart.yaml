@@ -1,0 +1,6 @@
+apiVersion: v2
+name: taisclann-cluster-extras
+description: Cluster-wide pieces for Taisclann's OpenTofu set-ups, installed after cert-manager.
+type: application
+version: 0.3.0
+appVersion: "0.3.0"

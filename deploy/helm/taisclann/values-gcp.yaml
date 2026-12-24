@@ -1,0 +1,10 @@
+# Google Kubernetes Engine (Autopilot). Block storage: balanced persistent
+# disk. Backup for GKE takes the nightly backups.
+persistence:
+  storageClass: standard-rwo
+ingress:
+  className: traefik
+  tls:
+    clusterIssuer: letsencrypt
+networkPolicy:
+  ingressNamespace: traefik

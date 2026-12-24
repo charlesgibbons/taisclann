@@ -73,7 +73,7 @@ func main() {
 
 func usage() {
 	fmt.Fprintln(os.Stderr, `usage:
-  taisclann-collector join <taisclann-url> [-ca-file f]   enrol with a join code (asked for, or TAISCLANN_JOIN_CODE_FILE)
+  taisclann-collector join <taisclann-url> [-ca-file f] [-if-needed]   enrol with a join code (asked for, or TAISCLANN_JOIN_CODE_FILE)
   taisclann-collector run                                 run as an agent
   taisclann-collector standalone -config f [-once] [-dry-run] [-check]
   taisclann-collector entra|cartography [-dry-run] [-interval 24h]   older environment-variable mode
@@ -86,6 +86,7 @@ func dataDir() string { return collector.Env("TAISCLANN_DATA_DIR", "/data") }
 func join(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("join", flag.ExitOnError)
 	caFile := fs.String("ca-file", collector.Env("TAISCLANN_CA_FILE", ""), "CA certificate to trust, if the join code has no pin")
+	ifNeeded := fs.Bool("if-needed", false, "do nothing if this collector has joined already (for containers that join as they start)")
 	var url string
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		url, args = args[0], args[1:]
@@ -98,6 +99,10 @@ func join(ctx context.Context, args []string) error {
 		return errors.New("give Taisclann's address: taisclann-collector join https://taisclann.example.org:8443")
 	}
 	if id, err := collector.LoadIdentity(dataDir()); err == nil {
+		if *ifNeeded {
+			fmt.Fprintf(os.Stderr, "Joined already, as %q.\n", id.Name)
+			return nil
+		}
 		slog.Warn("this collector has joined before; joining again replaces its keys", "collector", id.Name)
 	}
 	code, err := collector.Secret("TAISCLANN_JOIN_CODE")

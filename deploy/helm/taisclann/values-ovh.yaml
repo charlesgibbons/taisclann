@@ -1,0 +1,9 @@
+# OVHcloud Managed Kubernetes. Block storage: high-speed Cinder volumes.
+persistence:
+  storageClass: csi-cinder-high-speed
+ingress:
+  className: traefik
+  tls:
+    clusterIssuer: letsencrypt
+networkPolicy:
+  ingressNamespace: traefik

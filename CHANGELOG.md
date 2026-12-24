@@ -2,6 +2,22 @@
 
 Notable changes to Taisclann. Versions follow [semantic versioning](https://semver.org); until 1.0, a minor version (0.x) can include changes that need action when upgrading, and its notes say what.
 
+## [0.3.0] - 2026-12-24
+
+### Hosting on Civo, AWS, Google Cloud, Azure and OVHcloud
+
+- **A Helm chart** (`deploy/helm/taisclann`): Taisclann as one pod with its own block-storage disk, hardened (non-root, read-only root file system, no capabilities, seccomp, network policy), HTTPS inside the cluster too, a database key and set-up token made once and kept through upgrades and uninstalls, optional single sign-on and an optional collector that joins from a secret. Settings for each cloud's storage are included.
+- **OpenTofu set-ups for each cloud, two ways:**
+  - **A virtual machine**: Docker with Taisclann behind Caddy (Let's Encrypt certificates), a separate data disk, nightly backups, and on AWS and Google Cloud nightly disk snapshots.
+  - **Kubernetes** (EKS, GKE Autopilot, AKS, Civo k3s, OVHcloud Managed Kubernetes): the cluster, Traefik, cert-manager and the chart, with nightly snapshots on AWS and Backup for GKE on Google Cloud.
+- `make tofu CLOUD=… ROUTE=vm|kubernetes ARGS=…` runs OpenTofu in a container. See [deploy/README.md](deploy/README.md).
+- Releases attach the Helm chart and publish it to `oci://ghcr.io/charlesgibbons/charts/taisclann`.
+- Tested in CI: the chart is linted, rendered and validated for every cloud and installed on a kind cluster (set-up token, collector joining, restarts, upgrades and uninstalling), and every OpenTofu set-up is validated. Not yet applied to real accounts on every cloud.
+
+### Other changes
+
+- `taisclann-collector join -if-needed` does nothing if the collector has joined already, for containers that join as they start.
+
 ## [0.2.3] - 2026-12-24
 
 ### Security findings

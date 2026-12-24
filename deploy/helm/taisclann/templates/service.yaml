@@ -1,0 +1,44 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "taisclann.fullname" . }}
+  labels:
+    {{- include "taisclann.labels" . | nindent 4 }}
+    app.kubernetes.io/component: server
+  {{- if and .Values.ingress.enabled (eq .Values.ingress.className "traefik") }}
+  annotations:
+    # Taisclann speaks HTTPS inside the cluster too, with its own certificate.
+    traefik.ingress.kubernetes.io/service.serversscheme: https
+    traefik.ingress.kubernetes.io/service.serverstransport: {{ .Release.Namespace }}-{{ include "taisclann.fullname" . }}@kubernetescrd
+  {{- end }}
+spec:
+  type: ClusterIP
+  selector: {{- include "taisclann.selector" . | nindent 4 }}
+  ports:
+    - name: https
+      port: 8443
+      targetPort: https
+{{- if and .Values.ingress.enabled (eq .Values.ingress.className "traefik") }}
+---
+# The in-cluster hop is encrypted with Taisclann's own self-signed
+# certificate, which Traefik cannot verify by name; the hop never leaves the
+# cluster, and the network policy lets only Traefik reach it.
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata:
+  name: {{ include "taisclann.fullname" . }}
+  labels: {{- include "taisclann.labels" . | nindent 4 }}
+spec:
+  insecureSkipVerify: true
+---
+# HTTP to HTTPS, for anyone who types the address without https://.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ include "taisclann.fullname" . }}-https
+  labels: {{- include "taisclann.labels" . | nindent 4 }}
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+{{- end }}

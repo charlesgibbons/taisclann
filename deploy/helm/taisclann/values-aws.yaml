@@ -1,0 +1,10 @@
+# Amazon EKS. Block storage: gp3 EBS, made by the cluster-extras chart and
+# tagged for the nightly snapshots (Data Lifecycle Manager).
+persistence:
+  storageClass: taisclann-gp3
+ingress:
+  className: traefik
+  tls:
+    clusterIssuer: letsencrypt
+networkPolicy:
+  ingressNamespace: traefik

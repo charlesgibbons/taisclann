@@ -1,0 +1,9 @@
+# Civo Kubernetes (k3s). Block storage: civo-volume.
+persistence:
+  storageClass: civo-volume
+ingress:
+  className: traefik
+  tls:
+    clusterIssuer: letsencrypt
+networkPolicy:
+  ingressNamespace: traefik

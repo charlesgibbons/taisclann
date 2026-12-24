@@ -17,6 +17,15 @@ backend/taisclann
 collector-secrets/
 collector-inputs/*
 !collector-inputs/README.md
-collector.yaml
+/collector.yaml
 lab/run/
 _to_delete/
+
+# Hosting: cloud credentials and OpenTofu state hold secrets
+deploy/credentials/*
+!deploy/credentials/README.md
+*.tfstate
+*.tfstate.*
+.terraform/
+*.tfvars
+!*.tfvars.example
