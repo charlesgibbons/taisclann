@@ -32,6 +32,12 @@ type OIDC struct {
 	AutoProvision bool
 	DefaultRole   string
 	DisplayName   string
+	// ID names the provider in sign-in requests: "env" for the one set by
+	// these environment variables.
+	ID string
+	// ACRValues, when set, is sent as acr_values to ask the provider for a
+	// level of assurance (such as multi-factor sign-in).
+	ACRValues string
 }
 
 func (o OIDC) Enabled() bool { return o.Issuer != "" && o.ClientID != "" }
@@ -121,6 +127,7 @@ func Load() (Config, error) {
 		AutoProvision: mustGet(&errs, "OIDC_AUTO_PROVISION", "false") == "true",
 		DefaultRole:   mustGet(&errs, "OIDC_DEFAULT_ROLE", "viewer"),
 		DisplayName:   mustGet(&errs, "OIDC_DISPLAY_NAME", "single sign-on"),
+		ID:            "env",
 	}
 	if c.OIDC.Enabled() && c.OIDC.RedirectURL == "" {
 		c.OIDC.RedirectURL = c.PublicURL + "/api/auth/oidc/callback"

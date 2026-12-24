@@ -4,9 +4,11 @@ import (
 	"context"
 	"crypto/subtle"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/mail"
+	"slices"
 	"strings"
 	"time"
 
@@ -38,11 +40,21 @@ func (s *Server) authConfig(w http.ResponseWriter, r *http.Request) {
 		storeErr(w, err)
 		return
 	}
+	providers := []map[string]any{}
+	for _, p := range s.enabledProviders(r.Context()) {
+		providers = append(providers, map[string]any{"id": p.ID, "name": p.Name})
+	}
+	oidcName := ""
+	if len(providers) > 0 {
+		oidcName = str(providers[0]["name"])
+	}
 	resp := map[string]any{
 		"needsSetup":         needs,
 		"organisationName":   s.setting(r.Context(), "organisationName"),
-		"oidcEnabled":        s.OIDC != nil,
-		"oidcName":           s.Cfg.OIDC.DisplayName,
+		"oidcEnabled":        len(providers) > 0, // kept for older front ends
+		"oidcName":           oidcName,
+		"providers":          providers,
+		"ssoOnly":            !needs && s.policy(r.Context()).SSOOnly,
 		"setupTokenRequired": needs && s.Cfg.SetupToken != "",
 		"version":            Version,
 	}
@@ -179,6 +191,16 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusUnauthorized, generic)
 		return
 	}
+	via := "local"
+	if pol := s.policy(r.Context()); pol.SSOOnly {
+		if u.ID != pol.EmergencyUserID {
+			s.audit(r, "login_failed", model.CollUsers, u.ID, email, nil, map[string]any{"via": "local", "reason": "sso_only"})
+			writeErr(w, http.StatusForbidden, "password sign-in is turned off: sign in with single sign-on")
+			return
+		}
+		via = "emergency"
+		slog.Warn("emergency administrator signed in with a password", "email", email, "ip", ip)
+	}
 	if auth.NeedsRehash(hash) {
 		if nh, err := auth.HashPassword(req.Password); err == nil {
 			u.Data["passwordHash"] = nh
@@ -187,8 +209,8 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	s.limiter.Reset("acct:" + email)
 	r = r.WithContext(context.WithValue(r.Context(), ctxKey{}, &Principal{UserID: u.ID, Name: str(u.Data["displayName"])}))
-	s.audit(r, "login", model.CollUsers, u.ID, email, nil, map[string]any{"via": "local"})
-	s.startSession(w, r, u.ID, "local")
+	s.audit(r, "login", model.CollUsers, u.ID, email, nil, map[string]any{"via": via})
+	s.startSession(w, r, u.ID, via)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
@@ -276,17 +298,29 @@ func (s *Server) changeOwnPassword(w http.ResponseWriter, r *http.Request) {
 const oidcCookie = "tc_oidc_state"
 
 func (s *Server) oidcLogin(w http.ResponseWriter, r *http.Request) {
-	if s.OIDC == nil {
-		writeErr(w, http.StatusNotFound, "single sign-on is not configured")
+	ctx := r.Context()
+	enabled := s.enabledProviders(ctx)
+	id := r.URL.Query().Get("provider")
+	if id == "" && len(enabled) == 1 {
+		id = enabled[0].ID // older links, from when there was only one
+	}
+	var p *identityProvider
+	for i := range enabled {
+		if enabled[i].ID == id {
+			p = &enabled[i]
+		}
+	}
+	if p == nil {
+		http.Redirect(w, r, "/login?error=sso_unavailable", http.StatusFound)
 		return
 	}
 	if !s.limiter.Allow("oidc:" + s.clientIP(r)) { // starts, not failures: caps state-record creation
 		writeErr(w, http.StatusTooManyRequests, "too many sign-in attempts")
 		return
 	}
-	u, state, err := s.OIDC.Begin(r.Context())
+	u, state, err := s.oidcClient(*p).Begin(ctx)
 	if err != nil {
-		slog.Error("OIDC begin", "err", err)
+		slog.Error("OIDC begin", "provider", p.ID, "err", err)
 		http.Redirect(w, r, "/login?error=sso_unavailable", http.StatusFound)
 		return
 	}
@@ -298,13 +332,11 @@ func (s *Server) oidcLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
-	if s.OIDC == nil {
-		writeErr(w, http.StatusNotFound, "single sign-on is not configured")
-		return
-	}
+	ctx := r.Context()
+	providerID := ""
 	fail := func(reason string, err error) {
-		slog.Warn("OIDC sign-in failed", "reason", reason, "err", err)
-		s.audit(r, "login_failed", model.CollUsers, "", "", nil, map[string]any{"via": "oidc", "reason": reason})
+		slog.Warn("OIDC sign-in failed", "provider", providerID, "reason", reason, "err", err)
+		s.audit(r, "login_failed", model.CollUsers, "", "", nil, map[string]any{"via": "oidc", "provider": providerID, "reason": reason})
 		http.Redirect(w, r, "/login?error="+reason, http.StatusFound)
 	}
 	if e := r.URL.Query().Get("error"); e != "" {
@@ -318,28 +350,33 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		fail("sso_state_mismatch", errors.New("state cookie missing or different"))
 		return
 	}
-	claims, err := s.OIDC.Complete(r.Context(), state, r.URL.Query().Get("code"))
+	providerID = auth.StateProvider(ctx, s.Store, state)
+	p, err := s.provider(ctx, providerID)
+	if err != nil || !p.Enabled {
+		fail("sso_unavailable", fmt.Errorf("provider %q not found or turned off", providerID))
+		return
+	}
+	claims, err := s.oidcClient(p).Complete(ctx, state, r.URL.Query().Get("code"))
 	if err != nil {
 		fail("sso_failed", err)
 		return
 	}
-	ctx := r.Context()
-	u, err := store.FindOne(ctx, s.Store, model.CollUsers, "oidcSubject", claims.Subject)
-	if errors.Is(err, store.ErrNotFound) && claims.Email != "" && (claims.EmailVerified == nil || *claims.EmailVerified) {
-		// Link a pre-created account by verified email on first SSO sign-in.
-		// Only accounts an administrator pre-created for single sign-on are
-		// linked by email. Password accounts are never linked this way, because
-		// some providers let users assert an email they do not own ("nOAuth").
-		if byEmail, err2 := store.FindOne(ctx, s.Store, model.CollUsers, "email", strings.ToLower(claims.Email)); err2 == nil &&
-			str(byEmail.Data["oidcSubject"]) == "" && str(byEmail.Data["authSource"]) == "oidc" {
-			byEmail.Data["oidcSubject"] = claims.Subject
-			u, err = s.Store.Update(ctx, model.CollUsers, byEmail.ID, byEmail.Data, 0, "oidc")
-		}
+	if !p.mfaSatisfied(claims) {
+		fail("mfa_required", fmt.Errorf("no multi-factor sign-in in the ID token (amr %v, acr %q)", claims.AMR, claims.ACR))
+		return
 	}
+	roles, matched := p.rolesFor(groupsFrom(claims, p.GroupsClaim))
+	deny := len(p.RoleMappings) > 0 && !matched && p.UnmappedAction == "deny"
+
+	u, err := s.oidcUser(ctx, p, claims)
 	if errors.Is(err, store.ErrNotFound) {
 		needs, _ := s.needsSetup(ctx)
-		if needs || !s.Cfg.OIDC.AutoProvision {
+		if needs || !p.AutoProvision {
 			fail("not_registered", errors.New("no matching account"))
+			return
+		}
+		if deny {
+			fail("no_role", errors.New("in none of the mapped groups"))
 			return
 		}
 		name := claims.Name
@@ -347,8 +384,8 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 			name = claims.PreferredName
 		}
 		u, err = s.Store.Create(ctx, model.CollUsers, "", map[string]any{
-			"email": strings.ToLower(claims.Email), "displayName": name, "roles": []string{s.Cfg.OIDC.DefaultRole},
-			"status": "active", "authSource": "oidc", "oidcSubject": claims.Subject, "createdVia": "oidc-auto-provision",
+			"email": strings.ToLower(claims.Email), "displayName": name, "roles": roles,
+			"status": "active", "authSource": "oidc", "oidcSubject": claims.Subject, "oidcProvider": p.ID, "createdVia": "oidc-auto-provision",
 		}, "oidc")
 	}
 	if err != nil {
@@ -359,10 +396,78 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		fail("account_disabled", nil)
 		return
 	}
+	if p.SyncRoles && len(p.RoleMappings) > 0 {
+		if deny {
+			fail("no_role", errors.New("in none of the mapped groups"))
+			return
+		}
+		u = s.syncRoles(r, u, roles, p)
+	}
 	r = r.WithContext(context.WithValue(ctx, ctxKey{}, &Principal{UserID: u.ID, Name: str(u.Data["displayName"])}))
-	s.audit(r, "login", model.CollUsers, u.ID, str(u.Data["email"]), nil, map[string]any{"via": "oidc"})
+	s.audit(r, "login", model.CollUsers, u.ID, str(u.Data["email"]), nil, map[string]any{"via": "oidc", "provider": p.ID, "mfa": p.RequireMFA})
 	s.startSession(w, r, u.ID, "oidc")
 	http.Redirect(w, r, "/", http.StatusFound)
+}
+
+// oidcUser finds the account a provider's subject signs in to, linking a
+// pre-created single sign-on account by verified email the first time.
+func (s *Server) oidcUser(ctx context.Context, p identityProvider, c auth.Claims) (store.Doc, error) {
+	bySub, err := store.ListAll(ctx, s.Store, model.CollUsers, store.ListOptions{Filter: map[string]string{"oidcSubject": c.Subject}})
+	if err != nil {
+		return store.Doc{}, err
+	}
+	for _, u := range bySub {
+		if userProvider(u) == p.ID {
+			return u, nil
+		}
+	}
+	if c.Email == "" || (c.EmailVerified != nil && !*c.EmailVerified) {
+		return store.Doc{}, store.ErrNotFound
+	}
+	// Only accounts an administrator pre-created for single sign-on (with this
+	// provider, or any) are linked by email. Password accounts are never linked
+	// this way, because some providers let users assert an email they do not own
+	// ("nOAuth").
+	byEmail, err := store.FindOne(ctx, s.Store, model.CollUsers, "email", strings.ToLower(c.Email))
+	if err != nil {
+		return store.Doc{}, err
+	}
+	want := str(byEmail.Data["oidcProvider"])
+	if str(byEmail.Data["oidcSubject"]) != "" || str(byEmail.Data["authSource"]) != "oidc" || (want != "" && want != p.ID) {
+		return store.Doc{}, store.ErrNotFound
+	}
+	byEmail.Data["oidcSubject"] = c.Subject
+	byEmail.Data["oidcProvider"] = p.ID
+	return s.Store.Update(ctx, model.CollUsers, byEmail.ID, byEmail.Data, 0, "oidc")
+}
+
+// syncRoles sets a user's roles from their provider groups, unless that would
+// leave no active administrator.
+func (s *Server) syncRoles(r *http.Request, u store.Doc, roles []string, p identityProvider) store.Doc {
+	ctx := r.Context()
+	before := strSlice(u.Data["roles"])
+	cur := slices.Clone(before)
+	slices.Sort(cur)
+	if slices.Equal(cur, roles) {
+		return u
+	}
+	if perms, _ := s.permissionsFor(ctx, roles); !perms.Has(auth.PermAll) {
+		if was, _ := s.permissionsFor(ctx, before); was.Has(auth.PermAll) {
+			if n, err := s.activeAdmins(ctx, u.ID); err != nil || n == 0 {
+				slog.Warn("not removing the last administrator's role from provider groups", "user", u.ID, "provider", p.ID)
+				return u
+			}
+		}
+	}
+	u.Data["roles"] = roles
+	d, err := s.Store.Update(ctx, model.CollUsers, u.ID, u.Data, 0, "oidc")
+	if err != nil {
+		slog.Error("syncing roles from provider groups", "err", err)
+		return u
+	}
+	s.audit(r, "update", model.CollUsers, u.ID, str(u.Data["email"]), []string{"roles"},
+		map[string]any{"roles": roles, "previousRoles": before, "via": "identity provider groups", "provider": p.ID})
+	return d
 }
 
 func (s *Server) scimNotYet(w http.ResponseWriter, r *http.Request) {

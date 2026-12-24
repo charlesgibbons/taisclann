@@ -53,6 +53,13 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/import", need(auth.PermImport, s.importData))
 
 	// Administration
+	mux.HandleFunc("GET /api/identity-providers", need(auth.PermSettings, s.listIdPs))
+	mux.HandleFunc("POST /api/identity-providers", need(auth.PermSettings, s.createIdP))
+	mux.HandleFunc("POST /api/identity-providers/test", need(auth.PermSettings, s.testIdP))
+	mux.HandleFunc("PUT /api/identity-providers/{id}", need(auth.PermSettings, s.updateIdP))
+	mux.HandleFunc("DELETE /api/identity-providers/{id}", need(auth.PermSettings, s.deleteIdP))
+	mux.HandleFunc("GET /api/sign-in-policy", need(auth.PermSettings, s.getPolicy))
+	mux.HandleFunc("PUT /api/sign-in-policy", need(auth.PermSettings, s.putPolicy))
 	mux.HandleFunc("GET /api/users", need(auth.PermUsers, s.listUsers))
 	mux.HandleFunc("POST /api/users", need(auth.PermUsers, s.createUser))
 	mux.HandleFunc("PUT /api/users/{id}", need(auth.PermUsers, s.updateUser))

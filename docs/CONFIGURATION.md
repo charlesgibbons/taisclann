@@ -22,6 +22,10 @@ Taisclann is configured with environment variables. Any variable can instead be 
 
 ## Single sign-on (OIDC)
 
+Since 0.2.2, identity providers are added and managed in the app, under **Administration → Sign-in & identity**: any number of OpenID Connect providers (Entra ID, Okta, Google, Keycloak and others), each with a mapping of its groups to roles, an optional multi-factor requirement, and whether accounts are created at first sign-in. The same page turns passwords off. The redirect URI to register with each provider is `<PUBLIC_URL>/api/auth/oidc/callback`.
+
+The environment variables below still work: they set up one provider (shown as "from environment"), whose issuer and client stay here while its mapping and rules are set in the app.
+
 | Variable | Default | Meaning |
 |---|---|---|
 | `TAISCLANN_OIDC_ISSUER` | | Issuer URL, e.g. `https://login.microsoftonline.com/<tenant>/v2.0` |
@@ -47,6 +51,8 @@ TAISCLANN_OIDC_DISPLAY_NAME="Microsoft"
 ```
 
 Use the tenant-specific issuer, not `/common` or `/organizations`, so only your tenant's users can sign in. Then add the secret to `docker-compose.yml` in the same way as `taisclann_db_key`. Enforce MFA with Conditional Access.
+
+To map Entra ID to roles, define **app roles** on the app registration (for example `Taisclann.Admin`, `Taisclann.Architect`), assign groups to them under **Enterprise applications → Users and groups**, and map those values in Taisclann with the claim `roles`. App roles are better than the `groups` claim, which carries group object IDs and is left out for people in many groups.
 
 ## Collectors
 

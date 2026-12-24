@@ -2,6 +2,25 @@
 
 Notable changes to Taisclann. Versions follow [semantic versioning](https://semver.org); until 1.0, a minor version (0.x) can include changes that need action when upgrading, and its notes say what.
 
+## [0.2.2] - 2026-12-24
+
+### Sign-in and identity
+
+- **Several identity providers**, added and managed under **Administration → Sign-in & identity**, each with its own button on the sign-in page, a discovery test and presets for Microsoft Entra ID, Okta, Google Workspace and Keycloak. A provider set with `TAISCLANN_OIDC_*` keeps working unchanged and appears as "from environment"; accounts it linked before carry on.
+- **Roles from groups**: map a provider's groups or app roles to Taisclann roles, when accounts are created or at every sign-in. People in no mapped group get the default role, or can be refused. Changes are audited, and the last administrator always keeps their role.
+- **Multi-factor sign-in** can be required per provider, from the ID token's `amr` or `acr` claims (with `acr_values` requested).
+- **Turn passwords off** (single sign-on only), keeping one emergency administrator. `taisclann allow-passwords` turns them back on from the command line.
+- When adding a single sign-on user, choose which provider they sign in with.
+
+### Phones and tablets
+
+- On narrow screens, a menu button slides the navigation in (it was hidden, leaving no way round the app). Page headings, filters and forms wrap, panels stack, and the sign-in and set-up pages fit the screen.
+
+### Fixes
+
+- A provider that sends `groups` or `amr` as a single string, rather than a list, no longer fails sign-in.
+- The lab waits for its fake Steampipe database properly, which could fail a release check.
+
 ## [0.2.1] - 2026-12-24
 
 ### New discovery sources

@@ -66,6 +66,15 @@ export default function Layout() {
   const nav = useNavigate()
   const loc = useLocation()
   const [pending, setPending] = useState(0)
+  // On narrow screens the menu slides in over the page.
+  const [menuOpen, setMenuOpen] = useState(false)
+  useEffect(() => setMenuOpen(false), [loc.pathname, loc.search])
+  useEffect(() => {
+    if (!menuOpen) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [menuOpen])
   useEffect(() => {
     if (!can('ingest:review')) return
     get<Record<string, number>>('/api/discovery/summary').then((s) => setPending((s.pending ?? 0) + (s.conflicts ?? 0))).catch(() => {})
@@ -80,7 +89,8 @@ export default function Layout() {
 
   return (
     <div className="shell">
-      <aside className="sidebar">
+      {menuOpen && <div className="nav-backdrop" onClick={() => setMenuOpen(false)} aria-hidden />}
+      <aside id="main-menu" className={'sidebar' + (menuOpen ? ' open' : '')}>
         <div className="brand">
           <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden><rect width="32" height="32" rx="7" fill="#24345f" /><path d="M8 10h16M8 16h16M8 22h10" stroke="#4fc3a1" strokeWidth="3" strokeLinecap="round" /><circle cx="23" cy="22" r="3" fill="#f2b134" /></svg>
           <div>
@@ -117,6 +127,7 @@ export default function Layout() {
               <span>Administration</span>
               {can('users:manage') && <NavLink to="/admin/users">Users</NavLink>}
               {can('users:manage') && <NavLink to="/admin/roles">Roles &amp; permissions</NavLink>}
+              {can('settings:manage') && <NavLink to="/admin/sign-in">Sign-in &amp; identity</NavLink>}
               {can('collectors:manage') && <NavLink to="/admin/collectors">Collectors</NavLink>}
               {can('tokens:manage') && <NavLink to="/admin/tokens">API tokens</NavLink>}
               {can('metamodel:manage') && <NavLink to="/admin/metamodel">Metamodel</NavLink>}
@@ -124,10 +135,17 @@ export default function Layout() {
               <NavLink to="/admin/settings">Settings &amp; security</NavLink>
             </div>
           )}
+          <div className="nav-group nav-narrow">
+            <span>You</span>
+            <NavLink to="/account">{me?.displayName || 'Your account'}</NavLink>
+          </div>
         </nav>
       </aside>
       <div className="main">
         <header className="topbar">
+          <button className="menu-btn" aria-label="Menu" aria-expanded={menuOpen} aria-controls="main-menu" onClick={() => setMenuOpen((o) => !o)}>
+            <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+          </button>
           <Search />
           <div className="user">
             <NavLink to="/account" className="user-name">{me?.displayName}</NavLink>

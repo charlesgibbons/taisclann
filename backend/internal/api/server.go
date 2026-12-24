@@ -31,8 +31,13 @@ type Server struct {
 	Cfg      config.Config
 	Store    store.Store
 	Sessions *auth.Sessions
-	OIDC     *auth.OIDC
+	OIDC     *auth.OIDC // unused since 0.2.2; providers are looked up per sign-in
 	limiter  *auth.Limiter
+	// Identity providers' OpenID Connect clients, reused while unchanged.
+	idpMu sync.Mutex
+	idps  map[string]idpClient
+	// oidcHTTP, if set, is the HTTP client for identity providers (tests).
+	oidcHTTP *http.Client
 	setupMu  sync.Mutex
 	// TLSPin is "sha256-" + base64url of the SHA-256 of the server
 	// certificate's public key, put into join codes so new collectors can
@@ -51,9 +56,6 @@ func New(cfg config.Config, s store.Store) *Server {
 		limiter:  auth.NewLimiter(60, 15*time.Minute),
 		agents:   newAgentState(),
 		bg:       context.Background(),
-	}
-	if cfg.OIDC.Enabled() {
-		srv.OIDC = &auth.OIDC{Cfg: cfg.OIDC, Store: s}
 	}
 	return srv
 }

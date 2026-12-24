@@ -6,6 +6,8 @@ export interface AuthConfig {
   organisationName: string
   oidcEnabled: boolean
   oidcName: string
+  providers?: { id: string; name: string }[]
+  ssoOnly?: boolean
   version: string
   setupTokenRequired?: boolean
 }

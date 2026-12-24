@@ -4,7 +4,7 @@ Ideas and planned work, roughly in priority order. Issues and pull requests are 
 
 ## Identity
 
-- **SCIM 2.0 provisioning** (RFC 7643/7644): `/Users` and `/Groups` with bearer-token authentication, mapping IdP groups to roles, and deprovisioning that ends sessions. Tested against Entra ID, Okta and Keycloak.
+- **SCIM 2.0 provisioning** (RFC 7643/7644): `/Users` and `/Groups` with a bearer token per identity provider, using the providers' group-to-role mappings (0.2.2), and deprovisioning that ends sessions and revokes API tokens. Tested against Entra ID, Okta and Keycloak.
 - **MFA for local accounts:** TOTP, then WebAuthn and passkeys.
 - OIDC group claim to role mapping.
 

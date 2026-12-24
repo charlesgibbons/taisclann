@@ -357,6 +357,7 @@ const (
 	CollCollectors     = "_collector"
 	CollRuns           = "_run"
 	CollConnTests      = "_conn_test"
+	CollIdPs           = "_identity_provider"
 	// CollRelations holds the dependency edges. It is an ordinary collection.
 	CollRelations = "relation"
 )

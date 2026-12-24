@@ -29,7 +29,11 @@ Please **do not open a public issue**. Use GitHub's private vulnerability report
 
 - Local accounts need passwords of at least 12 characters (NIST SP 800-63B: length over composition rules). Failed sign-ins are limited per account (10 per 15 minutes) and per address (100 per 15 minutes). Error messages do not reveal whether an account exists, and responses take the same time either way.
 - OIDC sign-in uses the authorisation code flow with PKCE (S256), `state` bound to the browser by a cookie, and `nonce`. ID tokens are verified against the provider's published keys (RSA ≥ 2048 bits, RS/PS/ES algorithms). Issuer, audience, authorised party, expiry, issued-at and nonce are all checked. `alg: none` and HMAC tokens are rejected.
-- OIDC users must already exist. Only accounts an administrator pre-created for single sign-on are linked by email on first sign-in, and only if the email is verified. Password accounts are never linked by email, which blocks "nOAuth"-style takeovers where a provider lets users assert an email they do not own. Accounts are created automatically only if you set `TAISCLANN_OIDC_AUTO_PROVISION=true`, in which case they get `TAISCLANN_OIDC_DEFAULT_ROLE`. Use a tenant-specific issuer.
+- Several identity providers can be used at once (**Administration → Sign-in & identity**), each with its own sign-in button. A sign-in started with one provider can only be finished with it: the provider is recorded with the `state` and checked at the callback. An account is linked to one provider's subject, so the same subject at another provider is a different person. Client secrets are stored in the encrypted database and never returned by the API.
+- OIDC users must already exist, unless a provider is set to create accounts at first sign-in. Only accounts an administrator pre-created for single sign-on (for that provider, or for any) are linked by email on first sign-in, and only if the email is verified. Password accounts are never linked by email, which blocks "nOAuth"-style takeovers where a provider lets users assert an email they do not own. Use a tenant-specific issuer.
+- **Multi-factor sign-in** can be required per provider: Taisclann then refuses a sign-in unless the ID token's `amr` claim has an accepted value (`mfa` by default) or its `acr` matches one of the provider's ACR values, which are also requested with `acr_values`. Microsoft Entra ID v2.0 tokens carry no `amr`, so there, require MFA with Conditional Access instead.
+- **Roles from groups**: a provider's groups (or app roles) can be mapped to Taisclann roles, at account creation or at every sign-in; people in no mapped group get the default role or are refused. Role changes made this way are audited, and never remove the last active administrator's role.
+- **Passwords can be turned off** (single sign-on only), except for one emergency administrator with a password. Turning them off needs an administrator who has already signed in with an enabled provider, signs out everyone else who signed in with a password, and stops the last such provider being removed or turned off. Emergency sign-ins are marked in the session and the audit log. If no one can sign in, `taisclann allow-passwords` on the host turns passwords back on, audited.
 - The first-run set-up wizard is open until the first administrator exists. Complete it straight away, keep the port on loopback (the default) until then, or set `TAISCLANN_SETUP_TOKEN`.
 - Sessions use a random 256-bit token in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie, with an absolute lifetime (default 12 hours) and an idle timeout (default 1 hour).
 - Disabling a user, deleting a user or resetting their password ends all their sessions immediately. Changing your own password ends your other sessions.
@@ -73,9 +77,9 @@ Account recovery has no email or web route, so it cannot be abused remotely. An 
 
 1. **Protect and back up the encryption key** separately from data backups. Losing it means losing the data.
 2. Use a trusted TLS certificate and set `TAISCLANN_PUBLIC_URL` correctly.
-3. Prefer OIDC with MFA enforced at the identity provider. Local accounts do not yet support MFA.
+3. Prefer single sign-on, with multi-factor sign-in required at the provider and, where its tokens say so, by Taisclann too; then turn passwords off, keeping the emergency administrator's password somewhere safe. Local accounts do not yet support MFA.
 4. Restrict network access to the service (VPN, private network or zero-trust proxy).
-5. Review the audit log, and remove access for leavers. SCIM will automate this.
+5. Review the audit log, and remove access for leavers. Single sign-on stops a leaver signing in once the provider disables them, but their Taisclann account and any API tokens they made remain until removed: SCIM will automate this.
 6. Keep the image up to date.
 
 ## Known limitations (tracked on the roadmap)

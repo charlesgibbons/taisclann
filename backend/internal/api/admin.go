@@ -19,7 +19,8 @@ func userView(d store.Doc) map[string]any {
 	return map[string]any{
 		"id": d.ID, "email": d.Data["email"], "displayName": d.Data["displayName"],
 		"roles": strSlice(d.Data["roles"]), "status": d.Data["status"], "authSource": d.Data["authSource"],
-		"lastLoginAt": d.Data["lastLoginAt"], "externalId": d.Data["externalId"],
+		"lastLoginAt": d.Data["lastLoginAt"], "externalId": d.Data["externalId"], "oidcProvider": d.Data["oidcProvider"],
+		"linked":      str(d.Data["oidcSubject"]) != "",
 		"hasPassword": str(d.Data["passwordHash"]) != "", "createdAt": d.CreatedAt, "version": d.Version,
 	}
 }
@@ -78,6 +79,7 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request) {
 		Roles       []string `json:"roles"`
 		Password    string   `json:"password"`
 		AuthSource  string   `json:"authSource"`
+		Provider    string   `json:"provider"` // for single sign-on: which identity provider; empty for any
 	}
 	if !readJSON(w, r, &b, 0) {
 		return
@@ -112,6 +114,13 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request) {
 		data["passwordHash"] = h
 	case "oidc":
 		// Linked to the identity provider account with this verified email at first sign-in.
+		if b.Provider != "" {
+			if _, err := s.provider(ctx, b.Provider); err != nil {
+				writeErr(w, http.StatusBadRequest, "unknown identity provider")
+				return
+			}
+			data["oidcProvider"] = b.Provider
+		}
 	default:
 		writeErr(w, http.StatusBadRequest, "authSource must be local or oidc")
 		return
@@ -374,7 +383,7 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
 	resp := map[string]any{
 		"organisationName": s.setting(r.Context(), "organisationName"),
 		"version":          Version,
-		"oidcEnabled":      s.OIDC != nil,
+		"oidcEnabled":      len(s.enabledProviders(r.Context())) > 0,
 		"scim":             "planned",
 	}
 	if principal(r).Perms.Has(auth.PermSettings) {

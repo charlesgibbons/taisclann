@@ -55,12 +55,14 @@ func main() {
 		err = listUsers()
 	case "reset-password":
 		err = resetPassword(os.Args[2:])
+	case "allow-passwords":
+		err = allowPasswords()
 	case "healthcheck":
 		err = healthcheck()
 	case "version":
 		fmt.Println(api.Version)
 	default:
-		err = fmt.Errorf("unknown command %q (serve, users, reset-password, gen-key, install-extensions, healthcheck, version)", cmd)
+		err = fmt.Errorf("unknown command %q (serve, users, reset-password, allow-passwords, gen-key, install-extensions, healthcheck, version)", cmd)
 	}
 	if err != nil {
 		if cmd == "serve" {
@@ -262,6 +264,24 @@ func listUsers() error {
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", u.Email, u.Name, admin, u.Status, src)
 	}
 	return w.Flush()
+}
+
+// allowPasswords turns single-sign-on-only mode off, for when no one can
+// sign in through an identity provider.
+func allowPasswords() error {
+	ctx := context.Background()
+	srv, done, err := offlineServer(ctx)
+	if err != nil {
+		return err
+	}
+	defer done()
+	if err := srv.AllowPasswords(ctx); err != nil {
+		return err
+	}
+	fmt.Println("Password sign-in is allowed again. Start Taisclann, sign in with a password")
+	fmt.Println("(taisclann reset-password <email> gives one if needed), and fix single sign-on.")
+	fmt.Println("The change is in the audit log.")
+	return nil
 }
 
 func resetPassword(args []string) error {

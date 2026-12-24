@@ -10,7 +10,7 @@ The JSON API is what the web app uses. All endpoints except the public ones need
 | GET | `/api/auth/config` | Whether setup is needed, organisation name, whether OIDC is enabled |
 | POST | `/api/setup` | First administrator and organisation (only while no users exist) |
 | POST | `/api/auth/login` | `{email, password}` |
-| GET | `/api/auth/oidc/login`, `/api/auth/oidc/callback` | OIDC sign-in |
+| GET | `/api/auth/oidc/login?provider={id}`, `/api/auth/oidc/callback` | OIDC sign-in with one identity provider (`/api/auth/config` lists them) |
 
 ## API tokens
 
@@ -65,6 +65,10 @@ Programs authenticate with `Authorization: Bearer tc_…`. A token's permissions
 | POST | `/api/service-accounts` | tokens:manage |
 | GET | `/api/export/json` · `/api/export/csv/{type}` · `/api/export/servicenow` · `/api/export/graphml` | export:run |
 | POST | `/api/import` `{format: csv\|json, type, content, mode: upsert\|create}` | import:run |
+| GET/POST | `/api/identity-providers` | settings:manage (client secrets are never returned) |
+| PUT/DELETE | `/api/identity-providers/{id}` | settings:manage (`env`: mapping and rules only) |
+| POST | `/api/identity-providers/test` | settings:manage: reads an issuer's discovery document |
+| GET/PUT | `/api/sign-in-policy` | settings:manage: `ssoOnly`, `emergencyUserId` |
 | GET/POST | `/api/users` | users:manage |
 | PUT/DELETE | `/api/users/{id}` | users:manage |
 | POST | `/api/users/{id}/password` | users:manage |

@@ -20,6 +20,7 @@ import Environments from './pages/Environments'
 import AddHub from './pages/AddHub'
 import { Account, Export, Findings, Import } from './pages/Data'
 import { Audit, Metamodel, Roles, Settings, Users } from './pages/admin/Admin'
+import { SignIn } from './pages/admin/SignIn'
 import './styles.css'
 
 function Gate({ children }: { children: ReactNode }) {
@@ -78,6 +79,7 @@ function App() {
           <Route path="admin/metamodel" element={<Need perm="metamodel:manage"><Metamodel /></Need>} />
           <Route path="admin/audit" element={<Need perm="audit:read"><Audit /></Need>} />
           <Route path="admin/settings" element={<Settings />} />
+          <Route path="admin/sign-in" element={<Need perm="settings:manage"><SignIn /></Need>} />
           <Route path="*" element={<div className="empty"><h3>Page not found</h3></div>} />
         </Route>
       </Routes>

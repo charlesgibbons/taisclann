@@ -12,6 +12,8 @@ interface User {
   authSource: string
   lastLoginAt?: string
   hasPassword: boolean
+  oidcProvider?: string
+  linked?: boolean
 }
 interface Role {
   key: string
@@ -57,7 +59,7 @@ export function Users() {
       <div className="page-head">
         <div>
           <h1>Users</h1>
-          <p className="muted">People who can sign in, and what they can do. SCIM provisioning from your identity provider is planned; the user records already carry the fields it needs.</p>
+          <p className="muted">People who can sign in, and what they can do. Identity providers, their group-to-role mappings and the multi-factor rule are under <a href="/admin/sign-in">Sign-in &amp; identity</a>.</p>
         </div>
         <button className="btn primary" onClick={() => setEditing('new')}>＋ Add user</button>
       </div>
@@ -71,7 +73,9 @@ export function Users() {
                 <td>{u.displayName}{u.id === me?.id && <span className="pill">you</span>}{u.authSource === 'service' && <span className="pill">service</span>}</td>
                 <td>{u.email || <span className="muted">—</span>}</td>
                 <td>{u.roles.map(roleName).join(', ')}</td>
-                <td>{u.authSource === 'oidc' ? 'Single sign-on' : u.authSource === 'service' ? 'Service account (API tokens)' : 'Password'}</td>
+                <td>{u.authSource === 'oidc'
+                  ? <>{config?.providers?.find((p) => p.id === (u.oidcProvider || (u.linked ? 'env' : '')))?.name ?? 'Single sign-on'}{!u.linked && <span className="muted small"> (not signed in yet)</span>}</>
+                  : u.authSource === 'service' ? 'Service account (API tokens)' : 'Password'}</td>
                 <td><span className={'status ' + u.status}>{u.status}</span></td>
                 <td className="muted">{u.lastLoginAt ? timeAgo(u.lastLoginAt) : 'never'}</td>
                 <td className="nowrap right">
@@ -89,14 +93,16 @@ export function Users() {
           </tbody>
         </table>
       </div>
-      {editing && <UserForm user={editing === 'new' ? null : editing} roles={roles} oidc={!!config?.oidcEnabled}
+      {editing && <UserForm user={editing === 'new' ? null : editing} roles={roles} providers={config?.providers ?? []}
         onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load() }} />}
       {resetting && <PasswordForm user={resetting} onClose={() => setResetting(null)} />}
     </div>
   )
 }
 
-function UserForm({ user, roles, oidc, onClose, onSaved }: { user: User | null; roles: Role[]; oidc: boolean; onClose: () => void; onSaved: () => void }) {
+function UserForm({ user, roles, providers, onClose, onSaved }: { user: User | null; roles: Role[]; providers: { id: string; name: string }[]; onClose: () => void; onSaved: () => void }) {
+  const oidc = providers.length > 0
+  const [provider, setProvider] = useState(providers.length === 1 ? providers[0].id : '')
   const [email, setEmail] = useState(user?.email ?? '')
   const [name, setName] = useState(user?.displayName ?? '')
   const [userRoles, setUserRoles] = useState<string[]>(user?.roles ?? ['viewer'])
@@ -108,7 +114,7 @@ function UserForm({ user, roles, oidc, onClose, onSaved }: { user: User | null; 
     e.preventDefault()
     try {
       if (user) await put(`/api/users/${user.id}`, { displayName: name, roles: userRoles, status })
-      else await post('/api/users', { email, displayName: name, roles: userRoles, authSource: source, password })
+      else await post('/api/users', { email, displayName: name, roles: userRoles, authSource: source, password: source === 'local' ? password : '', provider: source === 'oidc' ? provider : '' })
       onSaved()
     } catch (err: any) {
       setError(err.message)
@@ -133,7 +139,15 @@ function UserForm({ user, roles, oidc, onClose, onSaved }: { user: User | null; 
             <input type="password" autoComplete="new-password" minLength={12} value={password} onChange={(e) => setPassword(e.target.value)} required />
           </label>
         )}
-        {!user && source === 'oidc' && <p className="muted small">Their account is linked the first time they sign in with single sign-on using this verified email address.</p>}
+        {!user && source === 'oidc' && providers.length > 1 && (
+          <label>Identity provider
+            <select value={provider} onChange={(e) => setProvider(e.target.value)}>
+              <option value="">Any (the first they sign in with)</option>
+              {providers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </label>
+        )}
+        {!user && source === 'oidc' && <p className="muted small">Their account is linked the first time they sign in with single sign-on using this verified email address. If the provider maps groups to roles, those roles replace these at each sign-in.</p>}
         <fieldset><legend>Roles</legend><RolePicker roles={roles} value={userRoles} onChange={setUserRoles} /></fieldset>
         {user && (
           <label>Status
@@ -379,21 +393,10 @@ export function Settings() {
           {!s.store.encryptedAtRest && <div className="note error">This instance is running with the in-memory store. Data is not saved. Do not use it for real data.</div>}
         </section>
       )}
-      {s.oidc && (
-        <section className="card">
-          <h2>Single sign-on (OIDC)</h2>
-          {s.oidcEnabled ? (
-            <dl className="facts">
-              <div><dt>Issuer</dt><dd>{s.oidc.issuer}</dd></div>
-              <div><dt>Client ID</dt><dd>{s.oidc.clientId}</dd></div>
-              <div><dt>Redirect URL</dt><dd><code>{s.oidc.redirectUrl}</code></dd></div>
-              <div><dt>Create users on first sign-in</dt><dd>{yes(s.oidc.autoProvision)} {s.oidc.autoProvision && `with role ${s.oidc.defaultRole}`}</dd></div>
-            </dl>
-          ) : (
-            <p className="muted">Not configured. Set <code>TAISCLANN_OIDC_ISSUER</code>, <code>TAISCLANN_OIDC_CLIENT_ID</code> and <code>TAISCLANN_OIDC_CLIENT_SECRET_FILE</code> and restart. See docs/SECURITY.md.</p>
-          )}
-        </section>
-      )}
+      <section className="card">
+        <h2>Single sign-on</h2>
+        <p className="muted">{s.oidcEnabled ? 'Single sign-on is on.' : 'No identity provider yet.'} Identity providers, mapping their groups to roles, requiring multi-factor sign-in and turning passwords off are under <a href="/admin/sign-in">Sign-in &amp; identity</a>.</p>
+      </section>
       <section className="card">
         <h2>SCIM provisioning</h2>
         <p className="muted">Planned. The endpoint <code>/scim/v2</code> is reserved and currently answers 501 Not Implemented.</p>

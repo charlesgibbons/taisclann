@@ -23,6 +23,8 @@ const ssoErrors: Record<string, string> = {
   sso_refused: 'The identity provider refused the sign-in.',
   sso_unavailable: 'Single sign-on is unavailable right now.',
   sso_state_mismatch: 'The sign-in could not be matched to this browser. Try again.',
+  mfa_required: 'Taisclann needs you to sign in with more than one factor (such as an authenticator app). Your identity provider did not confirm that you did: try again, or ask your administrator.',
+  no_role: 'You are not in any group that gives access to Taisclann. Ask your administrator to add you to one.',
 }
 
 export function Login() {
@@ -47,26 +49,44 @@ export function Login() {
     }
   }
 
+  const providers = config?.providers ?? (config?.oidcEnabled ? [{ id: '', name: config.oidcName }] : [])
+  const ssoOnly = !!config?.ssoOnly && providers.length > 0
+  const [showPassword, setShowPassword] = useState(!ssoOnly)
+  const ssoButtons = providers.map((p) => (
+    <a key={p.id} className={'btn wide' + (ssoOnly ? ' primary' : '')} href={'/api/auth/oidc/login' + (p.id ? '?provider=' + encodeURIComponent(p.id) : '')}>
+      Sign in with {p.name}
+    </a>
+  ))
+
   return (
     <div className="auth-page">
       <form className="auth-card" onSubmit={submit}>
         <Brand />
         {config?.organisationName && <p className="muted center">{config.organisationName}</p>}
         <ErrorNote error={error} />
-        <label>
-          Email
-          <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
-        </label>
-        <label>
-          Password
-          <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-        </label>
-        <button className="btn primary wide" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
-        {config?.oidcEnabled && (
+        {ssoOnly && ssoButtons}
+        {showPassword && (
+          <>
+            {ssoOnly && <p className="note">Emergency sign-in: only the emergency administrator can sign in with a password.</p>}
+            <label>
+              Email
+              <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus={!ssoOnly} />
+            </label>
+            <label>
+              Password
+              <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+            </label>
+            <button className={'btn wide' + (ssoOnly ? '' : ' primary')} disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+          </>
+        )}
+        {!ssoOnly && providers.length > 0 && (
           <>
             <div className="or"><span>or</span></div>
-            <a className="btn wide" href="/api/auth/oidc/login">Sign in with {config.oidcName}</a>
+            {ssoButtons}
           </>
+        )}
+        {ssoOnly && !showPassword && (
+          <button type="button" className="link-btn center" onClick={() => setShowPassword(true)}>Emergency sign-in with a password</button>
         )}
       </form>
     </div>

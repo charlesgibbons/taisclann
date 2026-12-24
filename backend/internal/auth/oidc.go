@@ -53,12 +53,40 @@ type discovery struct {
 
 // Claims are the identity details Taisclann uses from the ID token.
 type Claims struct {
-	Subject       string   `json:"sub"`
-	Email         string   `json:"email"`
-	EmailVerified *bool    `json:"email_verified"`
-	Name          string   `json:"name"`
-	PreferredName string   `json:"preferred_username"`
-	Groups        []string `json:"groups"`
+	Subject       string     `json:"sub"`
+	Email         string     `json:"email"`
+	EmailVerified *bool      `json:"email_verified"`
+	Name          string     `json:"name"`
+	PreferredName string     `json:"preferred_username"`
+	Groups        StringList `json:"groups"`
+	// How the person signed in: "mfa" in amr, or an acr value, where the
+	// provider says so.
+	AMR StringList `json:"amr"`
+	ACR string     `json:"acr"`
+	// Raw holds every claim, for a groups or roles claim by another name.
+	Raw map[string]any `json:"-"`
+}
+
+// StringList is a claim that providers send as a list or, for one value, as
+// a single string.
+type StringList []string
+
+func (l *StringList) UnmarshalJSON(b []byte) error {
+	var one string
+	if json.Unmarshal(b, &one) == nil {
+		*l = nil
+		if one != "" {
+			*l = StringList{one}
+		}
+		return nil
+	}
+	var many []string
+	if err := json.Unmarshal(b, &many); err != nil {
+		*l = nil // an unexpected shape is ignored, not fatal
+		return nil
+	}
+	*l = many
+	return nil
 }
 
 const clockSkew = 2 * time.Minute
@@ -110,6 +138,26 @@ func (o *OIDC) discover(ctx context.Context) (*discovery, error) {
 	return &d, nil
 }
 
+// Discover checks the provider's discovery document can be read and matches
+// the issuer.
+func (o *OIDC) Discover(ctx context.Context) error {
+	_, err := o.discover(ctx)
+	return err
+}
+
+// StateProvider says which provider a pending sign-in was started with, or ""
+// if the state is unknown.
+func StateProvider(ctx context.Context, st store.Store, state string) string {
+	if state == "" {
+		return ""
+	}
+	d, err := st.Get(ctx, model.CollOIDCState, state)
+	if err != nil {
+		return ""
+	}
+	return str(d.Data["provider"])
+}
+
 // Begin starts a sign-in and returns the provider URL to redirect to and the
 // state value, which the caller binds to the browser with a cookie.
 func (o *OIDC) Begin(ctx context.Context) (string, string, error) {
@@ -121,7 +169,7 @@ func (o *OIDC) Begin(ctx context.Context) (string, string, error) {
 	sum := sha256.Sum256([]byte(verifier))
 	challenge := base64.RawURLEncoding.EncodeToString(sum[:])
 	if _, err := o.Store.Create(ctx, model.CollOIDCState, state, map[string]any{
-		"nonce": nonce, "verifier": verifier, "expiresAt": time.Now().Add(10 * time.Minute).Unix(),
+		"nonce": nonce, "verifier": verifier, "expiresAt": time.Now().Add(10 * time.Minute).Unix(), "provider": o.Cfg.ID,
 	}, "system"); err != nil {
 		return "", "", err
 	}
@@ -134,6 +182,9 @@ func (o *OIDC) Begin(ctx context.Context) (string, string, error) {
 		"nonce":                 {nonce},
 		"code_challenge":        {challenge},
 		"code_challenge_method": {"S256"},
+	}
+	if o.Cfg.ACRValues != "" {
+		q.Set("acr_values", o.Cfg.ACRValues)
 	}
 	sep := "?"
 	if strings.Contains(d.AuthorizationEndpoint, "?") {
@@ -154,6 +205,10 @@ func (o *OIDC) Complete(ctx context.Context, state, code string) (Claims, error)
 	_ = o.Store.Delete(ctx, model.CollOIDCState, state) // single use
 	if time.Now().After(unix(st.Data["expiresAt"])) {
 		return Claims{}, errors.New("sign-in request expired")
+	}
+	// A sign-in started with one provider is only ever finished with it.
+	if str(st.Data["provider"]) != o.Cfg.ID {
+		return Claims{}, errors.New("sign-in request belongs to another identity provider")
 	}
 	d, err := o.discover(ctx)
 	if err != nil {
@@ -233,6 +288,7 @@ func (o *OIDC) verifyIDToken(ctx context.Context, raw, nonce string) (Claims, er
 	if err := json.Unmarshal(pb, &c); err != nil {
 		return Claims{}, errors.New("malformed ID token claims")
 	}
+	_ = json.Unmarshal(pb, &c.Raw)
 	var aud []string
 	if err := json.Unmarshal(c.Aud, &aud); err != nil {
 		var one string
