@@ -2,9 +2,7 @@
 
 Notable changes to Taisclann. Versions follow [semantic versioning](https://semver.org); until 1.0, a minor version (0.x) can include changes that need action when upgrading, and its notes say what.
 
-## [Unreleased]
-
-Planned as 0.2.1.
+## [0.2.1] - 2026-12-24
 
 ### New discovery sources
 
