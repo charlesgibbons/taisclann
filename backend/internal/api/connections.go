@@ -742,6 +742,14 @@ func (s *Server) saveConnection(w http.ResponseWriter, r *http.Request) {
 	}
 	rev, _ := d.Data["revision"].(float64)
 	d.Data["revision"] = rev + 1
+	// A run asked for with the save goes in the same write, so the collector
+	// never sees the connection without it (it would start the first
+	// scheduled run as well, and run it twice).
+	agentRun := in.Run && managedOf(d) == "agent"
+	if agentRun {
+		d.Data["runRequestedAt"] = time.Now().UTC().Format(time.RFC3339Nano)
+		d.Data["runTrigger"] = "first"
+	}
 	actor := principal(r).UserID
 	if creating {
 		d, err = s.Store.Create(ctx, model.CollSources, name, d.Data, actor)
@@ -774,7 +782,7 @@ func (s *Server) saveConnection(w http.ResponseWriter, r *http.Request) {
 	if c := str(d.Data["collectorId"]); c != "" {
 		s.agents.signal(c)
 	}
-	if in.Run {
+	if in.Run && !agentRun {
 		s.requestRun(ctx, d, "first")
 	}
 	writeJSON(w, map[bool]int{true: http.StatusCreated, false: http.StatusOK}[creating], s.connectionView(ctx, d, true))
