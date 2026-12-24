@@ -67,8 +67,9 @@ kubectl wait -n "$NS" --for=condition=Ready pod/taisclann-0 --timeout=3m || fail
 forward
 needs=$(curl -fsk "$BASE/api/auth/config" | jq -r .needsSetup)
 [ "$needs" = false ] || fail "data lost on restart"
-curl -fsk -c /tmp/jar -b /tmp/jar -H 'Content-Type: application/json' -d '{"email":"admin@example.org","password":"kind test password 1"}' "$BASE/api/auth/login" >/dev/null || fail "sign-in after a restart"
-ok "data and accounts survive a pod restart"
+curl -fsk -b /tmp/jar "$BASE/api/auth/me" >/dev/null || fail "the session did not survive the restart"
+curl -fsk -c /tmp/jar2 -H 'Content-Type: application/json' -d '{"email":"admin@example.org","password":"kind test password 1"}' "$BASE/api/auth/login" >/dev/null || fail "sign-in after a restart"
+ok "data, sessions and accounts survive a pod restart"
 helm upgrade taisclann deploy/helm/taisclann -n "$NS" "${values[@]}" --set collector.enabled=true --set collector.joinCodeSecret=taisclann-join --wait --timeout 5m || fail "second upgrade"
 key2=$(kubectl get secret -n "$NS" taisclann-db-key -o jsonpath='{.data.db-key}')
 [ "$key1" = "$key2" ] || fail "the database key changed on upgrade"
