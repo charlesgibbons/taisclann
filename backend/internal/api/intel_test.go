@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -59,9 +60,9 @@ func TestSecurityData(t *testing.T) {
 	admin.json("POST", "/api/intel/refresh", nil, 400) // offline: nothing to fetch
 
 	// Online, from a mirror, with an NVD key that is never shown.
-	calls := 0
+	var calls atomic.Int32
 	feed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		calls++
+		calls.Add(1)
 		_, _ = w.Write([]byte(`{"catalogVersion":"2","vulnerabilities":[{"cveID":"CVE-2021-44228","dueDate":"2021-12-24"},{"cveID":"CVE-2024-1","dueDate":"2024-02-01"}]}`))
 	}))
 	t.Cleanup(feed.Close)
@@ -71,11 +72,13 @@ func TestSecurityData(t *testing.T) {
 	}
 	_ = st
 	admin.json("POST", "/api/intel/refresh", nil, 202)
-	for i := 0; i < 100 && intelRunning.Load(); i++ {
+	// The refresh runs in the background: wait for it to fetch and finish
+	// (waiting only while it runs could look before it has started).
+	for i := 0; i < 250 && (calls.Load() == 0 || intelRunning.Load()); i++ {
 		time.Sleep(20 * time.Millisecond)
 	}
-	if calls != 1 {
-		t.Fatalf("refresh fetched %d times", calls)
+	if n := calls.Load(); n != 1 {
+		t.Fatalf("refresh fetched %d times", n)
 	}
 	status := admin.json("GET", "/api/intel", nil, 200)
 	if status["cached"].(map[string]any)["kev"] != 2.0 {

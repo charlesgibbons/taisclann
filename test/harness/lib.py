@@ -145,3 +145,34 @@ def unique(prefix):
 
 def dump(obj):
     return json.dumps(obj, indent=1)[:2000]
+
+
+STALLS = []   # page loads that stalled and were tried again
+
+
+def open_page(ctx, url, wait="domcontentloaded", on_page=None):
+    """Open a page in a new tab, trying a stalled load again.
+
+    Firefox under Playwright now and then never finishes a navigation to this
+    server (seen in CI, a few loads in a few hundred, at random pages, in no
+    other engine). A stalled load is tried again, up to twice, and noted in
+    results/stalls.txt; a third stall fails the test."""
+    from playwright.sync_api import TimeoutError as PlaywrightTimeout
+    for attempt in (1, 2, 3):
+        page = ctx.new_page()
+        if on_page:
+            on_page(page)
+        try:
+            page.goto(url, wait_until=wait, timeout=20000)
+            return page
+        except PlaywrightTimeout:
+            page.close()
+            if attempt == 3:
+                raise
+            STALLS.append(url)
+            try:
+                os.makedirs(os.path.dirname(TOKENS_FILE), exist_ok=True)
+                with open(os.path.join(os.path.dirname(TOKENS_FILE), "stalls.txt"), "a") as f:
+                    f.write(f"{time.strftime('%H:%M:%S')} {ctx.browser.browser_type.name if ctx.browser else '?'} {url}\n")
+            except OSError:
+                pass

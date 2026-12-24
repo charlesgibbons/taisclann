@@ -44,6 +44,13 @@ if failed:
             continue
         seen.add(t["test"])
         lines.append(f"- **{pid}** `{t['test']}`: {t.get('detail', '')[:300]}")
+stalls = os.path.join(root, "stalls.txt")
+if os.path.exists(stalls):
+    seen_stalls = open(stalls).read().split("\n")
+    seen_stalls = [x for x in seen_stalls if x.strip()]
+    lines += ["", f"## Page loads tried again ({len(seen_stalls)})", "",
+              "Loads that never finished and passed on another try (see lib.open_page):", ""]
+    lines += [f"- {x}" for x in seen_stalls[:50]]
 text = "\n".join(lines) + "\n"
 with open(os.path.join(root, "summary.md"), "w") as f:
     f.write(text)

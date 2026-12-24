@@ -1,10 +1,7 @@
 """Every page in each browser engine (Chromium, Firefox, WebKit) at desktop,
 phone and tablet sizes: it loads without script errors, fits the screen,
 and has no serious accessibility faults (axe-core)."""
-import warnings
-
 import pytest
-from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 
 import lib
@@ -20,26 +17,11 @@ PAGES = ["/", "/inventory/application", "/inventory/server", "/reports", "/graph
 A11Y_EVERYWHERE = ["/", "/inventory/application", "/admin/sign-in", "/discovery"]
 
 
-RETRIES = []   # navigations that stalled and were tried again, reported at the end
-
-
 def open_page(ctx, path, errors):
-    # Firefox under Playwright now and then never finishes a navigation to
-    # this server (seen in CI, about one in 300 loads, at random pages). One
-    # stalled load is tried again and noted; a second stall fails the test.
-    for attempt in (1, 2):
-        page = ctx.new_page()
+    def watch(page):
         page.on("pageerror", lambda e: errors.append(f"{path}: {e}"))
         page.on("console", lambda m: errors.append(f"{path}: console {m.text}") if m.type == "error" and "favicon" not in m.text else None)
-        try:
-            page.goto(lib.BASE + path, wait_until="domcontentloaded", timeout=20000)
-            break
-        except PlaywrightTimeout:
-            page.close()
-            if attempt == 2:
-                raise
-            RETRIES.append(path)
-            warnings.warn(f"the load of {path} stalled; trying again")
+    page = lib.open_page(ctx, lib.BASE + path, on_page=watch)
     page.wait_for_load_state("networkidle")
     expect(page.locator("main, .auth-page").first).to_be_visible()
     return page
@@ -68,8 +50,7 @@ def test_every_page_loads_and_fits(context_for, admin, form_factor, browser_name
 @pytest.mark.plan("T67", "T11")
 def test_password_sign_in_in_the_browser(context_for, form_factor, admin):
     ctx = context_for(form_factor)
-    page = ctx.new_page()
-    page.goto(lib.BASE + "/")
+    page = lib.open_page(ctx, lib.BASE + "/")
     page.wait_for_url("**/login")
     page.get_by_label("Email").fill(lib.ADMIN_EMAIL)
     page.get_by_label("Password").fill("not the password at all")
@@ -84,8 +65,7 @@ def test_password_sign_in_in_the_browser(context_for, form_factor, admin):
 @pytest.mark.plan("T68")
 def test_phone_menu(context_for, admin):
     ctx = context_for("phone", admin)
-    page = ctx.new_page()
-    page.goto(lib.BASE + "/")
+    page = lib.open_page(ctx, lib.BASE + "/")
     menu = page.get_by_role("button", name="Menu")
     expect(menu).to_be_visible()
     expect(page.get_by_role("link", name="Reports")).not_to_be_in_viewport()
@@ -119,8 +99,7 @@ def test_accessibility(context_for, admin, browser_name):
 @pytest.mark.plan("T70")
 def test_keyboard_reaches_the_menu(context_for, admin):
     ctx = context_for("desktop", admin)
-    page = ctx.new_page()
-    page.goto(lib.BASE + "/")
+    page = lib.open_page(ctx, lib.BASE + "/")
     page.wait_for_load_state("networkidle")
     seen = set()
     for _ in range(40):
@@ -132,8 +111,7 @@ def test_keyboard_reaches_the_menu(context_for, admin):
 @pytest.mark.plan("T71")
 def test_connection_wizard_opens_and_validates(context_for, admin):
     ctx = context_for("desktop", admin)
-    page = ctx.new_page()
-    page.goto(lib.BASE + "/discovery/connect/rest")
+    page = lib.open_page(ctx, lib.BASE + "/discovery/connect/rest")
     page.wait_for_load_state("networkidle")
     expect(page.locator("main")).to_be_visible()
     expect(page.get_by_text("Page not found")).to_have_count(0)
@@ -144,8 +122,7 @@ def test_connection_wizard_opens_and_validates(context_for, admin):
 @pytest.mark.plan("T78")
 def test_dates_are_uk_style(context_for, admin):
     ctx = context_for("desktop", admin)
-    page = ctx.new_page()
-    page.goto(lib.BASE + "/admin/audit")
+    page = lib.open_page(ctx, lib.BASE + "/admin/audit")
     page.wait_for_load_state("networkidle")
     text = page.locator("main").inner_text()
     import re

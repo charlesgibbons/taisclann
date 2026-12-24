@@ -35,8 +35,7 @@ def provider(admin, idp):
 
 def sso(ctx, p, user="alice", groups="", amr="pwd", acr=None, groups_string=False, refuse=False, email=None):
     """Sign in through the provider's button; returns the page where it ends."""
-    page = ctx.new_page()
-    page.goto(lib.BASE + "/login")
+    page = lib.open_page(ctx, lib.BASE + "/login")
     page.get_by_role("link", name=f"Sign in with {p['name']}").click()
     page.wait_for_url(re.compile(re.escape(p["issuer"]) + "/authorize"))
     page.get_by_label("User name").fill(user)
@@ -69,8 +68,7 @@ def test_two_providers_side_by_side(provider, context_for):
     okta = provider(name=lib.unique("Okta mock"))
     entra = provider(name=lib.unique("Entra mock"))
     ctx = context_for()
-    page = ctx.new_page()
-    page.goto(lib.BASE + "/login")
+    page = lib.open_page(ctx, lib.BASE + "/login")
     for p in (okta, entra):
         expect(page.get_by_role("link", name=f"Sign in with {p['name']}")).to_be_visible()
     page.close()
@@ -188,8 +186,7 @@ def test_single_sign_on_only_with_an_emergency_administrator(provider, context_f
         assert emergency.get("/api/auth/me")["authVia"] == "emergency"
         # The page offers single sign-on first, with the emergency route behind a link.
         ctx.clear_cookies()
-        page = ctx.new_page()
-        page.goto(lib.BASE + "/login")
+        page = lib.open_page(ctx, lib.BASE + "/login")
         expect(page.get_by_role("link", name=f"Sign in with {p['name']}")).to_be_visible()
         expect(page.get_by_label("Password")).to_have_count(0)
         page.get_by_role("button", name="Emergency sign-in with a password").click()

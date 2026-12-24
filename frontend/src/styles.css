@@ -485,3 +485,6 @@ pre.code.code-long { max-height: 22rem; overflow: auto; }
   .setup-card > div { min-width: 0; flex: 1 1 220px; }
   code { overflow-wrap: anywhere; }
 }
+/* Long unbroken words (a version hash, a URL) wrap rather than widen the page. */
+.page-head > div { min-width: 0; }
+.page-head p, .card p { overflow-wrap: anywhere; }
