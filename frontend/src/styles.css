@@ -474,3 +474,14 @@ pre.code.code-long { max-height: 22rem; overflow: auto; }
 .feed { padding: 10px 0; border-bottom: 1px solid var(--line); }
 .feed:last-of-type { border-bottom: 0; }
 .feed p { margin: 4px 0 0 26px; }
+
+/* Phones: inline labels' selects shrink to the screen (after the rules above). */
+@media (max-width: 900px) {
+  label.inline { max-width: 100%; }
+  label.inline select { width: auto; max-width: 100%; min-width: 0; flex: 1 1 0; }
+}
+@media (max-width: 900px) {
+  .setup-card { flex-wrap: wrap; }
+  .setup-card > div { min-width: 0; flex: 1 1 220px; }
+  code { overflow-wrap: anywhere; }
+}

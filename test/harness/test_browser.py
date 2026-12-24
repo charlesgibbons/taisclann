@@ -21,7 +21,7 @@ def open_page(ctx, path, errors):
     page = ctx.new_page()
     page.on("pageerror", lambda e: errors.append(f"{path}: {e}"))
     page.on("console", lambda m: errors.append(f"{path}: console {m.text}") if m.type == "error" and "favicon" not in m.text else None)
-    page.goto(lib.BASE + path)
+    page.goto(lib.BASE + path, wait_until="domcontentloaded")
     page.wait_for_load_state("networkidle")
     expect(page.locator("main, .auth-page").first).to_be_visible()
     return page

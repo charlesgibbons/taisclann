@@ -4,7 +4,7 @@
 #
 #   https://localhost:8443   Taisclann under test (encrypted DuckDB)
 #   https://localhost:9443   a second Taisclann with short session lifetimes
-#   http://localhost:8080    mock OpenID Connect provider (issuers /okta, /entra)
+#   http://127.0.0.1:8080    mock OpenID Connect provider (each path an issuer)
 #   http://localhost:8081    WireMock, for connector APIs and their faults
 #
 # Every password, key and token here is a public test value.

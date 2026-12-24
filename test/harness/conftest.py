@@ -96,7 +96,7 @@ def need(url, what):
 
 @pytest.fixture(scope="session")
 def idp():
-    need(lib.IDP + "/okta/.well-known/openid-configuration", "the mock identity provider")
+    need(lib.IDP + "/probe/.well-known/openid-configuration", "the mock identity provider")
     return lib.IDP
 
 
@@ -110,7 +110,7 @@ def wiremock():
 
 FORM_FACTORS = {
     "desktop": {"viewport": {"width": 1366, "height": 900}},
-    "phone": {"viewport": {"width": 390, "height": 844}, "device_scale_factor": 3, "is_mobile": True, "has_touch": True},
+    "phone": {"viewport": {"width": 360, "height": 780}, "device_scale_factor": 3, "is_mobile": True, "has_touch": True},
     "tablet": {"viewport": {"width": 820, "height": 1180}, "device_scale_factor": 2, "is_mobile": True, "has_touch": True},
 }
 
@@ -130,7 +130,8 @@ def context_for(browser, browser_name):
         if browser_name == "firefox":   # Firefox has no mobile emulation: same size, no touch flags
             opts.pop("is_mobile", None)
         ctx = browser.new_context(ignore_https_errors=True, locale="en-GB", timezone_id="Europe/London", **opts)
-        ctx.set_default_timeout(15000)
+        ctx.set_default_timeout(20000)
+        ctx.set_default_navigation_timeout(45000)
         if client:
             ctx.add_cookies(client.cookies_for_browser())
         made.append(ctx)

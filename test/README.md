@@ -36,7 +36,7 @@ namespace, so the browser, Taisclann and the mocks all use the same
 | --- | --- |
 | https://localhost:8443 | Taisclann under test (encrypted DuckDB, a set-up token) |
 | https://localhost:9443 | A second Taisclann with a 30-second idle limit and 75-second sessions |
-| http://localhost:8080 | `mocks/idp.py`: an OpenID Connect provider; each path is its own issuer |
+| http://127.0.0.1:8080 | `mocks/idp.py`: an OpenID Connect provider; each path is its own issuer (an IP address, as WebKit would apply Taisclann's HSTS to `localhost`) |
 | http://localhost:8081 | WireMock, with the stubs in `wiremock/mappings/harness.json` |
 | (no port) | A collector agent, which joins with the code the tests leave in `.shared/` |
 

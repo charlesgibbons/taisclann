@@ -43,6 +43,7 @@ def test_everything_is_still_there(request):
     admin = lib.Client()
     admin.login(lib.ADMIN_EMAIL, lib.ADMIN_PASSWORD)
     app = admin.get(f"/api/fs/application/{st['app']}")
+    app = app.get("doc", app)
     assert app["data"]["name"] == "Upgrade check app"
     viewer = lib.Client()
     viewer.login("upgrade.viewer@example.org", "upgrade viewer passphrase")

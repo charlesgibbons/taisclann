@@ -26,7 +26,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get("IDP_PORT", "8080"))
-BASE = os.environ.get("IDP_BASE", f"http://localhost:{PORT}")
+BASE = os.environ.get("IDP_BASE", "")   # default: from the Host header the caller used
 CLIENTS = {os.environ.get("IDP_CLIENT_ID", "taisclann"): os.environ.get("IDP_CLIENT_SECRET", "harness-client-secret")}
 KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 KID = "harness-" + secrets.token_hex(4)
@@ -84,6 +84,9 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def base(self):
+        return BASE or "http://" + self.headers.get("Host", f"127.0.0.1:{PORT}")
+
     def route(self):
         u = urllib.parse.urlsplit(self.path)
         parts = u.path.strip("/").split("/", 1)
@@ -91,7 +94,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         tenant, path, q = self.route()
-        iss = f"{BASE}/{tenant}"
+        iss = f"{self.base()}/{tenant}"
         if tenant == "_log":
             return self.send(200, LOG)
         if path == "/.well-known/openid-configuration":
@@ -123,7 +126,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         tenant, path, _ = self.route()
-        iss = f"{BASE}/{tenant}"
+        iss = f"{self.base()}/{tenant}"
         f = self.form()
         if path == "/authorize":
             redirect = f.get("redirect_uri", "")
@@ -170,5 +173,5 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    print(f"mock identity provider on {BASE}", flush=True)
+    print(f"mock identity provider on port {PORT}", flush=True)
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()

@@ -14,7 +14,10 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 BASE = os.environ.get("TAISCLANN_URL", "https://localhost:8443").rstrip("/")
 SHORT = os.environ.get("TAISCLANN_SHORT_URL", "https://localhost:9443").rstrip("/")
-IDP = os.environ.get("IDP_URL", "http://localhost:8080").rstrip("/")
+# 127.0.0.1, not localhost: Taisclann sends HSTS, and WebKit applies it to
+# localhost on every port, which would turn the mock provider's http:// into
+# https://. Browsers don't apply HSTS to IP addresses.
+IDP = os.environ.get("IDP_URL", "http://127.0.0.1:8080").rstrip("/")
 WIREMOCK = os.environ.get("WIREMOCK_URL", "http://localhost:8081").rstrip("/")
 SETUP_TOKEN = os.environ.get("TAISCLANN_SETUP_TOKEN", "harness-setup-token")
 ADMIN_EMAIL = "admin@example.org"

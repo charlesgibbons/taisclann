@@ -45,7 +45,9 @@ Describe 'Export-SccmInventory.ps1' -Tag 'T60' {
         Mock Import-Module {}
         Mock New-CimSession { [pscustomobject]@{ Name = 'cm01' } }
         Mock Remove-CimSession {} -RemoveParameterType CimSession
-        $script:Classes = @{
+        # Mock bodies don't see the test's script variables, so the fake
+        # Configuration Manager tables live in a global, removed afterwards.
+        $global:TaisclannCmClasses = @{
             SMS_R_System = @(
                 [pscustomobject]@{ ResourceId = 16777217; Name = 'FS-PRD-FILE01'; ResourceDomainORWorkgroup = 'EXAMPLE'; OperatingSystemNameandVersion = 'Microsoft Windows NT Server 10.0'; IPAddresses = @('10.2.0.5', 'fe80::1'); LastLogonUserName = 'svc-backup' }
                 [pscustomobject]@{ ResourceId = 16777218; Name = 'SQL-PRD-DB01'; ResourceDomainORWorkgroup = 'EXAMPLE'; OperatingSystemNameandVersion = 'Microsoft Windows NT Server 10.0'; IPAddresses = @('10.2.0.6'); LastLogonUserName = $null }
@@ -69,7 +71,7 @@ Describe 'Export-SccmInventory.ps1' -Tag 'T60' {
                 [pscustomobject]@{ ResourceID = 20000002; ProductName = ''; ProductVersion = '1'; Publisher = '' }
             )
         }
-        Mock Get-CimInstance { $script:Classes[$ClassName] } -RemoveParameterType CimSession
+        Mock Get-CimInstance { $global:TaisclannCmClasses[$ClassName] } -RemoveParameterType CimSession
         $script:File = Join-Path $script:Out 'sccm.json'
         & (Join-Path $script:Scripts 'Export-SccmInventory.ps1') -SiteCode p01 -SiteServer cm01 -OutFile $script:File -MinDevices 3
         $script:Doc = Read-Export $script:File
@@ -186,12 +188,12 @@ Describe 'Export-HyperVInventory.ps1 from SCVMM' -Tag 'T61' {
     BeforeAll {
         Mock Import-Module {}
         Mock Get-SCVMMServer { [pscustomobject]@{ Name = 'vmm01' } }
-        $cluster = [pscustomobject]@{ Name = 'HVCLUS02'; Nodes = @('a', 'b', 'c') }
-        $vmhost = [pscustomobject]@{ ComputerName = 'HV11.example.org'; HostCluster = $cluster; OperatingSystem = 'Windows Server 2022 Datacenter'; LogicalProcessorCount = 48; TotalMemory = 384GB }
-        Mock Get-SCVMHostCluster { $cluster } -RemoveParameterType VMMServer
-        Mock Get-SCVMHost { $vmhost } -RemoveParameterType VMMServer
+        $global:TaisclannVmmCluster = [pscustomobject]@{ Name = 'HVCLUS02'; Nodes = @('a', 'b', 'c') }
+        $global:TaisclannVmmHost = [pscustomobject]@{ ComputerName = 'HV11.example.org'; HostCluster = $global:TaisclannVmmCluster; OperatingSystem = 'Windows Server 2022 Datacenter'; LogicalProcessorCount = 48; TotalMemory = 384GB }
+        Mock Get-SCVMHostCluster { $global:TaisclannVmmCluster } -RemoveParameterType VMMServer
+        Mock Get-SCVMHost { $global:TaisclannVmmHost } -RemoveParameterType VMMServer
         Mock Get-SCVirtualMachine {
-            [pscustomobject]@{ VMId = [guid]'9a000000-0000-0000-0000-000000000000'; Name = 'PAS-PRD-APP02'; VMHost = $vmhost; CPUCount = 8; Memory = 32768; Status = 'Running'
+            [pscustomobject]@{ VMId = [guid]'9a000000-0000-0000-0000-000000000000'; Name = 'PAS-PRD-APP02'; VMHost = $global:TaisclannVmmHost; CPUCount = 8; Memory = 32768; Status = 'Running'
                 OperatingSystem = 'Windows Server 2019 Standard'; VirtualNetworkAdapters = @([pscustomobject]@{ IPv4Addresses = @('10.4.0.9') }) }
         } -RemoveParameterType VMMServer
         $script:File = Join-Path $script:Out 'hyperv-vmm.json'
@@ -213,4 +215,8 @@ Describe 'Export-HyperVInventory.ps1 from SCVMM' -Tag 'T61' {
         $v.ipAddresses | Should -Be @('10.4.0.9')
         $v.cluster | Should -Be 'hvclus02'
     }
+}
+
+AfterAll {
+    Remove-Variable -Scope Global -Name TaisclannCmClasses, TaisclannVmmCluster, TaisclannVmmHost -ErrorAction SilentlyContinue
 }
