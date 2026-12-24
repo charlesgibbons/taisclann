@@ -82,6 +82,10 @@ Account recovery has no email or web route, so it cannot be abused remotely. An 
 5. Review the audit log, and remove access for leavers. Single sign-on stops a leaver signing in once the provider disables them, but their Taisclann account and any API tokens they made remain until removed: SCIM will automate this.
 6. Keep the image up to date.
 
+## Outside security data
+
+The security data feeds (endoflife.date, CISA KEV and the NVD) are off until an administrator turns them on. When on, the Taisclann server fetches them over HTTPS; what each sends out is listed in [docs/SECURITY_DATA.md](docs/SECURITY_DATA.md). Mirror addresses must be HTTPS. The NVD API key is stored in the encrypted database and never returned. With **No internet access** ticked, nothing is fetched.
+
 ## Known limitations (tracked on the roadmap)
 
 - No MFA for local accounts yet (planned: TOTP and WebAuthn).

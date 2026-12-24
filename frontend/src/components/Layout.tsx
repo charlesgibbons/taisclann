@@ -128,6 +128,7 @@ export default function Layout() {
               {can('users:manage') && <NavLink to="/admin/users">Users</NavLink>}
               {can('users:manage') && <NavLink to="/admin/roles">Roles &amp; permissions</NavLink>}
               {can('settings:manage') && <NavLink to="/admin/sign-in">Sign-in &amp; identity</NavLink>}
+              {can('settings:manage') && <NavLink to="/admin/security-data">Security data</NavLink>}
               {can('collectors:manage') && <NavLink to="/admin/collectors">Collectors</NavLink>}
               {can('tokens:manage') && <NavLink to="/admin/tokens">API tokens</NavLink>}
               {can('metamodel:manage') && <NavLink to="/admin/metamodel">Metamodel</NavLink>}

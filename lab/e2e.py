@@ -156,6 +156,11 @@ def check_base():
             check(not by_name("application", junk), f"{junk} is left out of the register")
 
     check_new_sources("base")
+    found = {(f["rule"], f["docName"], f["severity"]) for f in call("GET", "/api/findings")}
+    if "lab-steampipe" in CONNECTIONS or "lab-cartography" in CONNECTIONS:
+        check(("db-public", "pharmacy-db", "high") in found, "the public pharmacy-db is a finding")
+    check(("server-patch-age", "fs-prd-file01", "high") in found, "fs-prd-file01, patched 240 days ago, is a finding")
+    check(not any(r == "server-patch-age" and n == "portal-prd-web01" for r, n, _ in found), "a server patched last week is not")
 
     p = profile("application", "Patient Portal")
     state["portalUsers"] = (p.get("usage") or {}).get("activeUsers") or 0

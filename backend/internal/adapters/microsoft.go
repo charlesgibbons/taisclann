@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -64,6 +65,8 @@ func (defenderAdapter) Manifest() adapter.Manifest {
 			adapter.Field{Key: "workstations", Label: "Include workstations", Type: "bool", Default: false, Group: "Scope", Help: "Servers only by default: Taisclann records the estate, not each PC"},
 			adapter.Field{Key: "missingUpdates", Label: "Missing security updates", Type: "bool", Default: true, Group: "Scope", Help: "One request per server: slower in large estates"},
 			adapter.Field{Key: "software", Label: "Software and its vulnerabilities", Type: "bool", Default: true, Group: "Scope"},
+			adapter.Field{Key: "cves", Label: "CVE IDs for each server and product", Type: "bool", Default: true, Group: "Scope",
+				Help: "So Taisclann can flag vulnerabilities on CISA's Known Exploited Vulnerabilities list"},
 			adapter.Field{Key: "minDevices", Label: "Minimum devices per product", Type: "number", Default: 5, Group: "Scope"},
 			adapter.Field{Key: "exclude", Label: "Leave out names containing", Type: "list", Group: "Scope", Default: toAnyList(defaultSoftwareExclude)},
 			adapter.Field{Key: "apiUrl", Label: "API URL", Type: "url", Default: "https://api.security.microsoft.com", Group: "Advanced",
@@ -162,6 +165,7 @@ func (defenderAdapter) Collect(ctx context.Context, cfg adapter.Config, out adap
 			}
 		}
 	}
+	product := map[string]string{} // software item key: Defender's vendor-_-name
 	if cfg.Bool("software") || cfg.Values["software"] == nil {
 		types = append(types, "application")
 		o := softwareOpts(cfg)
@@ -181,6 +185,7 @@ func (defenderAdapter) Collect(ctx context.Context, cfg adapter.Config, out adap
 				return
 			}
 			title := titleCase(name)
+			product["defender:software:"+s.ID] = strings.ToLower(s.Vendor + "-_-" + s.Name)
 			items = append(items, Item{Type: "application", Key: "defender:software:" + s.ID,
 				Data: map[string]any{"name": title, "vendor": titleCase(strings.ReplaceAll(s.Vendor, "_", " ")),
 					"defenderDevices": s.InstalledMachines, "vulnerabilities": s.Weaknesses, "exposedDevices": s.ExposedMachines,
@@ -191,7 +196,80 @@ func (defenderAdapter) Collect(ctx context.Context, cfg adapter.Config, out adap
 			return adapter.Result{}, graphErr("Defender", err)
 		}
 	}
+	if v, set := cfg.Values["cves"]; !set || v == true {
+		if err := defenderCVEs(ctx, g, items, product); err != nil {
+			return adapter.Result{}, graphErr("Defender", err)
+		}
+	}
 	return adapter.Result{Types: types}, emitAll(out, items)
+}
+
+// maxCVEs caps the CVE IDs kept on one fact sheet; the newest are kept.
+const maxCVEs = 400
+
+// defenderCVEs reads every machine's vulnerabilities and puts the CVE IDs on
+// the servers and software already found, as a comma-separated "cves" field.
+func defenderCVEs(ctx context.Context, g *graph, items []Item, product map[string]string) error {
+	byMachine, byProduct := map[string]map[string]bool{}, map[string]map[string]bool{}
+	add := func(m map[string]map[string]bool, k, cve string) {
+		if m[k] == nil {
+			m[k] = map[string]bool{}
+		}
+		m[k][cve] = true
+	}
+	err := g.list(ctx, "/api/vulnerabilities/machinesVulnerabilities?$top=10000", 0, func(raw json.RawMessage) {
+		var v struct{ CveID, MachineID, ProductName, ProductVendor string }
+		if json.Unmarshal(raw, &v) != nil || !strings.HasPrefix(strings.ToUpper(v.CveID), "CVE-") {
+			return
+		}
+		cve := strings.ToUpper(v.CveID)
+		add(byMachine, v.MachineID, cve)
+		if v.ProductName != "" {
+			add(byProduct, strings.ToLower(v.ProductVendor+"-_-"+v.ProductName), cve)
+		}
+	})
+	if err != nil {
+		return err
+	}
+	for i := range items {
+		var set map[string]bool
+		switch {
+		case strings.HasPrefix(items[i].Key, "defender:machine:"):
+			set = byMachine[strings.TrimPrefix(items[i].Key, "defender:machine:")]
+		case strings.HasPrefix(items[i].Key, "defender:software:"):
+			set = byProduct[product[items[i].Key]]
+		}
+		if len(set) == 0 {
+			continue
+		}
+		ids := make([]string, 0, len(set))
+		for c := range set {
+			ids = append(ids, c)
+		}
+		sortCVEs(ids)
+		if len(ids) > maxCVEs {
+			ids = ids[:maxCVEs]
+		}
+		items[i].Data["cves"] = strings.Join(ids, ", ")
+	}
+	return nil
+}
+
+// sortCVEs puts the newest CVE IDs first: by year, then number.
+func sortCVEs(ids []string) {
+	key := func(c string) (int, int) {
+		var y, n int
+		_, _ = fmt.Sscanf(c, "CVE-%d-%d", &y, &n)
+		return y, n
+	}
+	sort.Slice(ids, func(i, j int) bool {
+		yi, ni := key(ids[i])
+		yj, nj := key(ids[j])
+		if yi != yj {
+			return yi > yj
+		}
+		return ni > nj
+	})
 }
 
 func titleCase(s string) string {

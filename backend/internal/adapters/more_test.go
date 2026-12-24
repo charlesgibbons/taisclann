@@ -174,6 +174,7 @@ func graphToken(w http.ResponseWriter, r *http.Request, want string) bool {
 }
 
 func TestDefenderAdapter(t *testing.T) {
+	var srvURL string
 	srv := fake(t, func(w http.ResponseWriter, r *http.Request) {
 		if graphToken(w, r, "https://api.securitycenter.microsoft.com/.default") {
 			return
@@ -198,12 +199,32 @@ func TestDefenderAdapter(t *testing.T) {
 				map[string]any{"id": "oracle-_-java", "name": "java_runtime_environment", "vendor": "oracle", "weaknesses": 23, "installedMachines": 40, "exposedMachines": 40, "publicExploit": true},
 				map[string]any{"id": "x", "name": "microsoft_visual_c++_2015", "vendor": "microsoft", "installedMachines": 90},
 			}})
+		case "/api/vulnerabilities/machinesVulnerabilities":
+			if r.URL.Query().Get("$skip") == "" {
+				writeJSON(w, map[string]any{"@odata.nextLink": srvURL + "/api/vulnerabilities/machinesVulnerabilities?$top=10000&$skip=2", "value": []any{
+					map[string]any{"cveId": "CVE-2023-21716", "machineId": "m1", "productName": "word", "productVendor": "microsoft"},
+					map[string]any{"cveId": "CVE-2021-44228", "machineId": "m1", "productName": "java_runtime_environment", "productVendor": "oracle"},
+				}})
+				return
+			}
+			writeJSON(w, map[string]any{"value": []any{
+				map[string]any{"cveId": "CVE-2024-1086", "machineId": "m1", "productName": "java_runtime_environment", "productVendor": "oracle"},
+				map[string]any{"cveId": "CVE-2021-44228", "machineId": "m3", "productName": "java_runtime_environment", "productVendor": "oracle"},
+				map[string]any{"cveId": "not-a-cve", "machineId": "m3"},
+			}})
 		default:
 			http.NotFound(w, r)
 		}
 	})
+	srvURL = srv.URL
 	cfg := adapter.Config{Values: map[string]any{"tenantId": "t", "clientId": "c", "authorityUrl": srv.URL, "apiUrl": srv.URL}, Secrets: map[string]string{"clientSecret": "s3cret"}}
 	items := byKey(run(t, "defender", cfg))
+	if c := items["server/defender:machine:m1"].Data["cves"]; c != "CVE-2024-1086, CVE-2023-21716, CVE-2021-44228" {
+		t.Fatalf("server CVEs, newest first, across pages: %v", c)
+	}
+	if c := items["application/defender:software:oracle-_-java"].Data["cves"]; c != "CVE-2024-1086, CVE-2021-44228" {
+		t.Fatalf("software CVEs: %v", c)
+	}
 	m1 := items["server/defender:machine:m1"]
 	if m1.Data["name"] != "epr-prd-app01" || m1.Data["missingUpdates"] != 2.0 || m1.Data["missingUpdateCves"] != 15.0 || m1.Data["patchStatus"] != "Behind" || m1.Data["lastSeen"] != "2027-01-03" {
 		t.Fatalf("server: %v", m1.Data)

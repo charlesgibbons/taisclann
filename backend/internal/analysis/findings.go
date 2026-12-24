@@ -10,9 +10,11 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 
+	"github.com/charlesgibbons/taisclann/backend/internal/intel"
 	"github.com/charlesgibbons/taisclann/backend/internal/model"
 	"github.com/charlesgibbons/taisclann/backend/internal/store"
 )
@@ -44,8 +46,13 @@ type Analyser interface {
 	Run(ctx context.Context, s store.Store) ([]Finding, error)
 }
 
-// Hygiene checks the quality and risk signals in the register itself.
-type Hygiene struct{ Now func() time.Time }
+// Hygiene checks the quality and risk signals in the register itself, and,
+// where Intel is given, against outside security data (end-of-life dates,
+// exploited and published vulnerabilities).
+type Hygiene struct {
+	Now   func() time.Time
+	Intel *intel.Snapshot
+}
 
 func (Hygiene) Name() string { return "hygiene" }
 
@@ -78,7 +85,7 @@ func (h Hygiene) Run(ctx context.Context, s store.Store) ([]Finding, error) {
 		now = h.Now()
 	}
 	all := map[string][]store.Doc{}
-	for _, t := range []string{"application", "server", "database", "network_device", "licence", "provider", "saas", "dns_record"} {
+	for _, t := range []string{"application", "server", "database", "network_device", "licence", "provider", "saas", "dns_record", "cluster"} {
 		docs, err := store.ListAll(ctx, s, t, store.ListOptions{})
 		if err != nil {
 			return nil, err
@@ -220,6 +227,8 @@ func (h Hygiene) Run(ctx context.Context, s store.Store) ([]Finding, error) {
 		}
 	}
 
+	h.security(all, now, add)
+
 	if recs, err := store.ListAll(ctx, s, model.CollDiscovered, store.ListOptions{Filter: map[string]string{"status": "approved"}}); err == nil {
 		for _, r := range recs {
 			since, err := time.Parse(time.RFC3339, str(r.Data["missingSince"]))
@@ -288,4 +297,215 @@ func (h Hygiene) Run(ctx context.Context, s store.Store) ([]Finding, error) {
 	order := map[Severity]int{High: 0, Medium: 1, Low: 2, Info: 3}
 	slices.SortStableFunc(out, func(a, b Finding) int { return order[a.Severity] - order[b.Severity] })
 	return out, nil
+}
+
+type addFunc func(rule string, sev Severity, typ string, d store.Doc, title, detail string)
+
+// Patch age thresholds for servers, in days.
+const (
+	patchAgeMedium = 60
+	patchAgeHigh   = 120
+)
+
+// security raises findings from the security facts that discovery collects
+// and, where the feeds are on, from outside security data.
+func (h Hygiene) security(all map[string][]store.Doc, now time.Time, add addFunc) {
+	day := func(t time.Time) string { return t.Format("2 January 2006") }
+
+	for _, d := range all["server"] {
+		if n, ok := num(d.Data["missingUpdates"]); ok && n > 0 {
+			cves, _ := num(d.Data["missingUpdateCves"])
+			sev := Medium
+			if n >= 10 || cves >= 20 {
+				sev = High
+			}
+			detail := fmt.Sprintf("%.0f security updates are missing", n)
+			if cves > 0 {
+				detail += fmt.Sprintf(", which between them fix %.0f vulnerabilities", cves)
+			}
+			add("server-missing-updates", sev, "server", d, "Security updates missing", detail+" (Defender for Endpoint).")
+		}
+		if t, ok := date(d.Data["lastPatched"]); ok {
+			age := int(now.Sub(t).Hours() / 24)
+			switch {
+			case age > patchAgeHigh:
+				add("server-patch-age", High, "server", d, fmt.Sprintf("Not patched for over %d days", patchAgeHigh),
+					fmt.Sprintf("Last patched on %s, %d days ago.", day(t), age))
+			case age > patchAgeMedium:
+				add("server-patch-age", Medium, "server", d, fmt.Sprintf("Not patched for over %d days", patchAgeMedium),
+					fmt.Sprintf("Last patched on %s, %d days ago.", day(t), age))
+			}
+		}
+	}
+	for _, d := range all["database"] {
+		if str(d.Data["publiclyAccessible"]) == "Yes" {
+			add("db-public", High, "database", d, "Database reachable from the internet",
+				"Its cloud settings allow connections from public addresses. Make it private unless that is intended, and if so restrict who can connect.")
+		}
+	}
+	for _, t := range []string{"application", "saas"} {
+		for _, d := range all[t] {
+			if str(d.Data["publicExploit"]) == "Yes" {
+				detail := "Defender for Endpoint reports a publicly available exploit for this software"
+				if n, ok := num(d.Data["exposedDevices"]); ok && n > 0 {
+					detail += fmt.Sprintf(", on %.0f exposed devices", n)
+				}
+				add("software-public-exploit", High, t, d, "Software with a public exploit", detail+". Update or remove it.")
+			}
+		}
+	}
+
+	snap := h.Intel
+	if snap == nil {
+		return
+	}
+	types := []string{"server", "database", "application", "saas", "network_device", "cluster"}
+
+	// Known exploited vulnerabilities: from the CVE IDs that discovery or
+	// people recorded, and those the NVD lists for the item's CPE.
+	if len(snap.KEV) > 0 {
+		for _, t := range types {
+			for _, d := range all[t] {
+				ids := intel.CVEsIn(d.Data["cves"])
+				if m, ok := cpeMatch(t, d); ok {
+					for _, c := range snap.NVD[m] {
+						ids = append(ids, c.ID)
+					}
+				}
+				var hits []string
+				seen := map[string]bool{}
+				ransomware, due := false, ""
+				for _, id := range ids {
+					e, ok := snap.KEV[id]
+					if !ok || seen[id] {
+						continue
+					}
+					seen[id] = true
+					hits = append(hits, id)
+					ransomware = ransomware || e.Ransomware
+					if due == "" || e.DueDate < due {
+						due = e.DueDate
+					}
+				}
+				if len(hits) == 0 {
+					continue
+				}
+				sort.Strings(hits)
+				list := hits
+				if len(list) > 5 {
+					list = append(list[:5:5], fmt.Sprintf("and %d more", len(hits)-5))
+				}
+				detail := fmt.Sprintf("%d of its vulnerabilities are on CISA's Known Exploited Vulnerabilities list: %s.", len(hits), strings.Join(list, ", "))
+				if ransomware {
+					detail += " At least one is known to be used in ransomware campaigns."
+				}
+				if due != "" {
+					detail += " CISA's earliest remediation date for US federal agencies is " + due + "."
+				}
+				add("known-exploited-vulnerability", High, t, d, "Vulnerability being exploited in the wild", detail)
+			}
+		}
+	}
+
+	// End of life, from endoflife.date, where the register has no date of
+	// its own (its own date gives the out-of-support finding instead).
+	if len(snap.EOL) > 0 {
+		for _, t := range []string{"server", "database", "application", "cluster"} {
+			for _, d := range all[t] {
+				if str(d.Data["supportEnd"]) != "" || str(d.Data["lifecycleEndOfLife"]) != "" {
+					continue
+				}
+				p, ok := intel.Match(t, d.Data)
+				if !ok {
+					continue
+				}
+				c, ok := snap.Lookup(p)
+				if !ok {
+					continue
+				}
+				name := p.Display()
+				if end, ok := c.EndOfLife(); ok {
+					switch {
+					case !end.After(now):
+						add("eol-ended", High, t, d, name+" is past its end of life",
+							fmt.Sprintf("%s stopped getting security updates on %s (endoflife.date). Upgrade or replace it, or record extended support.", name, day(end)))
+					case end.Before(now.AddDate(0, 0, 180)):
+						add("eol-soon", Medium, t, d, name+" reaches end of life within six months",
+							fmt.Sprintf("%s stops getting security updates on %s (endoflife.date). Plan the upgrade.", name, day(end)))
+					}
+				} else if c.Ended {
+					add("eol-ended", High, t, d, name+" is past its end of life",
+						name+" no longer gets security updates (endoflife.date). Upgrade or replace it.")
+				}
+			}
+		}
+	}
+
+	// Published vulnerabilities for products with a CPE name, from the NVD.
+	if len(snap.NVD) > 0 {
+		for _, t := range []string{"application", "saas", "database"} {
+			for _, d := range all[t] {
+				m, ok := cpeMatch(t, d)
+				if !ok {
+					continue
+				}
+				cves := snap.NVD[m]
+				if len(cves) == 0 {
+					continue
+				}
+				top := cves[0] // sorted by score
+				sev := Low
+				switch {
+				case top.Score >= 9:
+					sev = High
+				case top.Score >= 7:
+					sev = Medium
+				}
+				add("published-vulnerabilities", sev, t, d, fmt.Sprintf("%d published vulnerabilities in this version", len(cves)),
+					fmt.Sprintf("The NVD lists %d vulnerabilities affecting %s. The most severe is %s (CVSS %.1f). Check the supplier's advice and update.", len(cves), m, top.ID, top.Score))
+			}
+		}
+	}
+}
+
+// cpeMatch is the CPE an item is looked up by in the NVD.
+func cpeMatch(typ string, d store.Doc) (string, bool) {
+	cpe := str(d.Data["cpe"])
+	if cpe == "" {
+		return "", false
+	}
+	v := str(d.Data["version"])
+	if typ == "database" {
+		v = str(d.Data["engineVersion"])
+	}
+	return intel.MatchString(cpe, v)
+}
+
+// IntelNeeds lists the endoflife.date products and NVD CPE match strings
+// the register needs, for a refresh.
+func IntelNeeds(ctx context.Context, s store.Store) (products, cpes []string, err error) {
+	ps, cs := map[string]bool{}, map[string]bool{}
+	for _, t := range []string{"server", "database", "application", "saas", "cluster"} {
+		docs, err := store.ListAll(ctx, s, t, store.ListOptions{})
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, d := range docs {
+			if p, ok := intel.Match(t, d.Data); ok {
+				ps[p.Slug] = true
+			}
+			if m, ok := cpeMatch(t, d); ok {
+				cs[m] = true
+			}
+		}
+	}
+	for p := range ps {
+		products = append(products, p)
+	}
+	for c := range cs {
+		cpes = append(cpes, c)
+	}
+	sort.Strings(products)
+	sort.Strings(cpes)
+	return products, cpes, nil
 }

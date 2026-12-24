@@ -2,6 +2,22 @@
 
 Notable changes to Taisclann. Versions follow [semantic versioning](https://semver.org); until 1.0, a minor version (0.x) can include changes that need action when upgrading, and its notes say what.
 
+## [0.2.3] - 2026-12-24
+
+### Security findings
+
+- From what discovery already collects: **servers missing security updates** (Defender for Endpoint), **servers not patched for 60 or 120 days**, **databases reachable from the internet**, and **software with a public exploit**.
+- **Security data feeds**, each off until turned on under **Administration → Security data**, refreshed daily:
+  - **End-of-life dates** from endoflife.date, matched to servers, databases, applications and clusters by product and version (Windows Server, RHEL, Ubuntu, SQL Server, PostgreSQL and others).
+  - **CISA's Known Exploited Vulnerabilities**, checked against the CVE IDs that Defender now collects for each server and product.
+  - **Published vulnerabilities from the NVD**, for products given a CPE name: search the NVD's dictionary and choose, then the fact sheet's version is looked up. Optional API key.
+  - For networks with no internet access, import the files instead; or point the feeds at internal mirrors.
+- See [docs/SECURITY_DATA.md](docs/SECURITY_DATA.md) for what each finding means and what each feed sends out.
+
+### Register
+
+- Fact sheets now show the fields Defender, Configuration Manager and the other 0.2.1 connectors fill (missing updates, vulnerabilities, public exploit, CVE IDs, installs), and a **CPE name** for applications and databases. Added on upgrade.
+
 ## [0.2.2] - 2026-12-24
 
 ### Sign-in and identity

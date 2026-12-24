@@ -466,3 +466,8 @@ ol.plan { list-style: none; padding: 0; margin: 14px 0; display: flex; flex-dire
 
 /* Long set-up scripts scroll rather than fill the step */
 pre.code.code-long { max-height: 22rem; overflow: auto; }
+
+/* Security data feeds */
+.feed { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.feed:last-of-type { border-bottom: 0; }
+.feed p { margin: 4px 0 0 26px; }

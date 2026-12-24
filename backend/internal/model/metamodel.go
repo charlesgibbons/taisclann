@@ -76,6 +76,14 @@ func DiscoveryFields(typ string) []Field {
 			{Key: "installedVersions", Label: "Versions installed (devices)", Type: "text", Group: g},
 			{Key: "installedMacs", Label: "Installed on (Macs)", Type: "number", Group: g, Help: "From Jamf Pro"},
 			{Key: "installedMacVersions", Label: "Versions installed (Macs)", Type: "text", Group: g},
+			{Key: "sccmDevices", Label: "Installed on (Configuration Manager)", Type: "number", Group: g},
+			{Key: "sccmVersions", Label: "Versions installed (Configuration Manager)", Type: "text", Group: g},
+			{Key: "defenderDevices", Label: "Installed on (Defender)", Type: "number", Group: g},
+			{Key: "vulnerabilities", Label: "Known vulnerabilities (Defender)", Type: "number", Group: g},
+			{Key: "exposedDevices", Label: "Devices exposed", Type: "number", Group: g},
+			{Key: "publicExploit", Label: "Public exploit exists", Type: "select", Options: []string{"Yes", "No"}, Group: g},
+			{Key: "cves", Label: "CVE IDs", Type: "textarea", Group: g, Help: "Vulnerabilities found, from Defender or entered by hand; checked against CISA's Known Exploited Vulnerabilities list"},
+			{Key: "cpe", Label: "CPE name", Type: "text", Group: "Security", Help: "The product's CPE name, such as cpe:2.3:a:vendor:product, for vulnerability lookups in the NVD. Set it under Administration → Security data"},
 		}
 	case "server":
 		return []Field{
@@ -84,12 +92,17 @@ func DiscoveryFields(typ string) []Field {
 			{Key: "publicIp", Label: "Public IP address", Type: "text", Group: g},
 			{Key: "cloudState", Label: "Cloud state", Type: "text", Group: g},
 			{Key: "lastPatched", Label: "Last patched", Type: "date", Group: g},
+			{Key: "lastSeen", Label: "Last seen", Type: "date", Group: g},
+			{Key: "missingUpdates", Label: "Missing security updates", Type: "number", Group: g, Help: "From Defender for Endpoint"},
+			{Key: "missingUpdateCves", Label: "Vulnerabilities the missing updates fix", Type: "number", Group: g},
+			{Key: "cves", Label: "CVE IDs", Type: "textarea", Group: g, Help: "Vulnerabilities found, from Defender or entered by hand; checked against CISA's Known Exploited Vulnerabilities list"},
 		}
 	case "database":
 		return []Field{
 			{Key: "cloudResourceId", Label: "Cloud resource ID", Type: "text", Group: g},
 			{Key: "endpoint", Label: "Endpoint", Type: "text", Group: g},
 			{Key: "publiclyAccessible", Label: "Publicly accessible", Type: "select", Options: []string{"Yes", "No"}, Group: g},
+			{Key: "cpe", Label: "CPE name", Type: "text", Group: "Security", Help: "The product's CPE name, for vulnerability lookups in the NVD"},
 		}
 	case "dns_record", "cloud_account":
 		return []Field{{Key: "cloudResourceId", Label: "Cloud resource ID", Type: "text", Group: g}}
@@ -358,6 +371,7 @@ const (
 	CollRuns           = "_run"
 	CollConnTests      = "_conn_test"
 	CollIdPs           = "_identity_provider"
+	CollIntel          = "_intel"
 	// CollRelations holds the dependency edges. It is an ordinary collection.
 	CollRelations = "relation"
 )

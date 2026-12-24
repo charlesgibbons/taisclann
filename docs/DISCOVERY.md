@@ -267,7 +267,7 @@ Reads the third-party apps people have granted access to their Google accounts (
 
 Both use an Entra ID app registration with a client secret, as for Entra ID, with **application** permissions and admin consent.
 
-- **Defender for Endpoint** (WindowsDefenderATP API: `Machine.Read.All`, `Software.Read.All`, `Vulnerability.Read.All`) gives **servers** with the updates they are missing (`missingUpdates`, `missingUpdateCves`, `patchStatus`), and the software in use with its known vulnerabilities, exposed devices and whether a public exploit exists. Workstations are left out unless you include them.
+- **Defender for Endpoint** (WindowsDefenderATP API: `Machine.Read.All`, `Software.Read.All`, `Vulnerability.Read.All`) gives **servers** with the updates they are missing (`missingUpdates`, `missingUpdateCves`, `patchStatus`), and the software in use with its known vulnerabilities, exposed devices and whether a public exploit exists, with the CVE IDs for each server and product (`cves`, the newest 400), which [Security data](SECURITY_DATA.md) checks against CISA's list of exploited vulnerabilities. Workstations are left out unless you include them.
 - **Microsoft 365 usage** (Graph: `Reports.Read.All`) gives Exchange Online, OneDrive, SharePoint and Teams (and Viva Engage where used) as **SaaS services**, with active, inactive and licensed users over the period. If the tenant hides user details in reports, the counts are still correct.
 
 ### Microsoft Configuration Manager (SCCM) and Hyper-V or SCVMM

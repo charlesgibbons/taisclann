@@ -69,6 +69,11 @@ Programs authenticate with `Authorization: Bearer tc_…`. A token's permissions
 | PUT/DELETE | `/api/identity-providers/{id}` | settings:manage (`env`: mapping and rules only) |
 | POST | `/api/identity-providers/test` | settings:manage: reads an issuer's discovery document |
 | GET/PUT | `/api/sign-in-policy` | settings:manage: `ssoOnly`, `emergencyUserId` |
+| GET | `/api/intel` | settings:manage: security data feed settings and status |
+| PUT | `/api/intel/settings` | settings:manage (the NVD API key is never returned) |
+| POST | `/api/intel/refresh` | settings:manage: starts a refresh in the background |
+| POST | `/api/intel/import?kind=kev` or `?kind=eol&product=<name>` | settings:manage: a feed's JSON file |
+| GET | `/api/intel/products`, `/api/intel/cpe?q=` | inventory:write: products and CPE search |
 | GET/POST | `/api/users` | users:manage |
 | PUT/DELETE | `/api/users/{id}` | users:manage |
 | POST | `/api/users/{id}/password` | users:manage |

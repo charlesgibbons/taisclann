@@ -13,6 +13,7 @@ import (
 	"github.com/charlesgibbons/taisclann/backend/internal/analysis"
 	"github.com/charlesgibbons/taisclann/backend/internal/auth"
 	"github.com/charlesgibbons/taisclann/backend/internal/graph"
+	"github.com/charlesgibbons/taisclann/backend/internal/intel"
 	"github.com/charlesgibbons/taisclann/backend/internal/model"
 	"github.com/charlesgibbons/taisclann/backend/internal/store"
 )
@@ -609,7 +610,12 @@ func (s *Server) suggestName(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) findings(w http.ResponseWriter, r *http.Request) {
-	f, err := analysis.Hygiene{}.Run(r.Context(), s.Store)
+	snap, err := intel.LoadEnabled(r.Context(), s.Store)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	f, err := analysis.Hygiene{Intel: snap}.Run(r.Context(), s.Store)
 	if err != nil {
 		storeErr(w, err)
 		return
