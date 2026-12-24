@@ -1,7 +1,10 @@
 """Every page in each browser engine (Chromium, Firefox, WebKit) at desktop,
 phone and tablet sizes: it loads without script errors, fits the screen,
 and has no serious accessibility faults (axe-core)."""
+import warnings
+
 import pytest
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 
 import lib
@@ -17,11 +20,26 @@ PAGES = ["/", "/inventory/application", "/inventory/server", "/reports", "/graph
 A11Y_EVERYWHERE = ["/", "/inventory/application", "/admin/sign-in", "/discovery"]
 
 
+RETRIES = []   # navigations that stalled and were tried again, reported at the end
+
+
 def open_page(ctx, path, errors):
-    page = ctx.new_page()
-    page.on("pageerror", lambda e: errors.append(f"{path}: {e}"))
-    page.on("console", lambda m: errors.append(f"{path}: console {m.text}") if m.type == "error" and "favicon" not in m.text else None)
-    page.goto(lib.BASE + path, wait_until="domcontentloaded")
+    # Firefox under Playwright now and then never finishes a navigation to
+    # this server (seen in CI, about one in 300 loads, at random pages). One
+    # stalled load is tried again and noted; a second stall fails the test.
+    for attempt in (1, 2):
+        page = ctx.new_page()
+        page.on("pageerror", lambda e: errors.append(f"{path}: {e}"))
+        page.on("console", lambda m: errors.append(f"{path}: console {m.text}") if m.type == "error" and "favicon" not in m.text else None)
+        try:
+            page.goto(lib.BASE + path, wait_until="domcontentloaded", timeout=20000)
+            break
+        except PlaywrightTimeout:
+            page.close()
+            if attempt == 2:
+                raise
+            RETRIES.append(path)
+            warnings.warn(f"the load of {path} stalled; trying again")
     page.wait_for_load_state("networkidle")
     expect(page.locator("main, .auth-page").first).to_be_visible()
     return page
