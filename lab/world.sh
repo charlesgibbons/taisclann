@@ -12,11 +12,14 @@ $COMPOSE up -d lab-mock lab-steampipe lab-neo4j
 $COMPOSE run --rm lab-world "$STATE"
 
 printf 'Loading the fake Steampipe tables'
-for i in $(seq 1 30); do
-  $COMPOSE exec -T lab-steampipe pg_isready -U steampipe -d steampipe >/dev/null 2>&1 && break
+# Over TCP: while it first initialises, Postgres runs a temporary server on
+# its local socket only, before the steampipe database exists.
+PSQL="$COMPOSE exec -T -e PGPASSWORD=lab-steampipe-password lab-steampipe psql -h 127.0.0.1 -U steampipe -d steampipe"
+for i in $(seq 1 60); do
+  $PSQL -c 'SELECT 1' >/dev/null 2>&1 && break
   printf '.'; sleep 2
 done
-$COMPOSE exec -T lab-steampipe psql -q -v ON_ERROR_STOP=1 -U steampipe -d steampipe -f /lab/run/steampipe.sql
+$PSQL -q -v ON_ERROR_STOP=1 -f /lab/run/steampipe.sql
 echo ' done'
 
 printf 'Loading the Cartography graph'
