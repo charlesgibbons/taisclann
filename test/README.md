@@ -30,7 +30,8 @@ summary on the run's page and keeps `test/results/` as an artifact for 14 days.
 
 `docker-compose.test.yml` starts Taisclann and its mocks sharing one network
 namespace, so the browser, Taisclann and the mocks all use the same
-`localhost` addresses:
+`localhost` addresses. None of them is published on your Mac, so the harness
+can run while your own Taisclann or the lab is up:
 
 | Address | What |
 | --- | --- |
