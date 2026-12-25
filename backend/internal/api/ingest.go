@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -44,7 +45,13 @@ type ingestMatch struct {
 type ingestRelation struct {
 	Type   string `json:"type"`
 	ToType string `json:"toType"`
-	ToKey  string `json:"toKey"`
+	ToKey  string `json:"toKey,omitempty"`
+	// ToMatch, in place of ToKey, points at whatever the identifiers find:
+	// first an approved item from the same source, then a fact sheet. Probes
+	// use it for the servers they connect to: {"field":"ipAddress",...}.
+	ToMatch []ingestMatch `json:"toMatch,omitempty"`
+	// Via says what carries the dependency, such as "5432/tcp".
+	Via string `json:"via,omitempty"`
 }
 
 type ingestItem struct {
@@ -65,6 +72,12 @@ type ingestRequest struct {
 	Types    []string `json:"types"`
 	// Description of the source, shown to reviewers (first run only).
 	SourceName string `json:"sourceName"`
+	// KeyPrefix narrows a complete run to the items whose keys are the
+	// prefix or start with it and a colon: one host of many that share a
+	// source, as probes do.
+	KeyPrefix string `json:"keyPrefix"`
+	// Warnings are the sender's notes about the run (probes only).
+	Warnings []string `json:"warnings"`
 }
 
 type ingestResult struct {
@@ -194,10 +207,19 @@ func (s *Server) ingest(w http.ResponseWriter, r *http.Request) {
 		}
 		s.touchCollector(r.Context(), p.CollectorID, nil)
 	}
+	if p.ProbeID != "" {
+		if err := checkProbeBatch(p, source, req); err != nil {
+			writeErr(w, http.StatusForbidden, err.Error())
+			return
+		}
+	}
 	res, code, err := s.ingestBatch(r.Context(), source, req)
 	if err != nil {
 		writeErr(w, code, err.Error())
 		return
+	}
+	if p.ProbeID != "" {
+		s.touchProbe(r.Context(), p.ProbeID, req, res)
 	}
 	s.audit(r, "ingest", model.CollDiscovered, "", source, nil, map[string]any{
 		"runId": res.RunID, "received": res.Received, "new": res.New, "updated": res.Updated,
@@ -263,10 +285,14 @@ func (s *Server) ingestBatch(ctx context.Context, source string, req ingestReque
 		}
 		rels := []ingestRelation{}
 		for _, rel := range it.Relations {
-			if _, err := s.Store.Get(ctx, model.CollRelationTypes, rel.Type); err != nil || !slices.Contains(known, rel.ToType) || rel.ToKey == "" {
+			if _, err := s.Store.Get(ctx, model.CollRelationTypes, rel.Type); err != nil || !slices.Contains(known, rel.ToType) || (rel.ToKey == "" && !validToMatch(rel.ToMatch)) {
 				addErr("item %d (%s): invalid relation %q to %s", i, it.Key, rel.Type, rel.ToType)
 				continue
 			}
+			if rel.ToKey != "" {
+				rel.ToMatch = nil
+			}
+			rel.Via = truncate(rel.Via, 200)
 			rels = append(rels, rel)
 		}
 		id := recordID(source, it.Type, it.Key)
@@ -362,7 +388,16 @@ func (s *Server) ingestBatch(ctx context.Context, source string, req ingestReque
 
 	var warnings []string
 	if req.Complete && len(req.Types) > 0 {
-		recs, _ := store.ListAll(ctx, s.Store, model.CollDiscovered, store.ListOptions{Filter: map[string]string{"source": source}})
+		all, _ := store.ListAll(ctx, s.Store, model.CollDiscovered, store.ListOptions{Filter: map[string]string{"source": source}})
+		recs := all
+		if req.KeyPrefix != "" {
+			recs = nil
+			for _, rec := range all {
+				if k := str(rec.Data["key"]); k == req.KeyPrefix || strings.HasPrefix(k, req.KeyPrefix+":") {
+					recs = append(recs, rec)
+				}
+			}
+		}
 		// Guard against a broken run (an API change, a lost permission)
 		// flagging the whole estate as missing: compare with the last
 		// complete run, per type.
@@ -373,6 +408,10 @@ func (s *Server) ingestBatch(ctx context.Context, source string, req ingestReque
 			}
 		}
 		prev, _ := src.Data["lastCompleteCounts"].(map[string]any)
+		scopes, _ := src.Data["scopeCounts"].(map[string]any)
+		if req.KeyPrefix != "" {
+			prev, _ = scopes[req.KeyPrefix].(map[string]any)
+		}
 		counts := map[string]any{}
 		for k, v := range prev {
 			counts[k] = v
@@ -396,7 +435,15 @@ func (s *Server) ingestBatch(ctx context.Context, source string, req ingestReque
 			for _, t := range req.Types {
 				counts[t] = float64(seenNow[t])
 			}
-			src.Data["lastCompleteCounts"] = counts
+			if req.KeyPrefix != "" {
+				if scopes == nil {
+					scopes = map[string]any{}
+				}
+				scopes[req.KeyPrefix] = counts
+				src.Data["scopeCounts"] = scopes
+			} else {
+				src.Data["lastCompleteCounts"] = counts
+			}
 		}
 		for _, rec := range recs {
 			// Seen in this request or an earlier batch of the same run.
@@ -419,6 +466,17 @@ func (s *Server) ingestBatch(ctx context.Context, source string, req ingestReque
 		if cur, err2 := s.Store.Get(ctx, model.CollSources, source); err2 == nil {
 			for _, k := range []string{"lastRunAt", "lastRunId", "lastResult", "lastCompleteCounts"} {
 				cur.Data[k] = src.Data[k]
+			}
+			// Other hosts' counts may have changed meanwhile: keep them.
+			if mine, ok := src.Data["scopeCounts"].(map[string]any); ok && req.KeyPrefix != "" {
+				theirs, _ := cur.Data["scopeCounts"].(map[string]any)
+				if theirs == nil {
+					theirs = map[string]any{}
+				}
+				if c, ok := mine[req.KeyPrefix]; ok {
+					theirs[req.KeyPrefix] = c
+				}
+				cur.Data["scopeCounts"] = theirs
 			}
 			_, _ = s.Store.Update(ctx, model.CollSources, source, cur.Data, 0, actor)
 		}
@@ -601,6 +659,40 @@ func cloneMap(m map[string]any) map[string]any {
 }
 
 // resolveRelations creates relations between approved records of a source.
+func validToMatch(ms []ingestMatch) bool {
+	if len(ms) == 0 || len(ms) > 3 {
+		return false
+	}
+	for _, m := range ms {
+		if !store.ValidField(m.Field) || strings.TrimSpace(m.Value) == "" || len(m.Value) > 300 {
+			return false
+		}
+	}
+	return true
+}
+
+// listValues reads a field as one or more values: "10.0.0.5, 10.1.0.5".
+func listValues(v any) []string {
+	switch t := v.(type) {
+	case string:
+		var out []string
+		for _, f := range strings.FieldsFunc(t, func(r rune) bool { return r == ',' || r == ';' || r == '\n' || r == ' ' }) {
+			out = append(out, strings.ToLower(f))
+		}
+		return out
+	case []any:
+		var out []string
+		for _, x := range t {
+			out = append(out, strings.ToLower(str(x)))
+		}
+		return out
+	case float64:
+		return []string{strconv.FormatFloat(t, 'f', -1, 64)}
+	}
+	return nil
+}
+
+// resolveRelations creates relations whose two ends are approved fact sheets.
 func (s *Server) resolveRelations(ctx context.Context, source, actor string) int {
 	recs, err := store.ListAll(ctx, s.Store, model.CollDiscovered, store.ListOptions{Filter: map[string]string{"source": source, "status": "approved"}})
 	if err != nil {
@@ -610,17 +702,80 @@ func (s *Server) resolveRelations(ctx context.Context, source, actor string) int
 	for _, r := range recs {
 		byID[r.ID] = r
 	}
+	// Approved items by type, field and value, for toMatch.
+	type fk struct{ typ, field, value string }
+	var byField map[fk]string // -> fact sheet ID, or "" when ambiguous
+	index := func() {
+		byField = map[fk]string{}
+		for _, r := range recs {
+			fs, typ := str(r.Data["factSheetId"]), str(r.Data["type"])
+			data, _ := r.Data["data"].(map[string]any)
+			for f, v := range data {
+				vals := listValues(v)
+				if f == "ipAddress" {
+					vals = append(vals, listValues(data["ipAddresses"])...)
+				}
+				for _, val := range vals {
+					k := fk{typ, f, val}
+					if prev, ok := byField[k]; ok && prev != fs {
+						byField[k] = ""
+					} else {
+						byField[k] = fs
+					}
+				}
+			}
+		}
+	}
+	lookup := map[fk]string{}
+	matchTarget := func(toType string, ms []ingestMatch) string {
+		if byField == nil {
+			index()
+		}
+		for _, m := range ms {
+			k := fk{toType, m.Field, strings.ToLower(strings.TrimSpace(m.Value))}
+			if fs, ok := byField[k]; ok {
+				if fs != "" {
+					return fs
+				}
+				continue // more than one item has it
+			}
+			if fs, ok := lookup[k]; ok {
+				if fs != "" {
+					return fs
+				}
+				continue
+			}
+			docs, total, err := s.Store.List(ctx, toType, store.ListOptions{Filter: map[string]string{m.Field: strings.TrimSpace(m.Value)}, Limit: 2})
+			if err == nil && total == 1 {
+				lookup[k] = docs[0].ID
+				return docs[0].ID
+			}
+			lookup[k] = ""
+		}
+		return ""
+	}
 	created := 0
 	for _, r := range recs {
 		rels, _ := r.Data["relations"].([]any)
 		for _, x := range rels {
 			m, _ := x.(map[string]any)
-			target, ok := byID[recordID(source, str(m["toType"]), str(m["toKey"]))]
-			if !ok {
-				continue // the other end is not approved yet
-			}
 			fromType, from := str(r.Data["type"]), str(r.Data["factSheetId"])
-			toType, to := str(target.Data["type"]), str(target.Data["factSheetId"])
+			toType, to := str(m["toType"]), ""
+			inferred := false
+			if key := str(m["toKey"]); key != "" {
+				target, ok := byID[recordID(source, toType, key)]
+				if !ok {
+					continue // the other end is not approved yet
+				}
+				toType, to = str(target.Data["type"]), str(target.Data["factSheetId"])
+			} else {
+				var ms []ingestMatch
+				_ = remarshal(m["toMatch"], &ms)
+				if !validToMatch(ms) {
+					continue
+				}
+				to, inferred = matchTarget(toType, ms), true
+			}
 			if from == "" || to == "" || (fromType == toType && from == to) {
 				continue
 			}
@@ -629,10 +784,17 @@ func (s *Server) resolveRelations(ctx context.Context, source, actor string) int
 			if len(dup) > 0 {
 				continue
 			}
-			if _, err := s.Store.Create(ctx, model.CollRelations, "", map[string]any{
+			rel := map[string]any{
 				"fromType": fromType, "from": from, "toType": toType, "to": to, "type": str(m["type"]),
 				"source": source, "discovered": true,
-			}, actor); err == nil {
+			}
+			if v := str(m["via"]); v != "" {
+				rel["via"] = v
+			}
+			if inferred {
+				rel["inferred"] = true
+			}
+			if _, err := s.Store.Create(ctx, model.CollRelations, "", rel, actor); err == nil {
 				created++
 			}
 		}

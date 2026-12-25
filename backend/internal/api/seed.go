@@ -146,6 +146,7 @@ var migrations = []migration{
 	{"2027-01-software-fields", addDiscoveryFields},
 	{"2027-01-clusters-repositories", addDefaults([]string{"cluster", "repository"}, []string{"builds", "member_of"})},
 	{"2027-01-security-fields", addDiscoveryFields},
+	{"2027-01-probe-fields", addDiscoveryFields},
 }
 
 func addDiscoveryFields(ctx context.Context, s store.Store) error {

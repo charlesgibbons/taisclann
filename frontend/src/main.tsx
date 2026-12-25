@@ -15,6 +15,7 @@ import DiscoveredItem from './pages/DiscoveredItem'
 import Connections, { ConnectionDetail } from './pages/Connections'
 import ConnectWizard from './pages/ConnectWizard'
 import Collectors from './pages/admin/Collectors'
+import Probes from './pages/admin/Probes'
 import Tokens from './pages/admin/Tokens'
 import Environments from './pages/Environments'
 import AddHub from './pages/AddHub'
@@ -74,6 +75,7 @@ function App() {
           <Route path="discovery/connections/:name" element={<Need perm="ingest:review"><ConnectionDetail /></Need>} />
           <Route path="discovery/connect/:adapter" element={<Need perm="ingest:review"><ConnectWizard /></Need>} />
           <Route path="admin/collectors" element={<Need perm="ingest:review"><Collectors /></Need>} />
+          <Route path="admin/probes" element={<Need perm="ingest:review"><Probes /></Need>} />
           <Route path="admin/tokens" element={<Need perm="tokens:manage"><Tokens /></Need>} />
           <Route path="environments" element={<Environments />} />
           <Route path="add" element={<AddHub />} />

@@ -43,16 +43,18 @@ type OIDC struct {
 func (o OIDC) Enabled() bool { return o.Issuer != "" && o.ClientID != "" }
 
 type Config struct {
-	Addr          string
-	PublicURL     string
-	DataDir       string
-	StoreEngine   string // "duckdb" (default) or "memory" (tests/demos only)
-	DBKey         string
-	ExtensionDir  string
-	TLSMode       TLSMode
-	TLSCert       string
-	TLSKey        string
-	StaticDir     string
+	Addr         string
+	PublicURL    string
+	DataDir      string
+	StoreEngine  string // "duckdb" (default) or "memory" (tests/demos only)
+	DBKey        string
+	ExtensionDir string
+	TLSMode      TLSMode
+	TLSCert      string
+	TLSKey       string
+	StaticDir    string
+	// ProbeDir holds the probe's builds, served for download.
+	ProbeDir      string
 	SessionTTL    time.Duration
 	SessionIdle   time.Duration
 	OIDC          OIDC
@@ -108,6 +110,7 @@ func Load() (Config, error) {
 		TLSCert:       mustGet(&errs, "TLS_CERT", ""),
 		TLSKey:        mustGet(&errs, "TLS_KEY", ""),
 		StaticDir:     mustGet(&errs, "STATIC_DIR", ""),
+		ProbeDir:      mustGet(&errs, "PROBE_BUILDS", ""),
 		SessionTTL:    duration(&errs, "SESSION_TTL", "12h"),
 		SessionIdle:   duration(&errs, "SESSION_IDLE", "1h"),
 		TrustProxyHdr: mustGet(&errs, "TRUST_PROXY_HEADERS", "false") == "true",

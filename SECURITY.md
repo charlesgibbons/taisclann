@@ -59,6 +59,13 @@ Account recovery has no email or web route, so it cannot be abused remotely. An 
 - Adapters use read-only access: Steampipe queries run in read-only transactions with a timeout; the REST adapter allows only GET and POST, refuses to follow pagination to another host and requires HTTPS unless explicitly allowed for a test system.
 - Standalone collectors read secrets from files. Keep them apart from Taisclann's own `secrets/` folder, which holds the database key.
 
+## Probes
+
+- A probe enrols with an enrolment key's code. The key expires (at most a year), can be limited to a number of hosts and revoked, and Taisclann stores only its secret's SHA-256 hash. Failed enrolments and sign-ins are rate-limited per address.
+- Each host makes its own Ed25519 key and signs a fresh challenge for a 15-minute token. The token can only send items whose keys start with its own host's ID, to its key's source, and cannot read anything. Its reports go through the review queue like any other source.
+- The probe and its installer are served without sign-in (they hold no secret), rate-limited per address; the installer and the probe pin Taisclann's certificate when it is self-signed.
+- The probe only reads, opens no port, and sends no user names, file contents, command lines or environment variables. See [docs/PROBE.md](docs/PROBE.md).
+
 ## Authorisation
 
 - Every API endpoint checks a named permission on the server. The interface hides what you cannot do, but it is not the enforcement point.

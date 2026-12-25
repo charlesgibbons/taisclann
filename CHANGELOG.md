@@ -2,6 +2,37 @@
 
 Notable changes to Taisclann. Versions follow [semantic versioning](https://semver.org); until 1.0, a minor version (0.x) can include changes that need action when upgrading, and its notes say what.
 
+## [0.3.3] - 2026-12-25
+
+### A probe for servers
+
+- **`taisclann-probe`**, one file for Linux, Windows and macOS (x86-64 and ARM64), reports what only the server can see. See [docs/PROBE.md](docs/PROBE.md).
+  - **The host:** addresses, operating system and version, kernel or build, CPU, memory, serial number, physical or virtual, last start.
+  - **Services and ports:** the running services, and each listening TCP port with the process behind it.
+  - **Dependencies:** outbound connections to other servers become dependencies on them, labelled with the ports and marked as inferred.
+  - **Databases:** the database engines it sees listening become databases that run on the server.
+  - **Software:** from dpkg, rpm and apk; Windows' installed programs; macOS applications and Homebrew.
+  - **Patch state:** updates and security updates waiting, the CVEs they fix (dnf, yum, zypper, Windows Update), the last update and whether a restart is needed.
+- **It only reads.** It opens no port, needs no agent framework, and runs every few hours from a systemd timer (hardened), cron, a launch daemon or a scheduled task that it installs itself.
+- **Administration → Probes:** enrolment keys (expiry, a host limit, revoke), each host's status, last run and notes, disable or remove, and the builds for each platform. Installing is one command on Linux and macOS (`curl … /api/probe/install.sh | sudo … sh`, pinned to Taisclann's certificate), and one on Windows.
+- **Each host has its own key**, and its token can only send that host's items to its own source. Host IDs are hashes of the machine identifier, and a cloned machine refuses to send until it is enrolled again.
+- Everything goes through the **review queue**, as every source does.
+
+### New findings
+
+- **Sensitive service listening on every network:** Remote Desktop, SMB, databases, Redis, Elasticsearch, Docker's API, VNC and others.
+- **Restart needed to finish updating.**
+- **Installed software past or near its end of life** (endoflife.date).
+- **Installed programs with published vulnerabilities** (the NVD), for programs Taisclann can name exactly.
+- CVEs from installed software and from missing updates now count towards **Vulnerability being exploited in the wild**.
+- Linux distributions' own packages are left to the distribution's security updates. Distributions backport fixes without changing version numbers, so looking them up in the NVD would report vulnerabilities that are not there.
+
+### Ingest API
+
+- Relations can point at their other end by identifiers (`toMatch`, such as an IP address) instead of a key, and carry `via`.
+- `keyPrefix` narrows a complete run to one sender's items within a shared source.
+- New server fields, in the Discovery group: updates available, restart needed, update tool, last started, fully qualified name, all IP addresses, kernel, architecture, listening ports, outbound connections, running services, installed software, programs installed and probe version. Databases gain Last seen.
+
 ## [0.3.2] - 2026-12-25
 
 ### Import your own spreadsheets

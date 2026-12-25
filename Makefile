@@ -60,6 +60,14 @@ test-pester: ## Harness: the PowerShell export scripts with mocked cmdlets
 test-upgrade: ## Harness: upgrade from the previous release, restart, backup and restore
 	test/run.sh upgrade
 
+probe: ## Build the probe for Linux, Windows and macOS into dist/probe, in a container
+	docker run --rm -v "$(CURDIR)/backend:/src" -v "$(CURDIR)/dist/probe:/out" -w /src golang:1-bookworm sh -c \
+	  'for t in linux/amd64 linux/arm64 windows/amd64 windows/arm64 darwin/amd64 darwin/arm64; do \
+	     os=$${t%/*}; arch=$${t#*/}; ext=""; [ "$$os" = windows ] && ext=.exe; \
+	     CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "-s -w" -o /out/taisclann-probe-$$os-$$arch$$ext ./cmd/taisclann-probe || exit 1; \
+	   done'
+	@ls -la dist/probe
+
 lock: ## Write backend/go.sum (commit it for reproducible builds)
 	docker run --rm -v "$(CURDIR)/backend:/src" -w /src $(GO_IMAGE) go mod tidy
 

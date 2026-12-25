@@ -64,6 +64,10 @@ Add one collector for each network that holds sources: usually one beside Taiscl
 
 Passwords, tokens and client secrets typed into the wizard are encrypted **in your browser** to the collector that will use them (ECIES on P-256 with HKDF-SHA256 and AES-256-GCM, bound to the connection and field). Taisclann stores only the sealed value and cannot open it; neither can its database, backups or administrators. Only the collector can. The connection page shows only which secrets are set.
 
+## Probes on servers
+
+Collectors read other systems' APIs. To report what only a server itself can see (its services, listening ports, the servers it talks to, installed software and updates) run the **probe** on it. It runs on Linux, Windows and macOS, only reads, and sends each host for review like any other source. Make an enrolment key under **Administration → Probes** and run the command it gives. See [PROBE.md](PROBE.md).
+
 ## Setting up a connection
 
 **Discovery → Connect a source** shows every adapter. The wizard then takes six steps:
@@ -430,6 +434,8 @@ Content-Type: application/json
 - `source` and `key` identify an item across runs. Keep keys stable.
 - `match` lists identifiers in order of strength. The first one that matches exactly one fact sheet becomes the proposed link.
 - `relations` point to other items from the same source by `toType` and `toKey`.
+- A relation can name its other end by identifiers instead of a key: `{"type": "depends_on", "toType": "server", "toMatch": [{"field": "ipAddress", "value": "10.0.0.6"}], "via": "5432/tcp"}`. The first approved item from the same source with that value is used (for `ipAddress`, `ipAddresses` counts too), and failing that a fact sheet with exactly that value. Such relations are marked as inferred. `via` is kept on the relation.
+- `keyPrefix` with `complete` makes the run complete for the items whose keys are the prefix or start with it and a colon, so many senders can share a source without flagging each other's items as missing. Probes use it, one host each.
 - Send at most 5,000 items per request. Split bigger runs into batches with the same `runId`, and set `complete` and `types` on the last batch only.
 
 The response reports `new`, `updated`, `unchanged`, `conflicts`, `relations`, `missing` and any per-item `errors`.

@@ -51,6 +51,7 @@ with Chromium, Firefox and WebKit, axe-core).
 | Single sign-on in a real browser: several providers, group-to-role mapping, MFA (amr and acr), linking by email, disabled users, SSO-only with the emergency administrator | `harness/test_sso.py` | T17–T19, T21–T24 |
 | Discovery through the collector agent against WireMock: paging, 429 and 503 with Retry-After, 500s, 401, HTML instead of JSON, slow answers, dropped connections, odd rows, APIs that ignore paging | `harness/test_connectors.py` | T37, T39, T41, T54, T66 |
 | Importing a spreadsheet in three browsers: an Excel workbook with a title above its table, columns mapped (fields, new fields, a relationship, values), the preview, the review queue, and the columns recognised next time | `harness/test_import.py` | T99 |
+| The probe on Linux: the installer fetched with curl pinned to Taisclann's certificate (a wrong pin refused), enrolment, a report, a second run from the installed copy, the host in the review queue, and a revoked key refused | `harness/test_probe.py` | T102 |
 | No secrets in API answers, exports or logs; logs are JSON | `harness/test_zz_secrets.py` | T33, T74, T77 |
 | Image vulnerabilities, a ZAP baseline scan, committed secrets | `run.sh` (security) | T72 (baseline only), T73, T74 |
 | The SCCM and Hyper-V/SCVMM scripts with every cmdlet mocked, then the Go adapters reading their files | `powershell/Exports.Tests.ps1` | T60, T61 |

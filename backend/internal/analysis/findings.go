@@ -323,7 +323,24 @@ func (h Hygiene) security(all map[string][]store.Doc, now time.Time, add addFunc
 			if cves > 0 {
 				detail += fmt.Sprintf(", which between them fix %.0f vulnerabilities", cves)
 			}
-			add("server-missing-updates", sev, "server", d, "Security updates missing", detail+" (Defender for Endpoint).")
+			from := "Defender for Endpoint"
+			if m := str(d.Data["updateManager"]); m != "" {
+				from = "the probe, from " + updateTool(m)
+			}
+			add("server-missing-updates", sev, "server", d, "Security updates missing", detail+" ("+from+").")
+		}
+		if str(d.Data["rebootRequired"]) == "Yes" {
+			add("server-restart-needed", Low, "server", d, "Restart needed to finish updating",
+				"Updates are installed but the old code stays in use until the server restarts. Plan a restart.")
+		}
+		if exposed, high := exposedServices(d); len(exposed) > 0 {
+			sev := Medium
+			if high || str(d.Data["publicIp"]) != "" {
+				sev = High
+			}
+			add("server-exposed-service", sev, "server", d, "Sensitive service listening on every network",
+				fmt.Sprintf("%s. Check a firewall limits who can connect, or bind %s to the addresses that need it.",
+					strings.Join(exposed, "; "), map[bool]string{true: "them", false: "it"}[len(exposed) > 1]))
 		}
 		if t, ok := date(d.Data["lastPatched"]); ok {
 			age := int(now.Sub(t).Hours() / 24)
@@ -370,6 +387,15 @@ func (h Hygiene) security(all map[string][]store.Doc, now time.Time, add addFunc
 				if m, ok := cpeMatch(t, d); ok {
 					for _, c := range snap.NVD[m] {
 						ids = append(ids, c.ID)
+					}
+				}
+				if t == "server" {
+					for _, sw := range intel.ParseSoftware(d.Data["software"]) {
+						if m, ok := intel.SoftwareMatch(sw); ok {
+							for _, c := range snap.NVD[m] {
+								ids = append(ids, c.ID)
+							}
+						}
 					}
 				}
 				var hits []string
@@ -466,6 +492,140 @@ func (h Hygiene) security(all map[string][]store.Doc, now time.Time, add addFunc
 			}
 		}
 	}
+
+	// Software the probe found installed on servers (not the Linux
+	// distribution's own packages, which its security updates cover).
+	for _, d := range all["server"] {
+		sws := intel.ParseSoftware(d.Data["software"])
+		if len(sws) == 0 {
+			continue
+		}
+		var ended, soon []string
+		type vuln struct {
+			name  string
+			count int
+			top   intel.CVE
+		}
+		var vulns []vuln
+		seenP, seenM := map[string]bool{}, map[string]bool{}
+		for _, sw := range sws {
+			if len(snap.EOL) > 0 {
+				if p, ok := intel.SoftwareProduct(sw); ok && !seenP[p.Slug+p.Cycle] {
+					seenP[p.Slug+p.Cycle] = true
+					if c, ok := snap.Lookup(p); ok {
+						end, hasDate := c.EndOfLife()
+						switch {
+						case hasDate && !end.After(now), !hasDate && c.Ended:
+							ended = append(ended, p.Display())
+						case hasDate && end.Before(now.AddDate(0, 0, 180)):
+							soon = append(soon, fmt.Sprintf("%s (%s)", p.Display(), day(end)))
+						}
+					}
+				}
+			}
+			if m, ok := intel.SoftwareMatch(sw); ok && !seenM[m] {
+				seenM[m] = true
+				if cves := snap.NVD[m]; len(cves) > 0 {
+					vulns = append(vulns, vuln{sw.Name + " " + sw.Version, len(cves), cves[0]})
+				}
+			}
+		}
+		if len(ended) > 0 {
+			add("software-eol-ended", High, "server", d, "Installed software past its end of life",
+				fmt.Sprintf("No longer getting security updates (endoflife.date): %s. Upgrade or remove it.", strings.Join(ended, ", ")))
+		}
+		if len(soon) > 0 {
+			add("software-eol-soon", Medium, "server", d, "Installed software reaching end of life within six months",
+				fmt.Sprintf("Security updates stop soon (endoflife.date): %s. Plan the upgrade.", strings.Join(soon, ", ")))
+		}
+		if len(vulns) > 0 {
+			sort.Slice(vulns, func(a, b int) bool { return vulns[a].top.Score > vulns[b].top.Score })
+			sev := Low
+			switch {
+			case vulns[0].top.Score >= 9:
+				sev = High
+			case vulns[0].top.Score >= 7:
+				sev = Medium
+			}
+			var parts []string
+			for i, v := range vulns {
+				if i == 5 {
+					parts = append(parts, fmt.Sprintf("and %d more", len(vulns)-5))
+					break
+				}
+				parts = append(parts, fmt.Sprintf("%s: %d, worst %s (CVSS %.1f)", v.name, v.count, v.top.ID, v.top.Score))
+			}
+			add("software-published-vulnerabilities", sev, "server", d, fmt.Sprintf("%d installed programs with published vulnerabilities", len(vulns)),
+				"The NVD lists vulnerabilities in these versions. "+strings.Join(parts, "; ")+". Update them.")
+		}
+	}
+}
+
+func updateTool(m string) string {
+	switch m {
+	case "windows-update":
+		return "Windows Update"
+	case "softwareupdate":
+		return "macOS Software Update"
+	}
+	return m
+}
+
+// Services that should not be reachable from every network. The "high"
+// ones answer without a password by default, or give control of the host.
+var riskyPorts = map[int]struct {
+	name string
+	high bool
+}{
+	21: {"FTP", false}, 23: {"Telnet", true}, 135: {"Windows RPC", false}, 139: {"NetBIOS", false}, 445: {"SMB file sharing", false},
+	1433: {"SQL Server", false}, 1521: {"Oracle Database", false}, 2375: {"Docker API without TLS", true}, 2379: {"etcd", true},
+	3306: {"MySQL or MariaDB", false}, 3389: {"Remote Desktop", false}, 5432: {"PostgreSQL", false}, 5900: {"VNC", true},
+	5984: {"CouchDB", true}, 6379: {"Redis", true}, 9200: {"Elasticsearch", true}, 11211: {"Memcached", true},
+	27017: {"MongoDB", true}, 10250: {"Kubernetes kubelet", true}, 8086: {"InfluxDB", false}, 5672: {"RabbitMQ", false},
+	9092: {"Kafka", false},
+}
+
+// exposedServices reads the probe's listening ports and names the risky
+// ones bound to every interface or a routable address.
+func exposedServices(d store.Doc) ([]string, bool) {
+	text := str(d.Data["listeningPorts"])
+	if text == "" {
+		return nil, false
+	}
+	seen := map[int]bool{}
+	var out []string
+	high := false
+	for _, line := range strings.Split(text, "\n") {
+		f := strings.Fields(line)
+		if len(f) < 2 {
+			continue
+		}
+		var port int
+		if _, err := fmt.Sscanf(f[0], "%d/tcp", &port); err != nil {
+			continue
+		}
+		addr := strings.Trim(f[1], "[]")
+		if strings.HasPrefix(addr, "127.") || addr == "::1" || seen[port] {
+			continue
+		}
+		r, ok := riskyPorts[port]
+		if !ok {
+			continue
+		}
+		seen[port] = true
+		high = high || r.high
+		where := "on every interface"
+		if addr != "0.0.0.0" && addr != "::" && addr != "*" {
+			where = "on " + addr
+		}
+		proc := ""
+		if len(f) > 2 {
+			proc = " (" + strings.Join(f[2:], " ") + ")"
+		}
+		out = append(out, fmt.Sprintf("%s listens on port %d %s%s", r.name, port, where, proc))
+	}
+	sort.Strings(out)
+	return out, high
 }
 
 // cpeMatch is the CPE an item is looked up by in the NVD.
@@ -496,6 +656,16 @@ func IntelNeeds(ctx context.Context, s store.Store) (products, cpes []string, er
 			}
 			if m, ok := cpeMatch(t, d); ok {
 				cs[m] = true
+			}
+			if t == "server" {
+				for _, sw := range intel.ParseSoftware(d.Data["software"]) {
+					if p, ok := intel.SoftwareProduct(sw); ok {
+						ps[p.Slug] = true
+					}
+					if m, ok := intel.SoftwareMatch(sw); ok {
+						cs[m] = true
+					}
+				}
 			}
 		}
 	}

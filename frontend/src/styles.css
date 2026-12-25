@@ -504,3 +504,7 @@ pre.code.code-long { max-height: 22rem; overflow: auto; }
 .import-map select { min-width: 190px; }
 .import-map .sample { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .form-col.tight { gap: 6px; }
+
+/* Probes */
+ul.notes { margin: 4px 0 0; padding-left: 18px; color: var(--muted); max-width: 420px; overflow-wrap: anywhere; }
+ul.downloads { list-style: none; padding: 0; margin: 0 0 8px; display: flex; flex-wrap: wrap; gap: 8px 20px; }

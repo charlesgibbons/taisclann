@@ -9,7 +9,7 @@ import lib
 pytestmark = [pytest.mark.browser]
 
 PAGES = ["/", "/inventory/application", "/inventory/server", "/reports", "/graph", "/environments", "/findings", "/add",
-         "/discovery", "/discovery/setup", "/discovery/connections", "/admin/collectors", "/admin/tokens", "/export",
+         "/discovery", "/discovery/setup", "/discovery/connections", "/admin/collectors", "/admin/probes", "/admin/tokens", "/export",
          "/import", "/import/spreadsheet", "/account", "/admin/users", "/admin/roles", "/admin/metamodel", "/admin/audit", "/admin/settings",
          "/admin/sign-in", "/admin/security-data"]
 

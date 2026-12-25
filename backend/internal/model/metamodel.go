@@ -93,15 +93,30 @@ func DiscoveryFields(typ string) []Field {
 			{Key: "cloudState", Label: "Cloud state", Type: "text", Group: g},
 			{Key: "lastPatched", Label: "Last patched", Type: "date", Group: g},
 			{Key: "lastSeen", Label: "Last seen", Type: "date", Group: g},
-			{Key: "missingUpdates", Label: "Missing security updates", Type: "number", Group: g, Help: "From Defender for Endpoint"},
+			{Key: "missingUpdates", Label: "Missing security updates", Type: "number", Group: g, Help: "From Defender for Endpoint or the Taisclann probe"},
 			{Key: "missingUpdateCves", Label: "Vulnerabilities the missing updates fix", Type: "number", Group: g},
-			{Key: "cves", Label: "CVE IDs", Type: "textarea", Group: g, Help: "Vulnerabilities found, from Defender or entered by hand; checked against CISA's Known Exploited Vulnerabilities list"},
+			{Key: "cves", Label: "CVE IDs", Type: "textarea", Group: g, Help: "Vulnerabilities found, from Defender or the probe, or entered by hand; checked against CISA's Known Exploited Vulnerabilities list"},
+			{Key: "pendingUpdates", Label: "Updates available", Type: "number", Group: g, Help: "All updates waiting to be installed, security or not (probe)"},
+			{Key: "rebootRequired", Label: "Restart needed", Type: "select", Options: []string{"Yes", "No"}, Group: g, Help: "Updates are installed but not in use until the server restarts (probe)"},
+			{Key: "updateManager", Label: "Update tool", Type: "text", Group: g},
+			{Key: "lastBoot", Label: "Last started", Type: "date", Group: g},
+			{Key: "fqdn", Label: "Fully qualified name", Type: "text", Group: g},
+			{Key: "ipAddresses", Label: "All IP addresses", Type: "text", Group: g},
+			{Key: "kernel", Label: "Kernel / build", Type: "text", Group: g},
+			{Key: "architecture", Label: "Architecture", Type: "text", Group: g},
+			{Key: "listeningPorts", Label: "Listening ports", Type: "textarea", Group: g, Help: "One per line: port, address it listens on, process (probe)"},
+			{Key: "outboundConnections", Label: "Outbound connections", Type: "textarea", Group: g, Help: "Addresses this server connects to, one per line (probe)"},
+			{Key: "services", Label: "Running services", Type: "textarea", Group: g},
+			{Key: "software", Label: "Installed software", Type: "textarea", Group: g, Help: "One per line: name | version | where it came from (probe)"},
+			{Key: "softwareCount", Label: "Programs installed", Type: "number", Group: g},
+			{Key: "probeVersion", Label: "Probe version", Type: "text", Group: g},
 		}
 	case "database":
 		return []Field{
 			{Key: "cloudResourceId", Label: "Cloud resource ID", Type: "text", Group: g},
 			{Key: "endpoint", Label: "Endpoint", Type: "text", Group: g},
 			{Key: "publiclyAccessible", Label: "Publicly accessible", Type: "select", Options: []string{"Yes", "No"}, Group: g},
+			{Key: "lastSeen", Label: "Last seen", Type: "date", Group: g},
 			{Key: "cpe", Label: "CPE name", Type: "text", Group: "Security", Help: "The product's CPE name, for vulnerability lookups in the NVD"},
 		}
 	case "dns_record", "cloud_account":
@@ -372,6 +387,8 @@ const (
 	CollConnTests      = "_conn_test"
 	CollIdPs           = "_identity_provider"
 	CollIntel          = "_intel"
+	CollProbes         = "_probe"
+	CollProbeKeys      = "_probe_key"
 	// CollRelations holds the dependency edges. It is an ordinary collection.
 	CollRelations = "relation"
 )

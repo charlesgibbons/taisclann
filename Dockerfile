@@ -28,6 +28,13 @@ RUN go vet ./... && go build -trimpath \
       -o /out/taisclann ./cmd/taisclann \
  && go build -trimpath -ldflags "-s -w -X github.com/charlesgibbons/taisclann/backend/internal/collector.Version=${VERSION}" \
       -o /out/taisclann-collector ./cmd/taisclann-collector
+# The probe, for every platform it runs on, served to hosts from Taisclann.
+RUN for t in linux/amd64 linux/arm64 windows/amd64 windows/arm64 darwin/amd64 darwin/arm64; do \
+      os=${t%/*}; arch=${t#*/}; ext=""; [ "$os" = windows ] && ext=.exe; \
+      CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
+        -ldflags "-s -w -X github.com/charlesgibbons/taisclann/backend/internal/probe.Version=${VERSION}" \
+        -o /out/probe/taisclann-probe-$os-$arch$ext ./cmd/taisclann-probe || exit 1; \
+    done
 # Install the DuckDB httpfs extension (OpenSSL-backed encryption) into the image.
 RUN TAISCLANN_DUCKDB_EXTENSION_DIR=/out/duckdb-extensions /out/taisclann install-extensions
 # Run the test suite, including the encrypted DuckDB store, as part of the build.
@@ -51,11 +58,13 @@ RUN apt-get update \
  && chown 65532:65532 /data && chmod 700 /data
 COPY --from=api /out/taisclann /usr/local/bin/taisclann
 COPY --from=api /out/taisclann-collector /usr/local/bin/taisclann-collector
+COPY --from=api /out/probe /opt/taisclann/probe
 COPY --from=api /out/duckdb-extensions /opt/taisclann/duckdb-extensions
 COPY --from=web /src/frontend/dist /opt/taisclann/web
 ENV TAISCLANN_ADDR=:8443 \
     TAISCLANN_DATA_DIR=/data \
     TAISCLANN_STATIC_DIR=/opt/taisclann/web \
+    TAISCLANN_PROBE_BUILDS=/opt/taisclann/probe \
     TAISCLANN_DUCKDB_EXTENSION_DIR=/opt/taisclann/duckdb-extensions \
     TAISCLANN_TLS_MODE=self-signed
 USER 65532:65532

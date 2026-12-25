@@ -98,6 +98,30 @@ Collectors use their own endpoints. `join`, `challenge` and `token` are public a
 | POST | `/api/collector/tests/{id}` | Report a connection test's checks and sample |
 | POST | `/api/ingest/{source}` | Send items, only for this collector's connections |
 
+## Probes
+
+Administrators (`collectors:manage`) manage enrolment keys and probes; reviewers (`ingest:review`) can list them.
+
+| Method and path | What it does |
+| --- | --- |
+| `GET /api/probes` | Probes (host, status, last run, notes), enrolment keys, and the probe builds this server can hand out |
+| `POST /api/probe-keys` | `{name, source, days, maxHosts}` makes an enrolment key; the answer has the `code` (shown once) and `curlPin`, the certificate pin in curl's `--pinnedpubkey` form |
+| `POST /api/probe-keys/{id}/revoke` | Stops new enrolments with the key |
+| `PUT /api/probes/{id}` | `{disabled: true}` cuts a probe off at once; `false` lets it back |
+| `DELETE /api/probes/{id}` | Forgets a probe (what it reported stays) |
+
+Called by the probe itself, without signing in, and rate-limited per address:
+
+| Method and path | What it does |
+| --- | --- |
+| `POST /api/probe/enrol` | `{code, hostId, hostname, os, version, publicKey}`: enrols a host with its Ed25519 public key; returns `{probeId, source}` |
+| `POST /api/probe/challenge` | `{probeId}`: a nonce to sign |
+| `POST /api/probe/token` | `{probeId, nonce, signature}`: a 15-minute `tcpt_` token that can only `POST /api/ingest/{its source}` with items under `host:<its host ID>` |
+| `GET /api/probe/download/{os}/{arch}` | A probe build (`linux`, `windows`, `darwin`; `amd64`, `arm64`) |
+| `GET /api/probe/install.sh` | The Linux and macOS installer, for this server's address and certificate pin |
+
+See [PROBE.md](PROBE.md).
+
 ## SCIM
 
 `/scim/v2/*` is reserved for SCIM 2.0 provisioning (RFC 7643/7644) and currently returns `501 Not Implemented`. User documents already carry `externalId`, `status` (active/disabled) and `email`, ready for it.

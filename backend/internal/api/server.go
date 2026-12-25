@@ -48,6 +48,7 @@ type Server struct {
 	// trust a self-signed certificate. Empty when TLS ends at a proxy.
 	TLSPin string
 	agents *agentState
+	probes *probeState
 	// Context for background work (server-side connection runs).
 	bg context.Context
 }
@@ -59,6 +60,7 @@ func New(cfg config.Config, s store.Store) *Server {
 		Sessions: &auth.Sessions{Store: s, TTL: cfg.SessionTTL, Idle: cfg.SessionIdle},
 		limiter:  auth.NewLimiter(60, 15*time.Minute),
 		agents:   newAgentState(),
+		probes:   newProbeState(),
 		bg:       context.Background(),
 	}
 	return srv
@@ -81,6 +83,9 @@ type Principal struct {
 	TokenName string
 	// Set when the request came from a collector agent.
 	CollectorID string
+	// Set when the request came from a probe: it may only send items for
+	// its own host to its own source.
+	ProbeID, ProbeHost, ProbeSource string
 }
 
 type ctxKey struct{}
@@ -214,6 +219,8 @@ func (s *Server) withAuth(next http.Handler) http.Handler {
 			var err error
 			if strings.HasPrefix(raw, agentTokenPrefix) {
 				p, err = s.agentPrincipal(r.Context(), raw)
+			} else if strings.HasPrefix(raw, probeTokenPrefix) {
+				p, err = s.probePrincipal(r.Context(), raw)
 			} else {
 				p, err = s.tokenPrincipal(r, raw)
 			}

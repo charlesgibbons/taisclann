@@ -40,6 +40,57 @@ jobs:
       - run: npm run build
       - run: npm audit --omit=dev --audit-level=high
 
+  probe:
+    # The probe on each operating system it supports, reading the runner.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults: { run: { working-directory: backend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: stable }
+      - run: go test -count=1 ./internal/probe
+      - name: Read this runner with the real probe
+        run: go test -count=1 -v -timeout 30m -run TestGatherOnThisHost ./internal/probe
+        env: { TAISCLANN_PROBE_SYSTEM_TEST: "1" }
+      - name: Build the probe for every platform
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          for t in linux/amd64 linux/arm64 windows/amd64 windows/arm64 darwin/amd64 darwin/arm64; do
+            CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build -trimpath -o /tmp/probe-${t%/*}-${t#*/} ./cmd/taisclann-probe
+          done
+          ls -la /tmp/probe-*
+
+  probe-distros:
+    # The Linux probe on the distributions people run, each with its own
+    # package and update tools.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: stable }
+      - run: cd backend && CGO_ENABLED=0 go build -trimpath -o /tmp/probe/taisclann-probe ./cmd/taisclann-probe
+      - name: Run it on each distribution
+        shell: bash
+        run: |
+          fail=0
+          for img in debian:12 ubuntu:20.04 rockylinux:9 almalinux:8 amazonlinux:2023 opensuse/leap:15.6 alpine:3.20; do
+            echo "::group::$img"
+            if docker run --rm -v /tmp/probe:/p:ro "$img" /p/taisclann-probe print > /tmp/report.json; then
+              python3 test/probe/check_report.py "$img" /tmp/report.json || fail=1
+            else
+              echo "probe failed on $img"; fail=1
+            fi
+            echo "::endgroup::"
+          done
+          exit $fail
+
   image:
     # Build the real image (its build runs the tests against encrypted
     # DuckDB), then run discovery end to end against the lab.

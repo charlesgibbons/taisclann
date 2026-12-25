@@ -30,3 +30,4 @@ deploy/credentials/*
 *.tfvars
 !*.tfvars.example
 test/results/
+/dist/

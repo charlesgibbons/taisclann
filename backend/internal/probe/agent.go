@@ -1,0 +1,293 @@
+package probe
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+)
+
+// Enrolment codes look like tcpe_<key id>.<secret>[.<certificate pin>].
+const EnrolPrefix = "tcpe_"
+
+// Identity is what the probe keeps between runs, readable only by root
+// (or SYSTEM): its ID, its private key and where Taisclann is.
+type Identity struct {
+	URL        string `json:"url"`
+	ProbeID    string `json:"probeId"`
+	HostID     string `json:"hostId"`
+	Source     string `json:"source"`
+	PrivateKey string `json:"privateKey"` // Ed25519 seed, base64url
+	Pin        string `json:"pin,omitempty"`
+	CAFile     string `json:"caFile,omitempty"`
+	EnrolledAt string `json:"enrolledAt"`
+}
+
+// StateDir is where the identity is kept.
+func StateDir() string {
+	if d := os.Getenv("TAISCLANN_PROBE_DIR"); d != "" {
+		return d
+	}
+	return defaultStateDir()
+}
+
+func defaultStateDir() string {
+	switch runtime.GOOS {
+	case "windows":
+		return filepath.Join(firstOr(os.Getenv("ProgramData"), `C:\ProgramData`), "Taisclann", "Probe")
+	case "darwin":
+		return "/Library/Application Support/Taisclann Probe"
+	}
+	return "/var/lib/taisclann-probe"
+}
+
+func identityPath(dir string) string { return filepath.Join(dir, "identity.json") }
+
+// LoadIdentity reads the saved identity.
+func LoadIdentity(dir string) (Identity, error) {
+	var id Identity
+	b, err := os.ReadFile(identityPath(dir))
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return id, errors.New("this host is not enrolled yet: run `taisclann-probe enrol --url <Taisclann> --code <enrolment code>` first")
+		}
+		return id, err
+	}
+	err = json.Unmarshal(b, &id)
+	return id, err
+}
+
+// SaveIdentity writes the identity, readable only by its owner.
+func SaveIdentity(dir string, id Identity) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	b, _ := json.MarshalIndent(id, "", "  ")
+	tmp := identityPath(dir) + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	restrictToAdmins(tmp)
+	return os.Rename(tmp, identityPath(dir))
+}
+
+// ParseEnrolCode splits an enrolment code.
+func ParseEnrolCode(code string) (keyID, secret, pin string, err error) {
+	code = strings.TrimSpace(code)
+	if !strings.HasPrefix(code, EnrolPrefix) {
+		return "", "", "", errors.New("an enrolment code starts with " + EnrolPrefix)
+	}
+	parts := strings.Split(strings.TrimPrefix(code, EnrolPrefix), ".")
+	if len(parts) < 2 || len(parts) > 3 || parts[0] == "" || parts[1] == "" {
+		return "", "", "", errors.New("that enrolment code is incomplete: copy it again from Taisclann")
+	}
+	if len(parts) == 3 {
+		pin = parts[2]
+	}
+	return parts[0], parts[1], pin, nil
+}
+
+// SignedMessage is what a probe signs to get an access token. Taisclann
+// checks the same bytes.
+func SignedMessage(probeID, nonce string) []byte {
+	return []byte("taisclann probe token v1\n" + probeID + "\n" + nonce)
+}
+
+// ErrPin means the server's certificate is not the one pinned.
+var ErrPin = errors.New("Taisclann's certificate does not match the pin in the enrolment code: its certificate has changed, or this is not Taisclann. Enrol again with a new code")
+
+// PinOf is "sha256-" + base64url of the SHA-256 of the certificate's public key.
+func PinOf(c *x509.Certificate) string {
+	h := sha256.Sum256(c.RawSubjectPublicKeyInfo)
+	return "sha256-" + base64.RawURLEncoding.EncodeToString(h[:])
+}
+
+func httpClient(caFile, pin string) (*http.Client, error) {
+	cfg := &tls.Config{MinVersion: tls.VersionTLS12}
+	if caFile != "" {
+		pem, err := os.ReadFile(caFile)
+		if err != nil {
+			return nil, fmt.Errorf("reading CA file: %w", err)
+		}
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM(pem) {
+			return nil, errors.New("the CA file holds no PEM certificates")
+		}
+		cfg.RootCAs = pool
+	}
+	if pin != "" {
+		// The pin replaces CA validation: the server must present exactly
+		// this public key.
+		cfg.InsecureSkipVerify = caFile == "" //nolint:gosec // replaced by VerifyConnection
+		cfg.VerifyConnection = func(cs tls.ConnectionState) error {
+			if len(cs.PeerCertificates) == 0 || PinOf(cs.PeerCertificates[0]) != pin {
+				return ErrPin
+			}
+			return nil
+		}
+	}
+	return &http.Client{Timeout: 2 * time.Minute, Transport: &http.Transport{TLSClientConfig: cfg, Proxy: http.ProxyFromEnvironment}}, nil
+}
+
+// HTTPError is a refusal from Taisclann.
+type HTTPError struct {
+	Status  int
+	Message string
+}
+
+func (e *HTTPError) Error() string {
+	return fmt.Sprintf("Taisclann refused the request (%d): %s", e.Status, e.Message)
+}
+
+func call(ctx context.Context, c *http.Client, method, url, token string, body, out any) error {
+	var raw []byte
+	if body != nil {
+		raw, _ = json.Marshal(body)
+	}
+	var last error
+	for attempt := 0; attempt < 4; attempt++ {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(time.Duration(5*attempt) * time.Second):
+			}
+		}
+		req, err := http.NewRequestWithContext(ctx, method, url, bytes.NewReader(raw))
+		if err != nil {
+			return err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("User-Agent", "taisclann-probe/"+Version)
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		resp, err := c.Do(req)
+		if err != nil {
+			if errors.Is(err, ErrPin) || ctx.Err() != nil {
+				return err
+			}
+			var ce *tls.CertificateVerificationError
+			if errors.As(err, &ce) {
+				return err
+			}
+			last = err
+			continue
+		}
+		data, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+		resp.Body.Close()
+		switch {
+		case resp.StatusCode < 300:
+			if out != nil && len(data) > 0 {
+				return json.Unmarshal(data, out)
+			}
+			return nil
+		case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500:
+			last = fmt.Errorf("Taisclann returned %s", resp.Status)
+		default:
+			var e struct {
+				Error string `json:"error"`
+			}
+			_ = json.Unmarshal(data, &e)
+			return &HTTPError{Status: resp.StatusCode, Message: firstOr(e.Error, resp.Status)}
+		}
+	}
+	return last
+}
+
+// Enrol registers this host with Taisclann and saves its identity.
+func Enrol(ctx context.Context, url, code, caFile, dir string, r Report) (Identity, error) {
+	url = strings.TrimRight(strings.TrimSpace(url), "/")
+	if !strings.HasPrefix(url, "https://") {
+		return Identity{}, errors.New("Taisclann's address must start with https://")
+	}
+	_, _, pin, err := ParseEnrolCode(code)
+	if err != nil {
+		return Identity{}, err
+	}
+	c, err := httpClient(caFile, pin)
+	if err != nil {
+		return Identity{}, err
+	}
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return Identity{}, err
+	}
+	var res struct {
+		ProbeID string `json:"probeId"`
+		Source  string `json:"source"`
+	}
+	err = call(ctx, c, http.MethodPost, url+"/api/probe/enrol", "", map[string]any{
+		"code": strings.TrimSpace(code), "hostId": r.HostID, "hostname": r.Hostname, "os": strings.TrimSpace(r.OS + " " + r.OSVersion),
+		"version": Version, "publicKey": base64.RawURLEncoding.EncodeToString(pub),
+	}, &res)
+	if err != nil {
+		return Identity{}, err
+	}
+	id := Identity{URL: url, ProbeID: res.ProbeID, HostID: r.HostID, Source: res.Source, Pin: pin, CAFile: caFile,
+		PrivateKey: base64.RawURLEncoding.EncodeToString(priv.Seed()), EnrolledAt: time.Now().UTC().Format(time.RFC3339)}
+	return id, SaveIdentity(dir, id)
+}
+
+// Send gathers nothing itself: it signs in and sends a report's items.
+func Send(ctx context.Context, id Identity, r Report) (map[string]any, error) {
+	c, err := httpClient(id.CAFile, id.Pin)
+	if err != nil {
+		return nil, err
+	}
+	if r.HostID != id.HostID {
+		return nil, fmt.Errorf("this host's ID (%s) is not the one it enrolled with (%s): it may be a copy of another machine. Enrol it again", r.HostID, id.HostID)
+	}
+	seed, err := base64.RawURLEncoding.DecodeString(id.PrivateKey)
+	if err != nil || len(seed) != ed25519.SeedSize {
+		return nil, errors.New("the saved identity is damaged: enrol this host again")
+	}
+	var ch struct {
+		Nonce string `json:"nonce"`
+	}
+	if err := call(ctx, c, http.MethodPost, id.URL+"/api/probe/challenge", "", map[string]string{"probeId": id.ProbeID}, &ch); err != nil {
+		return nil, err
+	}
+	sig := ed25519.Sign(ed25519.NewKeyFromSeed(seed), SignedMessage(id.ProbeID, ch.Nonce))
+	var tok struct {
+		Token string `json:"token"`
+	}
+	if err := call(ctx, c, http.MethodPost, id.URL+"/api/probe/token", "", map[string]string{
+		"probeId": id.ProbeID, "nonce": ch.Nonce, "signature": base64.RawURLEncoding.EncodeToString(sig)}, &tok); err != nil {
+		return nil, err
+	}
+	body := IngestRequest(r)
+	var res map[string]any
+	if err := call(ctx, c, http.MethodPost, id.URL+"/api/ingest/"+id.Source, tok.Token, body, &res); err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
+// IngestRequest is the body sent for a report: one complete run for this
+// host alone, so what has gone from it since the last run is flagged.
+func IngestRequest(r Report) map[string]any {
+	return map[string]any{
+		"runId":      "probe-" + r.HostID + "-" + strings.ReplaceAll(r.CollectedAt, ":", ""),
+		"sourceName": "Taisclann probes",
+		"complete":   true,
+		"types":      []string{"server", "database"},
+		"keyPrefix":  HostKey(r.HostID),
+		"items":      Items(r),
+		"warnings":   r.Warnings,
+	}
+}
