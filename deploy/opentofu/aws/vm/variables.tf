@@ -29,7 +29,7 @@ variable "acme_email" {
 variable "image" {
   description = "The Taisclann image. Pin a version."
   type        = string
-  default     = "ghcr.io/charlesgibbons/taisclann:0.3.5"
+  default     = "ghcr.io/charlesgibbons/taisclann:0.3.6"
 }
 
 variable "registry_username" {

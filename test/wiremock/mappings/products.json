@@ -1,0 +1,58 @@
+{
+  "mappings": [
+    {"priority": 1, "request": {"method": "GET", "urlPath": "/topdesk/tas/api/assetmgmt/assets", "basicAuthCredentials": {"username": "wm-operator", "password": "wm-app-password"},
+      "queryParameters": {"templateName": {"equalTo": "Server"}, "pageStart": {"equalTo": "0"}}},
+     "response": {"status": 200, "headers": {"Content-Type": "application/json"}, "jsonBody": {"dataSet": [
+       {"id": "td-1", "name": "TD-SRV-01", "ip-address": "10.50.0.1", "serial-number": "TD1", "operating-system": "Windows Server 2022"}]}}},
+    {"priority": 2, "request": {"method": "GET", "urlPath": "/topdesk/tas/api/assetmgmt/assets"},
+     "response": {"status": 200, "headers": {"Content-Type": "application/json"}, "jsonBody": {"dataSet": []}}},
+
+    {"priority": 1, "request": {"method": "GET", "urlPath": "/itop/webservices/rest.php", "basicAuthCredentials": {"username": "wm-rest", "password": "wm-itop-password"},
+      "queryParameters": {"json_data": {"contains": "\"class\":\"Server\""}}},
+     "response": {"status": 200, "headers": {"Content-Type": "application/json"}, "jsonBody": {"code": 0, "objects": {
+       "Server::3": {"code": 0, "class": "Server", "key": "3", "fields": {"name": "ITOP-SRV-01", "managementip": "10.51.0.3", "osfamily_name": "Linux", "osversion_name": "Debian 12"}}}}}},
+    {"priority": 2, "request": {"method": "GET", "urlPath": "/itop/webservices/rest.php"},
+     "response": {"status": 200, "headers": {"Content-Type": "application/json"}, "jsonBody": {"code": 1, "message": "Error: Invalid login"}}},
+
+    {"priority": 1, "request": {"method": "GET", "urlPath": "/fresh/api/v2/asset_types", "queryParameters": {"page": {"equalTo": "1"}}, "basicAuthCredentials": {"username": "wm-fs-key", "password": "X"}},
+     "response": {"status": 200, "headers": {"Content-Type": "application/json"}, "jsonBody": {"asset_types": [{"id": 1, "name": "Server"}]}}},
+    {"priority": 1, "request": {"method": "GET", "urlPath": "/fresh/api/v2/assets", "queryParameters": {"page": {"equalTo": "1"}}, "basicAuthCredentials": {"username": "wm-fs-key", "password": "X"}},
+     "response": {"status": 200, "headers": {"Content-Type": "application/json"}, "jsonBody": {"assets": [
+       {"id": 7, "name": "Server 7", "asset_type_id": 1, "type_fields": {"hostname_1": "FS-SRV-07", "ip_address_1": "10.52.0.7"}}]}}},
+    {"priority": 2, "request": {"method": "GET", "urlPathPattern": "/fresh/api/v2/.*"},
+     "response": {"status": 200, "headers": {"Content-Type": "application/json"}, "jsonBody": {"asset_types": [], "assets": [], "applications": []}}},
+
+    {"priority": 1, "request": {"method": "POST", "urlPath": "/helix/api/jwt/login", "bodyPatterns": [{"contains": "username=wm-cmdb"}, {"contains": "password=wm-helix-password"}]},
+     "response": {"status": 200, "headers": {"Content-Type": "text/plain"}, "body": "wm.helix.token"}},
+    {"priority": 1, "request": {"method": "GET", "urlPath": "/helix/api/cmdb/v1.0/instances/BMC.ASSET/BMC.CORE/BMC_ComputerSystem",
+      "queryParameters": {"offset": {"equalTo": "0"}}, "headers": {"Authorization": {"equalTo": "AR-JWT wm.helix.token"}}},
+     "response": {"status": 200, "headers": {"Content-Type": "application/json"}, "jsonBody": {"instances": [
+       {"instance_id": "OI-9", "attributes": {"InstanceId": "OI-9", "Name": "HELIX-SRV-09", "HostName": "helix-srv-09", "isVirtual": "No"}}]}}},
+    {"priority": 2, "request": {"method": "GET", "urlPathPattern": "/helix/api/cmdb/.*", "headers": {"Authorization": {"equalTo": "AR-JWT wm.helix.token"}}},
+     "response": {"status": 200, "headers": {"Content-Type": "application/json"}, "jsonBody": {"instances": []}}},
+
+    {"priority": 1, "request": {"method": "POST", "urlPath": "/jira/jsm/assets/workspace/ws-h/v1/object/aql", "queryParameters": {"startAt": {"equalTo": "0"}},
+      "basicAuthCredentials": {"username": "wm@example.org", "password": "wm-jira-token"}, "bodyPatterns": [{"contains": "Server"}]},
+     "response": {"status": 200, "headers": {"Content-Type": "application/json"}, "jsonBody": {"values": [
+       {"id": "21", "globalId": "ws-h:21", "label": "JIRA-SRV-21", "attributes": [
+         {"objectTypeAttribute": {"name": "IP Address"}, "objectAttributeValues": [{"displayValue": "10.53.0.21"}]}]}]}}},
+    {"priority": 2, "request": {"method": "POST", "urlPath": "/jira/jsm/assets/workspace/ws-h/v1/object/aql"},
+     "response": {"status": 200, "headers": {"Content-Type": "application/json"}, "jsonBody": {"values": []}}},
+
+    {"priority": 1, "request": {"method": "POST", "urlPath": "/aws/", "bodyPatterns": [{"contains": "Action=GetCallerIdentity"}], "headers": {"Authorization": {"contains": "Credential=AKIAWIREMOCK/"}}},
+     "response": {"status": 200, "headers": {"Content-Type": "text/xml"}, "body": "<GetCallerIdentityResponse><GetCallerIdentityResult><Account>999988887777</Account></GetCallerIdentityResult></GetCallerIdentityResponse>"}},
+    {"priority": 1, "request": {"method": "POST", "urlPath": "/aws/", "bodyPatterns": [{"contains": "Action=DescribeInstances"}], "headers": {"Authorization": {"contains": "/eu-west-2/ec2/aws4_request"}}},
+     "response": {"status": 200, "headers": {"Content-Type": "text/xml"}, "body": "<DescribeInstancesResponse><reservationSet><item><instancesSet><item><instanceId>i-0wm</instanceId><instanceState><name>running</name></instanceState><privateIpAddress>10.54.0.9</privateIpAddress><tagSet><item><key>Name</key><value>aws-wm-01</value></item></tagSet></item></instancesSet></item></reservationSet></DescribeInstancesResponse>"}},
+
+    {"priority": 1, "request": {"method": "POST", "urlPath": "/azure/tenant-wm/oauth2/v2.0/token", "bodyPatterns": [{"contains": "client_secret=wm-azure-secret"}]},
+     "response": {"status": 200, "headers": {"Content-Type": "application/json"}, "jsonBody": {"access_token": "wm-arm-token"}}},
+    {"priority": 1, "request": {"method": "POST", "urlPath": "/azure/providers/Microsoft.ResourceGraph/resources", "bodyPatterns": [{"contains": "ResourceContainers"}]},
+     "response": {"status": 200, "headers": {"Content-Type": "application/json"}, "jsonBody": {"data": [{"subscriptionId": "sub-wm", "name": "WireMock subscription"}]}}},
+    {"priority": 1, "request": {"method": "POST", "urlPath": "/azure/providers/Microsoft.ResourceGraph/resources", "bodyPatterns": [{"contains": "virtualmachines'"}], "headers": {"Authorization": {"equalTo": "Bearer wm-arm-token"}}},
+     "response": {"status": 200, "headers": {"Content-Type": "application/json"}, "jsonBody": {"data": [
+       {"id": "/subscriptions/sub-wm/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/azwm", "name": "azwm", "type": "microsoft.compute/virtualmachines", "subscriptionId": "sub-wm", "location": "uksouth",
+        "properties": {"osProfile": {"computerName": "AZURE-WM-01"}}}]}}},
+    {"priority": 2, "request": {"method": "POST", "urlPath": "/azure/providers/Microsoft.ResourceGraph/resources"},
+     "response": {"status": 200, "headers": {"Content-Type": "application/json"}, "jsonBody": {"data": []}}}
+  ]
+}

@@ -445,6 +445,24 @@ func LookupPath(row any, path string) any {
 	return Lookup(row, splitPath(path))
 }
 
+// lookupOr reads a path, then any "or:<other path>" filters at the front in
+// turn while the value is empty: {name|or:text|lower}. It returns the value
+// and the filters left to apply.
+func lookupOr(row map[string]any, path []string, filters []string) (any, []string) {
+	v := Lookup(row, path)
+	for len(filters) > 0 {
+		name, arg, _ := strings.Cut(filters[0], ":")
+		if strings.ToLower(strings.TrimSpace(name)) != "or" {
+			break
+		}
+		if v == nil || strings.TrimSpace(ToString(v)) == "" {
+			v = Lookup(row, splitPath(strings.TrimSpace(arg)))
+		}
+		filters = filters[1:]
+	}
+	return v, filters
+}
+
 // Render fills a template from a row.
 func Render(tmpl string, row map[string]any) any {
 	parts, err := parseTemplate(tmpl)
@@ -452,7 +470,7 @@ func Render(tmpl string, row map[string]any) any {
 		return tmpl
 	}
 	if len(parts) == 1 && parts[0].isVar {
-		return applyFilters(Lookup(row, parts[0].path), parts[0].filters)
+		return applyFilters(lookupOr(row, parts[0].path, parts[0].filters))
 	}
 	var b strings.Builder
 	for _, p := range parts {
@@ -460,7 +478,7 @@ func Render(tmpl string, row map[string]any) any {
 			b.WriteString(p.lit)
 			continue
 		}
-		v := applyFilters(Lookup(row, p.path), p.filters)
+		v := applyFilters(lookupOr(row, p.path, p.filters))
 		if l, ok := v.([]any); ok {
 			v = joinList(l)
 		}

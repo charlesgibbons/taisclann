@@ -2,6 +2,28 @@
 
 Notable changes to Taisclann. Versions follow [semantic versioning](https://semver.org); until 1.0, a minor version (0.x) can include changes that need action when upgrading, and its notes say what.
 
+## [0.3.6] - 2026-12-25
+
+### CMDB connections
+
+- **TOPdesk:** servers and applications from Asset Management, by asset template, with an operator's application password.
+- **Jira Service Management Assets** (Cloud): servers, applications and databases by object type, with their attributes, through AQL.
+- **iTop:** servers, virtual machines, application solutions and database servers, with what each database server runs on, optionally for one organisation.
+- **Freshservice:** assets whose type is a server, with their type fields, and discovered software with installation counts.
+- **BMC Helix CMDB:** computer systems, applications and databases from a dataset, signing in for a JWT.
+- Each has its own form and a built-in definition that Advanced can replace, as ServiceNow and Lansweeper do, and appears in the set-up guide. They are tested against fakes of each API and through a real collector in the harness, not yet against live instances.
+
+### REST connection
+
+- `flatten` makes nested attributes plain fields: lists of name and value pairs, or objects whose keys carry an ID.
+- An `items` path that leads to an object of objects reads its values, each with `_key`.
+- `login` authentication: post a user name and password, then send the returned token with a prefix.
+- Mappings gain the `or` filter, a fallback to another field: `{name|or:text}`.
+
+### Tests
+
+- The harness runs each new CMDB connection, and the AWS and Azure connections, through a real collector agent against WireMock, with secrets sealed as the browser seals them (plan rows T105 and T106).
+
 ## [0.3.5] - 2026-12-25
 
 ### Native cloud connections

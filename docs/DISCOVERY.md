@@ -222,6 +222,27 @@ Reads the CMDB through the Table API with a read-only integration user (the `cmd
 
 Retired CIs (`install_status` 7) are left out unless you include them, and an **extra filter** (an encoded query copied from a ServiceNow list) narrows every table, for example to one company. Records match existing fact sheets by serial number and name, so a CMDB alongside cloud and inventory sources gives one fact sheet per server. To read other classes or fields, open **Advanced**, choose *Start from the example* to copy the built-in definition, and edit it: it is an ordinary REST definition.
 
+### TOPdesk, Jira Service Management Assets, iTop, Freshservice and BMC Helix
+
+Five more CMDB and asset management connections, built like the ServiceNow one: a form for the product, and a built-in definition of its requests and mapping that **Advanced** shows and lets you replace. Asset fields are named differently in each installation, so the mapping is where to say what yours are called.
+
+| Product | Reads | Signs in with |
+| --- | --- | --- |
+| TOPdesk | Servers and applications from Asset Management, by asset template (*Server* and *Application* unless you name others) | An operator's login name and an application password |
+| Jira Service Management Assets (Cloud) | Servers, applications and, if you name its object type, databases, with their attributes (IP address, operating system, serial number, owner) | An Atlassian account's email and an API token, with the Assets workspace ID |
+| iTop | Servers, virtual machines, application solutions (with business criticality) and database servers, with the server each database server runs on; optionally one organisation's | A user with the REST Services User profile (basic authentication) |
+| Freshservice | Assets whose asset type names a server, with their type fields (host name, IP address, operating system, serial number), and discovered software with its installation count | An agent's API key |
+| BMC Helix CMDB | Computer systems, applications and databases from one dataset (BMC.ASSET by default), leaving out those marked as deleted | A user with the CMDB Data View role (JWT sign-in) |
+
+These were tested against fake servers that follow each vendor's API documentation, and through a real collector against WireMock in the test harness, but not yet against live instances. If yours answers differently, adjust the definition under Advanced; the REST adapter now supports what these needed, so the same is open to any other product:
+
+- `flatten` turns nested attributes into plain fields: a list of name and value pairs (Jira's attributes) or an object whose keys carry an ID (Freshservice's type fields), with keys lower case with underscores (`attr.ip_address`).
+- An `items` path that leads to an object of objects (iTop's `objects`) reads its values, each with `_key`.
+- Authentication `login` posts a user name and password to a sign-in address and sends back the token it returns, with a prefix (BMC Helix's `AR-JWT`).
+- The `or` filter falls back to another field: `{name|or:text|lower}`.
+
+The Jira Data Center and Server editions of Assets have a different API: connect them with the REST connection.
+
 ### Lansweeper
 
 Reads a Lansweeper site through its cloud Data API (GraphQL) with a personal access token.

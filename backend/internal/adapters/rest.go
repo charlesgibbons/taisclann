@@ -10,6 +10,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -43,6 +45,13 @@ import (
 //	    path: /api/v1/hosts
 //	    join:                    # row.linked = the "to" of every links row
 //	      - {request: links, from: from, on: id, value: to, as: linked}   # whose "from" equals this row's id (comma-separated)
+//	  - name: objects
+//	    path: /api/objects
+//	    items: objects           # an object of objects is read as its values, each with _key
+//	    flatten:                 # turn nested attributes into plain fields
+//	      - {path: attributes, key: name, value: "values.0.displayValue", as: attr}   # a list of name/value pairs
+//	      - {path: type_fields, trimSuffix: "_[0-9]+$", as: tf}                     # an object whose keys carry an ID
+//	                             # keys become lower case with underscores: attr.ip_address
 //	items:                       # mapping rules, as for files
 //	  - from: assets
 //	    type: server
@@ -77,11 +86,15 @@ func (restAdapter) Manifest() adapter.Manifest {
 		Types:       []string{"any"},
 		Fields: []adapter.Field{
 			{Key: "baseUrl", Label: "Base URL", Type: "url", Required: true, Group: "Connection", Placeholder: "https://api.example.com"},
-			{Key: "auth", Label: "Authentication", Type: "select", Options: []string{"none", "bearer", "header", "basic", "oauth2"}, Default: "none", Group: "Connection"},
-			{Key: "headerName", Label: "Header name", Type: "text", Default: "X-API-Key", ShowIf: "auth=header", Group: "Connection"},
+			{Key: "auth", Label: "Authentication", Type: "select", Options: []string{"none", "bearer", "header", "basic", "oauth2", "login"}, Default: "none", Group: "Connection",
+				Help: "login posts the user name and password to a sign-in address and sends the token it returns"},
+			{Key: "headerName", Label: "Header name", Type: "text", Placeholder: "X-API-Key (or Authorization for login)", ShowIf: "auth=header|login", Group: "Connection"},
 			{Key: "token", Label: "Token or API key", Type: "secret", ShowIf: "auth=bearer|header", Group: "Connection"},
-			{Key: "username", Label: "User name", Type: "text", ShowIf: "auth=basic", Group: "Connection"},
-			{Key: "password", Label: "Password", Type: "secret", ShowIf: "auth=basic", Group: "Connection"},
+			{Key: "username", Label: "User name", Type: "text", ShowIf: "auth=basic|login", Group: "Connection"},
+			{Key: "password", Label: "Password", Type: "secret", ShowIf: "auth=basic|login", Group: "Connection"},
+			{Key: "loginUrl", Label: "Sign-in address", Type: "text", ShowIf: "auth=login", Group: "Connection", Placeholder: "/api/jwt/login"},
+			{Key: "loginTokenPath", Label: "Token in the answer (JSON path; empty for the whole answer)", Type: "text", ShowIf: "auth=login", Group: "Connection"},
+			{Key: "tokenPrefix", Label: "Before the token", Type: "text", ShowIf: "auth=login", Group: "Connection", Placeholder: "AR-JWT "},
 			{Key: "tokenUrl", Label: "Token URL", Type: "url", ShowIf: "auth=oauth2", Group: "Connection"},
 			{Key: "clientId", Label: "Client ID", Type: "text", ShowIf: "auth=oauth2", Group: "Connection"},
 			{Key: "clientSecret", Label: "Client secret", Type: "secret", ShowIf: "auth=oauth2", Group: "Connection"},
@@ -110,9 +123,63 @@ type restRequest struct {
 		Start *int           `json:"start"`
 		Set   map[string]any `json:"set"`
 	} `json:"paginate"`
-	MaxPages int        `json:"maxPages"`
-	Lookup   bool       `json:"lookup"`
-	Join     []restJoin `json:"join"`
+	MaxPages int           `json:"maxPages"`
+	Lookup   bool          `json:"lookup"`
+	Join     []restJoin    `json:"join"`
+	Flatten  []restFlatten `json:"flatten"`
+}
+
+// restFlatten makes nested attributes plain fields of a row, as row[As]:
+// from a list of objects (each gives Key's value as the name and Value's
+// as the value), or from an object whose keys TrimSuffix shortens.
+type restFlatten struct {
+	Path       string `json:"path"`
+	As         string `json:"as"`
+	Key        string `json:"key"`
+	Value      string `json:"value"`
+	TrimSuffix string `json:"trimSuffix"`
+	re         *regexp.Regexp
+}
+
+var nonWord = regexp.MustCompile(`[^a-z0-9]+`)
+
+func fieldKey(s string) string {
+	return strings.Trim(nonWord.ReplaceAllString(strings.ToLower(s), "_"), "_")
+}
+
+func (f restFlatten) apply(row map[string]any) {
+	out := map[string]any{}
+	switch v := adapter.LookupPath(row, f.Path).(type) {
+	case []any:
+		for _, x := range v {
+			el, ok := x.(map[string]any)
+			if !ok {
+				continue
+			}
+			k := fieldKey(adapter.ToString(adapter.LookupPath(el, f.Key)))
+			if k == "" {
+				continue
+			}
+			val := adapter.LookupPath(el, f.Value)
+			if prev, ok := out[k]; ok && val != nil {
+				out[k] = adapter.ToString(prev) + ", " + adapter.ToString(val)
+			} else {
+				out[k] = val
+			}
+		}
+	case map[string]any:
+		for k, x := range v {
+			if f.re != nil {
+				k = f.re.ReplaceAllString(k, "")
+			}
+			if k = fieldKey(k); k != "" {
+				out[k] = x
+			}
+		}
+	default:
+		return
+	}
+	row[f.As] = out
 }
 
 // restJoin adds to each row of a request the Value of every row of a lookup
@@ -172,6 +239,20 @@ func parseRestDefinition(text string) (restDefinition, error) {
 			return d, fmt.Errorf("request %s: a lookup cannot itself join", r.Name)
 		}
 	}
+	for ri := range d.Requests {
+		for fi, f := range d.Requests[ri].Flatten {
+			if f.Path == "" || f.As == "" {
+				return d, fmt.Errorf("request %s: flatten needs a path and as", d.Requests[ri].Name)
+			}
+			if f.TrimSuffix != "" {
+				re, err := regexp.Compile(f.TrimSuffix)
+				if err != nil {
+					return d, fmt.Errorf("request %s: trimSuffix: %v", d.Requests[ri].Name, err)
+				}
+				d.Requests[ri].Flatten[fi].re = re
+			}
+		}
+	}
 	return d, d.Mapping.Check()
 }
 
@@ -192,6 +273,11 @@ func newRestClient(ctx context.Context, cfg adapter.Config) (*restClient, error)
 	}
 	timeout := time.Duration(cfg.Int("timeoutSeconds", 60)) * time.Second
 	c := &restClient{base: base, cfg: cfg, hc: client(timeout)}
+	if cfg.String("auth") == "login" {
+		if err := c.login(ctx); err != nil {
+			return nil, err
+		}
+	}
 	if cfg.String("auth") == "oauth2" {
 		form := url.Values{"grant_type": {"client_credentials"}, "client_id": {cfg.String("clientId")}, "client_secret": {cfg.Secret("clientSecret")}}
 		if s := cfg.String("scope"); s != "" {
@@ -218,6 +304,45 @@ func newRestClient(ctx context.Context, cfg adapter.Config) (*restClient, error)
 		c.bearer = t.AccessToken
 	}
 	return c, nil
+}
+
+// login signs in by posting the user name and password as a form to
+// loginUrl, and keeps the token from the answer (the whole body, or the
+// JSON field at loginTokenPath), sent as headerName: tokenPrefix + token.
+// BMC Helix works this way.
+func (c *restClient) login(ctx context.Context) error {
+	u, err := c.resolve(c.cfg.StringOr("loginUrl", "/api/jwt/login"))
+	if err != nil {
+		return err
+	}
+	form := url.Values{"username": {c.cfg.String("username")}, "password": {c.cfg.Secret("password")}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), strings.NewReader(form.Encode()))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	resp, err := c.hc.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if resp.StatusCode/100 != 2 {
+		return fmt.Errorf("signing in failed (%s): check the user name and password", resp.Status)
+	}
+	tok := strings.TrimSpace(string(raw))
+	if p := c.cfg.String("loginTokenPath"); p != "" {
+		var doc any
+		if json.Unmarshal(raw, &doc) != nil {
+			return errors.New("signing in did not return JSON")
+		}
+		tok = adapter.ToString(adapter.LookupPath(doc, p))
+	}
+	if tok == "" || len(tok) > 16<<10 || strings.ContainsAny(tok, "\r\n") {
+		return errors.New("signing in returned no token")
+	}
+	c.bearer = tok
+	return nil
 }
 
 func (c *restClient) resolve(ref string) (*url.URL, error) {
@@ -271,6 +396,12 @@ func (c *restClient) do(ctx context.Context, r restRequest, u *url.URL, payload 
 			req.SetBasicAuth(c.cfg.String("username"), c.cfg.Secret("password"))
 		case "oauth2":
 			req.Header.Set("Authorization", "Bearer "+c.bearer)
+		case "login":
+			prefix := c.cfg.String("tokenPrefix")
+			if prefix != "" && !strings.HasSuffix(prefix, "=") && !strings.HasSuffix(prefix, ":") {
+				prefix += " " // "AR-JWT" or "Bearer" are followed by a space
+			}
+			req.Header.Set(c.cfg.StringOr("headerName", "Authorization"), prefix+c.bearer)
 		}
 		resp, err := c.hc.Do(req)
 		if err != nil {
@@ -359,7 +490,23 @@ func (c *restClient) fetch(ctx context.Context, r restRequest, maxRows int, fn f
 		if err != nil {
 			return err
 		}
-		list, ok := adapter.LookupPath(doc, r.Items).([]any)
+		found := adapter.LookupPath(doc, r.Items)
+		list, ok := found.([]any)
+		if obj, isObj := found.(map[string]any); !ok && isObj && r.Items != "" {
+			// An object of objects (iTop's "objects"): its values, in key order.
+			keys := make([]string, 0, len(obj))
+			for k := range obj {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			for _, k := range keys {
+				if m, isMap := obj[k].(map[string]any); isMap {
+					m["_key"] = k
+					list = append(list, m)
+				}
+			}
+			ok = true
+		}
 		if !ok {
 			if r.Items == "" {
 				if m, isMap := doc.(map[string]any); isMap {
@@ -383,6 +530,9 @@ func (c *restClient) fetch(ctx context.Context, r restRequest, maxRows int, fn f
 		}
 		for _, x := range list {
 			if m, ok := x.(map[string]any); ok {
+				for _, f := range r.Flatten {
+					f.apply(m)
+				}
 				if err := fn(m); err != nil {
 					return err
 				}

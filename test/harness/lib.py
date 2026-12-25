@@ -176,3 +176,33 @@ def open_page(ctx, url, wait="domcontentloaded", on_page=None):
                     f.write(f"{time.strftime('%H:%M:%S')} {ctx.browser.browser_type.name if ctx.browser else '?'} {url}\n")
             except OSError:
                 pass
+
+
+def seal(sealing_key_b64, context, secret):
+    """Seal a secret to a collector, as the browser does (see seal.ts)."""
+    import base64
+    import hashlib
+    import os as _os
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+    from cryptography.hazmat.primitives import serialization
+
+    def b64d(s):
+        return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+
+    def b64e(b):
+        return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+
+    rpk = b64d(sealing_key_b64)
+    recipient = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), rpk)
+    eph = ec.generate_private_key(ec.SECP256R1())
+    epk = eph.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+    shared = eph.exchange(ec.ECDH(), recipient)
+    info = ("taisclann sealed secret v1\n" + context).encode()
+    key = HKDF(algorithm=hashes.SHA256(), length=32, salt=epk + rpk, info=info).derive(shared)
+    nonce = _os.urandom(12)
+    ct = AESGCM(key).encrypt(nonce, secret.encode(), info)
+    return {"v": 1, "alg": "P256-HKDF-SHA256-A256GCM", "kid": hashlib.sha256(rpk).hexdigest()[:16],
+            "epk": b64e(epk), "nonce": b64e(nonce), "ct": b64e(ct)}
