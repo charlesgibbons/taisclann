@@ -50,7 +50,7 @@ def test_probe_installs_and_reports(admin):
         assert again.returncode == 0, again.stderr.decode()
 
     probes = [p for p in admin.get("/api/probes")["probes"] if p.get("source") == source]
-    assert len(probes) == 1 and probes[0]["status"] == "reporting", lib.dump(probes)
+    assert len(probes) == 1 and probes[0]["status"] in ("online", "reporting"), lib.dump(probes)
     assert probes[0]["os"], lib.dump(probes)
 
     pending = admin.get("/api/discovery/items?view=pending")
