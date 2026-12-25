@@ -31,6 +31,17 @@ def overflow(page):
     return page.evaluate("() => document.documentElement.scrollWidth - document.documentElement.clientWidth")
 
 
+def widest(page):
+    """The elements that stick out past the right edge, outside scrolling tables, for the failure message."""
+    return page.evaluate("""() => {
+      const w = document.documentElement.clientWidth
+      return [...document.querySelectorAll('main *')].filter(e => {
+        const r = e.getBoundingClientRect()
+        return r.right > w + 1 && !e.closest('.table-wrap')
+      }).slice(0, 3).map(e => `${e.tagName.toLowerCase()}.${String(e.className).split(' ').join('.')} (to ${Math.round(e.getBoundingClientRect().right)}px)`)
+    }""")
+
+
 @pytest.mark.plan("T67", "T68", "T69")
 def test_every_page_loads_and_fits(context_for, admin, form_factor, browser_name):
     ctx = context_for(form_factor, admin)
@@ -41,7 +52,7 @@ def test_every_page_loads_and_fits(context_for, admin, form_factor, browser_name
         expect(page.get_by_text("Page not found")).to_have_count(0)
         extra = overflow(page)
         if extra > 1:
-            wide.append(f"{path}: {extra}px too wide")
+            wide.append(f"{path}: {extra}px too wide: {', '.join(widest(page))}")
         page.close()
     assert not errors, "\n".join(errors)
     assert not wide, f"{form_factor} on {browser_name}: " + "; ".join(wide)
