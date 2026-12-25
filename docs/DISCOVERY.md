@@ -151,7 +151,33 @@ items:
 
 Only `GET`, and `POST` for query APIs such as GraphQL, are allowed. Taisclann refuses to follow a next link to another host, and requires `https://` unless you allow plain `http://` for a test system. Throttling (`429`, `Retry-After`) is respected.
 
+### Amazon Web Services
+
+EC2 instances (servers), RDS databases, Lambda functions (applications), EKS clusters, S3 buckets (databases, with whether each is public) and load balancers, in every region the account has enabled or the ones you list, with the account itself as a cloud account they are hosted in. Requests are signed with AWS Signature Version 4 by Taisclann's own code, so no AWS SDK or Steampipe is needed.
+
+- **Credentials:** an access key, or the collector's own (environment variables, or the instance role when the collector runs on EC2). Give a role ARN (and external ID) to read another account by assuming a role there.
+- **Permissions:** the AWS managed policy *SecurityAudit* or *ReadOnlyAccess*; the wizard lists the narrowest set of actions.
+- Instances match existing servers by their ARN, then name, then private IP address; databases and buckets by ARN.
+- A region or service that refuses (a service control policy, an opt-in region) is reported as a warning, and that type is not treated as complete, so nothing is flagged as missing because of it.
+
+### Microsoft Azure
+
+Virtual machines (with computer name, image and private IP address), Azure SQL databases, PostgreSQL and MySQL flexible servers, Cosmos DB accounts, storage accounts, AKS clusters, App Service and Functions apps, load balancers and application gateways, with each subscription as a cloud account. One Azure Resource Graph query reads every subscription the app registration can see.
+
+- **Credentials:** an app registration's tenant ID, client ID and secret (the same kind as for Entra ID; it can be the same one).
+- **Permissions:** the built-in *Reader* role, given at a management group to cover every subscription below it, or on each subscription.
+- National clouds: change the sign-in endpoint and Azure Resource Manager address under Advanced.
+
+### Google Cloud
+
+Compute Engine instances, Cloud SQL instances, Cloud Storage buckets, GKE clusters, Cloud Run services, Cloud Functions and load balancer forwarding rules, with each project as a cloud account, from Cloud Asset Inventory's search across an organisation, folder or project.
+
+- **Credentials:** a service account's JSON key; the scope is `organizations/<number>`, `folders/<number>` or `projects/<id>`.
+- **Permissions:** *Cloud Asset Viewer* (`roles/cloudasset.viewer`) on that scope, and the Cloud Asset API enabled in the service account's own project.
+
 ### Steampipe
+
+The AWS, Azure and Google Cloud connections above need no Steampipe. Steampipe is still the way to reach the many other APIs its plugins cover.
 
 [Steampipe](https://steampipe.io) exposes hundreds of cloud and SaaS APIs as SQL tables through its plugins. Run it as a service where a collector can reach it (the wizard's *Prepare* step has a container command), then choose **presets** or write your own queries:
 

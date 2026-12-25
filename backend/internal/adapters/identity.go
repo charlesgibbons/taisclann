@@ -312,6 +312,12 @@ type serviceAccountKey struct {
 // googleToken signs a JWT with the service account's key and exchanges it
 // for an access token acting as the administrator (domain-wide delegation).
 func googleToken(ctx context.Context, hc *http.Client, keyJSON, subject string) (string, error) {
+	return googleTokenFor(ctx, hc, keyJSON, subject, googleScopes)
+}
+
+// googleTokenFor is googleToken with a scope of its own; subject may be
+// empty, for the service account acting as itself.
+func googleTokenFor(ctx context.Context, hc *http.Client, keyJSON, subject, scope string) (string, error) {
 	var k serviceAccountKey
 	if err := json.Unmarshal([]byte(keyJSON), &k); err != nil || k.ClientEmail == "" || k.PrivateKey == "" {
 		return "", errors.New("the service account key is not a Google JSON key")
@@ -334,7 +340,11 @@ func googleToken(ctx context.Context, hc *http.Client, keyJSON, subject string) 
 	now := time.Now().Unix()
 	enc := base64.RawURLEncoding
 	header := enc.EncodeToString([]byte(`{"alg":"RS256","typ":"JWT"}`))
-	claims, _ := json.Marshal(map[string]any{"iss": k.ClientEmail, "sub": subject, "scope": googleScopes, "aud": k.TokenURI, "iat": now, "exp": now + 3600})
+	c := map[string]any{"iss": k.ClientEmail, "scope": scope, "aud": k.TokenURI, "iat": now, "exp": now + 3600}
+	if subject != "" {
+		c["sub"] = subject
+	}
+	claims, _ := json.Marshal(c)
 	signing := header + "." + enc.EncodeToString(claims)
 	sum := sha256.Sum256([]byte(signing))
 	sig, err := rsa.SignPKCS1v15(rand.Reader, priv, crypto.SHA256, sum[:])

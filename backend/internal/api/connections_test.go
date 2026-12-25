@@ -391,8 +391,8 @@ func TestDiscoveryJourney(t *testing.T) {
 	if strings.Join(order, ",") != "entra:todo,okta:todo,aws:todo,servicenow:todo" {
 		t.Fatalf("recommended order: %v", order)
 	}
-	if p := j["plan"].([]any)[2].(map[string]any)["prefill"].(map[string]any)["presets"]; p == nil {
-		t.Fatal("AWS should prefill Steampipe's presets")
+	if a := j["plan"].([]any)[2].(map[string]any)["adapter"]; a != "aws" {
+		t.Fatalf("AWS uses its own adapter now, not %v", a)
 	}
 	step := func(j map[string]any, key string) bool {
 		for _, s := range j["steps"].([]any) {
@@ -410,7 +410,7 @@ func TestDiscoveryJourney(t *testing.T) {
 	now := time.Now().UTC().Format(time.RFC3339)
 	_, _ = srv.Store.Create(ctx, model.CollCollectors, "c1", map[string]any{"name": "Cloud", "status": "joined", "lastSeen": now}, "test")
 	_, _ = srv.Store.Create(ctx, model.CollSources, "entra", map[string]any{"displayName": "Entra ID", "adapter": "entra", "managed": "agent", "lastRunStatus": "ok"}, "test")
-	_, _ = srv.Store.Create(ctx, model.CollSources, "sp", map[string]any{"displayName": "Steampipe", "adapter": "steampipe", "managed": "agent", "lastRunStatus": "failed"}, "test")
+	_, _ = srv.Store.Create(ctx, model.CollSources, "aws", map[string]any{"displayName": "AWS", "adapter": "aws", "managed": "agent", "lastRunStatus": "failed"}, "test")
 	j = admin.json("PUT", "/api/discovery/setup", map[string]any{"tools": []string{"servicenow", "entra", "aws", "okta"}, "skipped": []string{"servicenow", "okta"}}, 200)
 	order = nil
 	for _, x := range j["plan"].([]any) {

@@ -2,6 +2,17 @@
 
 Notable changes to Taisclann. Versions follow [semantic versioning](https://semver.org); until 1.0, a minor version (0.x) can include changes that need action when upgrading, and its notes say what.
 
+## [0.3.5] - 2026-12-25
+
+### Native cloud connections
+
+- **Amazon Web Services:** EC2 instances, RDS databases, Lambda functions, EKS clusters, S3 buckets (with whether each is public) and load balancers, across every enabled region or the ones you list. Requests are signed with Signature Version 4 by Taisclann's own code (checked against AWS's published example), so collectors carry no AWS SDK. An access key, the collector's own credentials (environment or EC2 instance role), and assuming a role in another account are all supported.
+- **Microsoft Azure:** virtual machines with their computer names, images and private addresses, SQL databases, PostgreSQL and MySQL flexible servers, Cosmos DB, storage accounts, AKS clusters, App Service and Functions apps, load balancers and application gateways, from one Resource Graph query across every subscription the app can read.
+- **Google Cloud:** Compute Engine, Cloud SQL, Cloud Storage, GKE, Cloud Run, Cloud Functions and load balancers from Cloud Asset Inventory, for an organisation, folder or project.
+- Each account, subscription or project becomes a **cloud account** that the resources are hosted in. Resources match existing fact sheets by their cloud resource ID first.
+- The set-up guide now offers these for AWS, Azure and Google Cloud in place of Steampipe presets. Existing Steampipe connections keep working.
+- A region or service that refuses is a warning, and its type is not treated as complete for that run, so nothing is flagged as missing because of it.
+
 ## [0.3.4] - 2026-12-25
 
 ### Agents
