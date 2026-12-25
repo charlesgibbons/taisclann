@@ -6,6 +6,8 @@ import (
 	"context"
 	_ "embed"
 	"encoding/base64"
+	"os"
+	"strings"
 	"time"
 	"unicode/utf16"
 )
@@ -23,7 +25,15 @@ func EncodedScript() string {
 	return base64.StdEncoding.EncodeToString(b)
 }
 
-func gatherOS(ctx context.Context, r *Report) {
+func gatherOS(ctx context.Context, r *Report, opts Options) {
+	skip := []string{}
+	if !opts.Software {
+		skip = append(skip, "software")
+	}
+	if !opts.Patch {
+		skip = append(skip, "patch")
+	}
+	_ = os.Setenv("TAISCLANN_PROBE_SKIP", strings.Join(skip, ","))
 	out, err := run(ctx, 15*time.Minute, "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", EncodedScript())
 	if err != nil && len(out) == 0 {
 		r.OS = "Windows"

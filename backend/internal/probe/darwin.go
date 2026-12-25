@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-func gatherOS(ctx context.Context, r *Report) {
+func gatherOS(ctx context.Context, r *Report, opts Options) {
 	if out, err := run(ctx, 30*time.Second, "ioreg", "-rd1", "-c", "IOPlatformExpertDevice"); err == nil {
 		uuid, serial := ParseIoreg(bytes.NewReader(out))
 		if uuid != "" {
@@ -52,12 +52,17 @@ func gatherOS(ctx context.Context, r *Report) {
 		r.warn("could not list TCP sockets: %v", err)
 	}
 
-	if out, err := run(ctx, 5*time.Minute, "system_profiler", "-json", "-detailLevel", "mini", "SPApplicationsDataType"); err == nil {
-		r.Software = append(r.Software, ParseApplications(out)...)
-	} else {
-		r.warn("could not list applications: %v", err)
+	if opts.Software {
+		if out, err := run(ctx, 5*time.Minute, "system_profiler", "-json", "-detailLevel", "mini", "SPApplicationsDataType"); err == nil {
+			r.Software = append(r.Software, ParseApplications(out)...)
+		} else {
+			r.warn("could not list applications: %v", err)
+		}
+		r.Software = append(r.Software, BrewCellar("/opt/homebrew/Cellar", "/usr/local/Cellar")...)
 	}
-	r.Software = append(r.Software, BrewCellar("/opt/homebrew/Cellar", "/usr/local/Cellar")...)
+	if !opts.Patch {
+		return
+	}
 
 	p := &r.Patch
 	p.Manager = "softwareupdate"

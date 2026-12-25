@@ -166,7 +166,7 @@ function CollectorsStep({ j, canEdit, reload }: { j: Journey; canEdit: boolean; 
           </ul>
           <p className={j.collectors.online > 0 ? 'note good' : 'note'}>
             {j.collectors.total === 0 ? 'No collectors yet.' : `${j.collectors.online} of ${j.collectors.total} collector${j.collectors.total === 1 ? '' : 's'} online.`}{' '}
-            <Link to="/admin/collectors">Manage collectors</Link>
+            <Link to="/agents/collectors">Manage collectors</Link>
           </p>
           {canEdit && (joining
             ? <JoinCode collector={joining.c} code={joining.code} expiresAt={joining.exp} onJoined={() => reload()} />

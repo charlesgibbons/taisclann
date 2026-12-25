@@ -136,7 +136,7 @@ export default function Collectors() {
         <div>
           <h1>Collectors</h1>
           <p className="muted">Collectors run discovery connections inside your networks and send what they find for review. Add one per network zone; connections are then set up in the browser.
-            To report what only a server itself can see, its services, ports and software, use <Link to="/admin/probes">probes</Link>.</p>
+            To report what only a server itself can see, its services, ports and software, use <Link to="/agents/probes">probes</Link>.</p>
         </div>
         {manage && <button className="btn primary" onClick={() => setAdding(true)}>＋ Add collector</button>}
       </div>

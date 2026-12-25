@@ -1194,7 +1194,7 @@ func (s *Server) agentConfigPayload(ctx context.Context, id string) (map[string]
 		at.Secrets, _ = t.Data["secrets"].(map[string]any)
 		ts = append(ts, at)
 	}
-	payload := map[string]any{"connections": out, "tests": ts}
+	payload := map[string]any{"connections": out, "tests": ts, "deployments": s.agentDeployments(ctx, id)}
 	b, _ := json.Marshal(payload)
 	h := sha256.Sum256(b)
 	tag := hex.EncodeToString(h[:12])
@@ -1223,6 +1223,7 @@ func (s *Server) agentConfig(w http.ResponseWriter, r *http.Request) {
 					_, _ = s.Store.Update(ctx, model.CollConnTests, t.ID, d.Data, 0, "collector:"+p.CollectorID)
 				}
 			}
+			s.markDeploymentsHanded(ctx, p.CollectorID, payload["deployments"].([]map[string]any))
 			writeJSON(w, http.StatusOK, payload)
 			return
 		}

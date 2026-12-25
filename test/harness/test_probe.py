@@ -34,7 +34,7 @@ def test_probe_installs_and_reports(admin):
     assert b"--pinnedpubkey" in script
 
     with tempfile.TemporaryDirectory() as state:
-        env = dict(os.environ, TAISCLANN_PROBE_CODE=code, TAISCLANN_PROBE_DIR=state, TAISCLANN_PROBE_EVERY="12h")
+        env = dict(os.environ, TAISCLANN_PROBE_CODE=code, TAISCLANN_PROBE_DIR=state, )
         env.pop("HTTPS_PROXY", None)
         env.pop("https_proxy", None)
         run = subprocess.run(["sh"], input=script, env=env, capture_output=True, timeout=900)

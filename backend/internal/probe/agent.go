@@ -9,6 +9,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -35,6 +36,9 @@ type Identity struct {
 	Pin        string `json:"pin,omitempty"`
 	CAFile     string `json:"caFile,omitempty"`
 	EnrolledAt string `json:"enrolledAt"`
+	// UpdateKey is Taisclann's Ed25519 key for signing probe builds, given
+	// at enrolment; updates signed with any other key are refused.
+	UpdateKey string `json:"updateKey,omitempty"`
 }
 
 // StateDir is where the identity is kept.
@@ -228,8 +232,9 @@ func Enrol(ctx context.Context, url, code, caFile, dir string, r Report) (Identi
 		return Identity{}, err
 	}
 	var res struct {
-		ProbeID string `json:"probeId"`
-		Source  string `json:"source"`
+		ProbeID   string `json:"probeId"`
+		Source    string `json:"source"`
+		UpdateKey string `json:"updateKey"`
 	}
 	err = call(ctx, c, http.MethodPost, url+"/api/probe/enrol", "", map[string]any{
 		"code": strings.TrimSpace(code), "hostId": r.HostID, "hostname": r.Hostname, "os": strings.TrimSpace(r.OS + " " + r.OSVersion),
@@ -239,18 +244,23 @@ func Enrol(ctx context.Context, url, code, caFile, dir string, r Report) (Identi
 		return Identity{}, err
 	}
 	id := Identity{URL: url, ProbeID: res.ProbeID, HostID: r.HostID, Source: res.Source, Pin: pin, CAFile: caFile,
-		PrivateKey: base64.RawURLEncoding.EncodeToString(priv.Seed()), EnrolledAt: time.Now().UTC().Format(time.RFC3339)}
+		PrivateKey: base64.RawURLEncoding.EncodeToString(priv.Seed()), EnrolledAt: time.Now().UTC().Format(time.RFC3339), UpdateKey: res.UpdateKey}
 	return id, SaveIdentity(dir, id)
 }
 
-// Send gathers nothing itself: it signs in and sends a report's items.
-func Send(ctx context.Context, id Identity, r Report) (map[string]any, error) {
+// Session is a signed-in probe: one token for the config, the report and
+// any acknowledgements of one run.
+type Session struct {
+	ID     Identity
+	client *http.Client
+	token  string
+}
+
+// SignIn signs a fresh challenge with the host's key for a 15-minute token.
+func SignIn(ctx context.Context, id Identity) (*Session, error) {
 	c, err := httpClient(id.CAFile, id.Pin)
 	if err != nil {
 		return nil, err
-	}
-	if r.HostID != id.HostID {
-		return nil, fmt.Errorf("this host's ID (%s) is not the one it enrolled with (%s): it may be a copy of another machine. Enrol it again", r.HostID, id.HostID)
 	}
 	seed, err := base64.RawURLEncoding.DecodeString(id.PrivateKey)
 	if err != nil || len(seed) != ed25519.SeedSize {
@@ -270,12 +280,114 @@ func Send(ctx context.Context, id Identity, r Report) (map[string]any, error) {
 		"probeId": id.ProbeID, "nonce": ch.Nonce, "signature": base64.RawURLEncoding.EncodeToString(sig)}, &tok); err != nil {
 		return nil, err
 	}
-	body := IngestRequest(r)
+	return &Session{ID: id, client: c, token: tok.Token}, nil
+}
+
+// Config is what Taisclann tells a probe on each check: its group's settings,
+// any commands for it and, where its group keeps it up to date, a newer build.
+type Config struct {
+	Group    string    `json:"group"`
+	Every    int       `json:"every"` // seconds between reports
+	Collect  Options   `json:"collect"`
+	Commands []Command `json:"commands"`
+	Update   *Update   `json:"update,omitempty"`
+}
+
+// Command is an instruction from an administrator.
+type Command struct {
+	ID   string `json:"id"`
+	Kind string `json:"kind"` // run, uninstall
+	At   string `json:"at"`
+}
+
+// Update is a newer probe build for this platform, signed by Taisclann.
+type Update struct {
+	Version   string `json:"version"`
+	Path      string `json:"path"`
+	SHA256    string `json:"sha256"`
+	Size      int64  `json:"size"`
+	Signature string `json:"signature"`
+}
+
+// Config asks for the probe's settings and commands, saying which version
+// it runs and on what.
+func (s *Session) Config(ctx context.Context) (Config, error) {
+	var cfg Config
+	err := call(ctx, s.client, http.MethodGet, s.ID.URL+"/api/probe/config?version="+Version+"&os="+runtime.GOOS+"&arch="+runtime.GOARCH, s.token, nil, &cfg)
+	return cfg, err
+}
+
+// Ack reports a command's outcome.
+func (s *Session) Ack(ctx context.Context, id, status, detail string) error {
+	return call(ctx, s.client, http.MethodPost, s.ID.URL+"/api/probe/commands/"+id, s.token, map[string]string{"status": status, "detail": detail}, nil)
+}
+
+// Report sends a report's items.
+func (s *Session) Report(ctx context.Context, r Report) (map[string]any, error) {
+	if r.HostID != s.ID.HostID {
+		return nil, fmt.Errorf("this host's ID (%s) is not the one it enrolled with (%s): it may be a copy of another machine. Enrol it again", r.HostID, s.ID.HostID)
+	}
 	var res map[string]any
-	if err := call(ctx, c, http.MethodPost, id.URL+"/api/ingest/"+id.Source, tok.Token, body, &res); err != nil {
+	if err := call(ctx, s.client, http.MethodPost, s.ID.URL+"/api/ingest/"+s.ID.Source, s.token, IngestRequest(r), &res); err != nil {
 		return nil, err
 	}
 	return res, nil
+}
+
+// BuildMessage is what Taisclann signs for each probe build.
+func BuildMessage(goos, arch, version, sha string) []byte {
+	return []byte("taisclann probe build v1\n" + goos + "/" + arch + "\n" + version + "\n" + sha)
+}
+
+// Download fetches an update and checks its size, SHA-256 and signature
+// against the key the host was given when it enrolled. It returns the
+// build's bytes.
+func (s *Session) Download(ctx context.Context, u Update) ([]byte, error) {
+	if s.ID.UpdateKey == "" {
+		return nil, errors.New("this host enrolled before signed updates; enrol it again to let it update itself")
+	}
+	pub, err := base64.RawURLEncoding.DecodeString(s.ID.UpdateKey)
+	sig, err2 := base64.RawURLEncoding.DecodeString(u.Signature)
+	if err != nil || err2 != nil || len(pub) != ed25519.PublicKeySize ||
+		!ed25519.Verify(pub, BuildMessage(runtime.GOOS, runtime.GOARCH, u.Version, u.SHA256), sig) {
+		return nil, errors.New("the update's signature does not match Taisclann's update key: not installing it")
+	}
+	if u.Size <= 0 || u.Size > 200<<20 || !strings.HasPrefix(u.Path, "/api/probe/download/") {
+		return nil, errors.New("the update's details are not valid")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.ID.URL+u.Path, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := s.client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("downloading the update: %s", resp.Status)
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, u.Size+1))
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256(b)
+	if int64(len(b)) != u.Size || hex.EncodeToString(sum[:]) != u.SHA256 {
+		return nil, errors.New("the downloaded update does not match its SHA-256: not installing it")
+	}
+	return b, nil
+}
+
+// Send signs in and sends a report: for callers that need nothing else.
+func Send(ctx context.Context, id Identity, r Report) (map[string]any, error) {
+	if r.HostID != id.HostID {
+		return nil, fmt.Errorf("this host's ID (%s) is not the one it enrolled with (%s): it may be a copy of another machine. Enrol it again", r.HostID, id.HostID)
+	}
+	s, err := SignIn(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return s.Report(ctx, r)
 }
 
 // IngestRequest is the body sent for a report: one complete run for this

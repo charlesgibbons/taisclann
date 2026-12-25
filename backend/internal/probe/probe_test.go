@@ -208,13 +208,13 @@ func TestItems(t *testing.T) {
 
 func TestScheduleFiles(t *testing.T) {
 	u := ServiceUnit("/usr/local/bin/taisclann-probe", " '/srv/probe state'")
-	if !strings.Contains(u, "ExecStart=/usr/local/bin/taisclann-probe run '/srv/probe state'") || !strings.Contains(u, "NoNewPrivileges=yes") {
+	if !strings.Contains(u, "ExecStart=/usr/local/bin/taisclann-probe check '/srv/probe state'") || !strings.Contains(u, "NoNewPrivileges=yes") {
 		t.Fatal(u)
 	}
-	if tm := TimerUnit(6 * 3600e9); !strings.Contains(tm, "OnUnitActiveSec=21600s") || !strings.Contains(tm, "RandomizedDelaySec") {
+	if tm := TimerUnit(CheckEvery); !strings.Contains(tm, "OnUnitActiveSec=900s") || !strings.Contains(tm, "RandomizedDelaySec") {
 		t.Fatal(tm)
 	}
-	if pl := LaunchdPlist("/usr/local/bin/taisclann-probe", []string{"--dir", "/x"}, 3600e9); !strings.Contains(pl, "<string>run</string><string>--dir</string><string>/x</string>") || !strings.Contains(pl, "<integer>3600</integer>") {
+	if pl := LaunchdPlist("/usr/local/bin/taisclann-probe", []string{"--dir", "/x"}, 3600e9); !strings.Contains(pl, "<string>check</string><string>--dir</string><string>/x</string>") || !strings.Contains(pl, "<integer>3600</integer>") {
 		t.Fatal(pl)
 	}
 	if _, _, _, err := ParseEnrolCode("tcpj_x.y"); err == nil {

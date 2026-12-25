@@ -40,7 +40,7 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=` + bin + ` run` + args + `
+ExecStart=` + bin + ` check` + args + `
 StateDirectory=taisclann-probe
 StateDirectoryMode=0700
 Nice=10
@@ -59,12 +59,12 @@ TimeoutStartSec=30min
 
 func TimerUnit(every time.Duration) string {
 	return fmt.Sprintf(`[Unit]
-Description=Run the Taisclann probe every %s
+Description=Check in with Taisclann every %s
 
 [Timer]
-OnBootSec=10min
+OnBootSec=5min
 OnUnitActiveSec=%ds
-RandomizedDelaySec=15min
+RandomizedDelaySec=2min
 Persistent=true
 
 [Install]
@@ -83,7 +83,7 @@ func LaunchdPlist(bin string, args []string, every time.Duration) string {
 <plist version="1.0">
 <dict>
   <key>Label</key><string>` + launchd + `</string>
-  <key>ProgramArguments</key><array><string>` + bin + `</string><string>run</string>` + extra + `</array>
+  <key>ProgramArguments</key><array><string>` + bin + `</string><string>check</string>` + extra + `</array>
   <key>StartInterval</key><integer>` + fmt.Sprint(int(every.Seconds())) + `</integer>
   <key>RunAtLoad</key><true/>
   <key>LowPriorityIO</key><true/>
@@ -141,12 +141,39 @@ func sh(name string, args ...string) error {
 	return nil
 }
 
-// Install copies the probe into place and schedules it. A state folder
-// other than the usual one is passed to each run.
-func Install(every time.Duration, dir string) (string, error) {
-	if every < time.Hour {
-		return "", errors.New("run it at most once an hour")
+// CheckEvery is how often an installed probe checks in with Taisclann.
+// Each check is a few small requests; it gathers and reports only when its
+// group's interval has passed or an administrator asks it to.
+const CheckEvery = 15 * time.Minute
+
+// ScheduleVersion changes when the schedule install writes changes, so an
+// updated probe rewrites an older one.
+const ScheduleVersion = 2
+
+// Install copies the probe into place and schedules its checks. A state
+// folder other than the usual one is passed to each check.
+func Install(dir string) (string, error) {
+	bin := InstallPath()
+	if err := copySelf(bin); err != nil {
+		return "", fmt.Errorf("copying the probe to %s: %w", bin, err)
 	}
+	return Schedule(dir)
+}
+
+// Schedule writes the systemd timer, cron file, launch daemon or scheduled
+// task that runs `taisclann-probe check` every 15 minutes.
+func Schedule(dir string) (string, error) {
+	msg, err := schedule(dir)
+	if err == nil {
+		st := LoadState(firstOr(dir, StateDir()))
+		st.ScheduleVersion = ScheduleVersion
+		saveState(firstOr(dir, StateDir()), st)
+	}
+	return msg, err
+}
+
+func schedule(dir string) (string, error) {
+	every := CheckEvery
 	bin := InstallPath()
 	var args []string
 	if dir != "" && dir != defaultStateDir() {
@@ -155,9 +182,6 @@ func Install(every time.Duration, dir string) (string, error) {
 	shArgs := ""
 	for _, a := range args {
 		shArgs += " '" + strings.ReplaceAll(a, "'", `'\''`) + "'"
-	}
-	if err := copySelf(bin); err != nil {
-		return "", fmt.Errorf("copying the probe to %s: %w", bin, err)
 	}
 	switch runtime.GOOS {
 	case "linux":
@@ -174,17 +198,14 @@ func Install(every time.Duration, dir string) (string, error) {
 			if err := sh("systemctl", "enable", "--now", unitName+".timer"); err != nil {
 				return "", err
 			}
-			return fmt.Sprintf("Installed %s and the systemd timer %s.timer, every %s.", bin, unitName, every), nil
+			_ = os.Remove(cronFile)
+			return fmt.Sprintf("Installed %s and the systemd timer %s.timer, which checks in every %s.", bin, unitName, every), nil
 		}
-		hours := int(every.Hours())
-		line := fmt.Sprintf("%d */%d * * * root %s run%s >/var/log/taisclann-probe.log 2>&1\n", time.Now().Minute(), hours, bin, shArgs)
-		if hours >= 24 {
-			line = fmt.Sprintf("%d %d * * * root %s run%s >/var/log/taisclann-probe.log 2>&1\n", time.Now().Minute(), time.Now().Hour(), bin, shArgs)
-		}
-		if err := os.WriteFile(cronFile, []byte("# Taisclann probe\n"+line), 0o644); err != nil {
+		line := fmt.Sprintf("*/15 * * * * root %s check%s >/var/log/taisclann-probe.log 2>&1\n", bin, shArgs)
+		if err := os.WriteFile(cronFile, []byte("# Taisclann probe: check in every 15 minutes\n"+line), 0o644); err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("Installed %s and %s (no systemd found).", bin, cronFile), nil
+		return fmt.Sprintf("Installed %s and %s (no systemd found), which checks in every %s.", bin, cronFile, every), nil
 	case "darwin":
 		_ = sh("launchctl", "bootout", "system/"+launchd)
 		if err := os.WriteFile(launchdPl, []byte(LaunchdPlist(bin, args, every)), 0o644); err != nil {
@@ -193,21 +214,36 @@ func Install(every time.Duration, dir string) (string, error) {
 		if err := sh("launchctl", "bootstrap", "system", launchdPl); err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("Installed %s and the launch daemon %s, every %s.", bin, launchd, every), nil
+		return fmt.Sprintf("Installed %s and the launch daemon %s, which checks in every %s.", bin, launchd, every), nil
 	case "windows":
-		hours := int(every.Hours())
-		args := []string{"/Create", "/F", "/TN", taskName, "/TR", `"` + bin + `" run` + winArgs(args), "/RU", "SYSTEM", "/RL", "HIGHEST"}
-		if hours >= 24 {
-			args = append(args, "/SC", "DAILY", "/MO", fmt.Sprint(hours/24))
-		} else {
-			args = append(args, "/SC", "HOURLY", "/MO", fmt.Sprint(hours))
-		}
+		args := []string{"/Create", "/F", "/TN", taskName, "/TR", `"` + bin + `" check` + winArgs(args), "/RU", "SYSTEM", "/RL", "HIGHEST",
+			"/SC", "MINUTE", "/MO", "15"}
 		if err := sh("schtasks", args...); err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("Installed %s and the scheduled task %q, every %s.", bin, taskName, every), nil
+		return fmt.Sprintf("Installed %s and the scheduled task %q, which checks in every %s.", bin, taskName, every), nil
 	}
-	return "", errors.New("install does not support " + runtime.GOOS + ": schedule `taisclann-probe run` yourself")
+	return "", errors.New("install does not support " + runtime.GOOS + ": schedule `taisclann-probe check` every 15 minutes yourself")
+}
+
+// InstallBuild replaces the installed probe with a new build, keeping the
+// old one beside it until the next update.
+func InstallBuild(b []byte) error {
+	dst := InstallPath()
+	tmp := dst + ".new"
+	if err := os.WriteFile(tmp, b, 0o755); err != nil {
+		return err
+	}
+	_ = os.Remove(dst + ".old")
+	if err := os.Rename(dst, dst+".old"); err != nil && !errors.Is(err, os.ErrNotExist) {
+		os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, dst); err != nil {
+		_ = os.Rename(dst+".old", dst)
+		return err
+	}
+	return nil
 }
 
 // Uninstall removes the schedule and the installed copy. The identity stays
@@ -230,10 +266,16 @@ func Uninstall(forget bool) error {
 		}
 	case "windows":
 		_ = sh("schtasks", "/Delete", "/F", "/TN", taskName)
+		// A running program cannot delete itself on Windows: leave a short-lived
+		// command to remove its folder once it has exited.
+		dir := filepath.Dir(InstallPath())
+		_ = exec.Command("cmd.exe", "/c", "ping -n 6 127.0.0.1 >nul & rmdir /s /q \""+dir+"\"").Start()
 	}
 	if err := os.Remove(InstallPath()); err != nil && !errors.Is(err, os.ErrNotExist) && runtime.GOOS != "windows" {
 		errs = append(errs, err)
 	}
+	_ = os.Remove(InstallPath() + ".old")
+	_ = os.Remove(InstallPath() + ".new")
 	if forget {
 		if err := os.RemoveAll(StateDir()); err != nil {
 			errs = append(errs, err)

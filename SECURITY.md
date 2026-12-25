@@ -65,6 +65,8 @@ Account recovery has no email or web route, so it cannot be abused remotely. An 
 - Each host makes its own Ed25519 key and signs a fresh challenge for a 15-minute token. The token can only send items whose keys start with its own host's ID, to its key's source, and cannot read anything. Its reports go through the review queue like any other source.
 - The probe and its installer are served without sign-in (they hold no secret), rate-limited per address; the installer and the probe pin Taisclann's certificate when it is self-signed.
 - The probe only reads, opens no port, and sends no user names, file contents, command lines or environment variables. See [docs/PROBE.md](docs/PROBE.md).
+- Probe updates are signed with an Ed25519 key Taisclann keeps in its encrypted database; probes refuse a build whose signature or SHA-256 does not match. A compromised Taisclann could still sign a build, so protect it as an administrative system, and hold groups whose servers matter most.
+- SSH deployment credentials are sealed in the browser to the collector that uses them and never stored in clear by Taisclann; the collector drops them when the job ends. Each deployment uses a one-day enrolment key limited to its servers, revoked when it finishes. SSH host keys are recorded and a changed key is refused. WinRM deployment is a script an administrator runs with their own sign-in, so Taisclann holds no Windows credentials.
 
 ## Authorisation
 

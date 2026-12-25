@@ -6,6 +6,7 @@ require (
 	github.com/duckdb/duckdb-go/v2 v2.10506.0
 	github.com/goccy/go-yaml v1.19.2
 	github.com/lib/pq v1.12.3
+	golang.org/x/crypto v0.47.0
 )
 
 require (

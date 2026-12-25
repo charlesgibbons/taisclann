@@ -19,7 +19,7 @@ func TestGatherOnThisHost(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Minute)
 	defer cancel()
 	start := time.Now()
-	r := Gather(ctx)
+	r := Gather(ctx, All)
 	t.Logf("took %s: %s %s (%s, %s), %d CPU, %.1f GB, kind %q, %d services, %d listeners, %d connections, %d programs, patch %+v",
 		time.Since(start).Round(time.Second), r.OS, r.OSVersion, r.Kernel, r.Arch, r.CPU, r.MemoryGB, r.Kind,
 		len(r.Services), len(r.Listeners), len(r.Connections), len(r.Software), r.Patch)

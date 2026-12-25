@@ -11,6 +11,8 @@ The probe is a small program that runs on a server and reports what only the ser
 | Installed software | dpkg, rpm, apk | the Uninstall registry keys | applications (`system_profiler`), Homebrew |
 | Updates waiting, security updates waiting, CVEs they fix, last patched, restart needed | apt, dnf or yum, zypper, apk | Windows Update agent, `Get-HotFix` | `softwareupdate`, install history |
 
+You manage probes under **Agents** in Taisclann: deploy them, put them in groups, tell them how often to report and what to read, ask one to report now, update them, or take them off a server. See [AGENTS.md](AGENTS.md).
+
 It only reads. It opens no port, changes nothing on the host, and makes no outbound connection except to Taisclann (and, on Red Hat-like systems with no package metadata cached yet, the package manager's usual check of its own repositories). It is one file with no dependencies, built for Linux, Windows and macOS on x86-64 and ARM64.
 
 ## What happens to what it sends
@@ -51,7 +53,9 @@ An administrator makes an **enrolment key** under **Administration → Probes**:
 curl -fsS -k --pinnedpubkey 'sha256//…' https://taisclann.example.org/api/probe/install.sh | sudo TAISCLANN_PROBE_CODE='tcpe_…' sh
 ```
 
-The installer comes from your Taisclann and fetches the probe from it. Where Taisclann has a self-signed certificate, `--pinnedpubkey` makes curl trust only Taisclann's own key, so `-k` does not open the door to anyone else. The installer copies the probe to `/usr/local/bin/taisclann-probe`, enrols the host, schedules it every six hours (`TAISCLANN_PROBE_EVERY=12h` to change that) and runs it once.
+The installer comes from your Taisclann and fetches the probe from it. Where Taisclann has a self-signed certificate, `--pinnedpubkey` makes curl trust only Taisclann's own key, so `-k` does not open the door to anyone else. The installer copies the probe to `/usr/local/bin/taisclann-probe`, enrols the host, schedules its check-ins and reports once.
+
+An installed probe **checks in every 15 minutes**: a few small requests for its group's settings and any commands. It reads the host and reports only when its group's interval has passed (six hours unless you change it) or someone asks it to.
 
 - On Linux it is a systemd timer, `taisclann-probe.timer`, running a hardened one-shot service (no new privileges, a read-only view of the system and home folders, private `/tmp`, low CPU and disk priority). Without systemd it is a cron file, `/etc/cron.d/taisclann-probe`.
 - On macOS it is a launch daemon, `uk.taisclann.probe`, logging to `/var/log/taisclann-probe.log`.
@@ -64,14 +68,14 @@ Download `taisclann-probe.exe` from the Probes page, copy it to the server and, 
 .\taisclann-probe.exe install --url https://taisclann.example.org --code 'tcpe_…'
 ```
 
-It copies itself to `C:\Program Files\Taisclann\Probe\`, enrols the host, adds a scheduled task, **Taisclann probe**, that runs as SYSTEM every six hours, and runs once. It needs Windows PowerShell 5.1, which every supported Windows has.
+It copies itself to `C:\Program Files\Taisclann\Probe\`, enrols the host, adds a scheduled task, **Taisclann probe**, that checks in as SYSTEM every 15 minutes, and reports once. `/api/probe/install.ps1` on your Taisclann does the same without copying the file first, checking Taisclann's certificate itself. It needs Windows PowerShell 5.1, which every supported Windows has.
 
 ### Many servers
 
-The same commands work from Ansible, Intune, Group Policy or anything else that can copy a file and run a command. Keep the code in a file only administrators can read and pass `--code-file`:
+Use **Agents → Deploy**: push over SSH from a collector, or download a package for Ansible, Intune, Configuration Manager, Group Policy or PowerShell remoting with the code built in ([AGENTS.md](AGENTS.md)). Or run the probe yourself from any tool that can copy a file and run a command, with the code in a file only administrators can read:
 
 ```sh
-taisclann-probe install --url https://taisclann.example.org --code-file /etc/taisclann/enrolment-code --every 6h
+taisclann-probe install --url https://taisclann.example.org --code-file /etc/taisclann/enrolment-code
 ```
 
 Running install again on a host is safe: it re-enrols in place and keeps the host's record.
@@ -79,7 +83,8 @@ Running install again on a host is safe: it re-enrols in place and keeps the hos
 ### Other commands
 
 ```text
-taisclann-probe run                 read this host and send the report now
+taisclann-probe check               check in: settings, commands, update; report if due (the schedule runs this)
+taisclann-probe run                 check in and report this host now
 taisclann-probe print [--items]     read this host and print what it found (or the items it would send); sends nothing
 taisclann-probe status              the enrolment and the last run
 taisclann-probe uninstall [--forget]  remove the schedule and the installed copy; --forget deletes the identity too

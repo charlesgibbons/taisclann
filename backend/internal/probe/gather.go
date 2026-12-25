@@ -14,9 +14,21 @@ import (
 	"time"
 )
 
-// Gather reads everything the probe reports about this host. It never fails
-// as a whole: anything it cannot read is left out and named in Warnings.
-func Gather(ctx context.Context) Report {
+// Options say what to read beyond the host itself. Taisclann sets them per
+// group of agents; everything is on unless turned off.
+type Options struct {
+	Services bool `json:"services"`
+	Network  bool `json:"network"` // listening ports and outbound connections
+	Software bool `json:"software"`
+	Patch    bool `json:"patch"`
+}
+
+// All reads everything.
+var All = Options{Services: true, Network: true, Software: true, Patch: true}
+
+// Gather reads what opts asks for about this host. It never fails as a
+// whole: anything it cannot read is left out and named in Warnings.
+func Gather(ctx context.Context, opts Options) Report {
 	r := Report{
 		Arch:         runtime.GOARCH,
 		CPU:          runtime.NumCPU(),
@@ -35,7 +47,19 @@ func Gather(ctx context.Context) Report {
 		}
 	}
 	r.IPs = localIPs()
-	gatherOS(ctx, &r)
+	gatherOS(ctx, &r, opts)
+	if !opts.Services {
+		r.Services = []string{}
+	}
+	if !opts.Network {
+		r.Listeners, r.Connections = []Listener{}, []Connection{}
+	}
+	if !opts.Software {
+		r.Software = []Software{}
+	}
+	if !opts.Patch {
+		r.Patch = Patch{Pending: -1, PendingSecurity: -1}
+	}
 	if r.FQDN == "" {
 		r.FQDN = lookupFQDN(ctx, r.Hostname)
 	}

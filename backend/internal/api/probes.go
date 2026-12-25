@@ -150,12 +150,22 @@ func (s *Server) touchProbe(ctx context.Context, id string, req ingestRequest, r
 	_, _ = s.Store.Update(ctx, model.CollProbes, id, d.Data, 0, "probe:"+id)
 }
 
+// probeStatus: online (checked in within the last 45 minutes), reporting
+// (reported within a day: a probe from before check-ins), silent, enrolled
+// (never reported), disabled or removed.
 func probeStatus(d store.Doc, now time.Time) string {
-	if str(d.Data["status"]) == "disabled" {
-		return "disabled"
+	switch str(d.Data["status"]) {
+	case "disabled", "removed":
+		return str(d.Data["status"])
+	}
+	if c, err := time.Parse(time.RFC3339, str(d.Data["lastCheck"])); err == nil && now.Sub(c) <= 45*time.Minute {
+		return "online"
 	}
 	last, err := time.Parse(time.RFC3339, str(d.Data["lastSeen"]))
 	if err != nil {
+		if _, err := time.Parse(time.RFC3339, str(d.Data["lastCheck"])); err == nil {
+			return "silent"
+		}
 		return "enrolled"
 	}
 	if now.Sub(last) <= probeOnline {
@@ -166,8 +176,11 @@ func probeStatus(d store.Doc, now time.Time) string {
 
 func probeView(d store.Doc, now time.Time) map[string]any {
 	v := map[string]any{"id": d.ID, "status": probeStatus(d, now)}
+	v["group"] = firstNonEmpty(str(d.Data["group"]), defaultGroup)
+	v["commands"] = toAnySlice(d.Data["commands"])
+	v["history"] = toAnySlice(d.Data["history"])
 	for _, k := range []string{"hostname", "hostId", "os", "osVersion", "ipAddress", "version", "source", "keyId", "keyName",
-		"enrolledAt", "lastSeen", "lastResult", "warnings", "keyChangedAt", "enrolIp"} {
+		"enrolledAt", "lastSeen", "lastCheck", "lastResult", "warnings", "keyChangedAt", "enrolIp", "platform", "updateOffered", "deploymentId"} {
 		if x, ok := d.Data[k]; ok {
 			v[k] = x
 		}
@@ -177,7 +190,8 @@ func probeView(d store.Doc, now time.Time) map[string]any {
 
 func keyView(d store.Doc, now time.Time) map[string]any {
 	v := map[string]any{"id": d.ID}
-	for _, k := range []string{"name", "source", "expiresAt", "maxHosts", "used", "createdAt", "revoked", "lastUsed"} {
+	v["group"] = firstNonEmpty(str(d.Data["group"]), defaultGroup)
+	for _, k := range []string{"name", "source", "expiresAt", "maxHosts", "used", "createdAt", "revoked", "lastUsed", "deploymentId"} {
 		if x, ok := d.Data[k]; ok {
 			v[k] = x
 		}
@@ -229,7 +243,8 @@ func (s *Server) listProbes(w http.ResponseWriter, r *http.Request) {
 	for _, d := range keys {
 		ks = append(ks, keyView(d, now))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"probes": ps, "keys": ks, "pinned": s.TLSPin != "", "downloads": s.probeDownloads()})
+	writeJSON(w, http.StatusOK, map[string]any{"probes": ps, "keys": ks, "pinned": s.TLSPin != "", "downloads": s.probeDownloads(),
+		"serverVersion": Version, "curlPin": curlPin(s.TLSPin)})
 }
 
 // probeDownloads lists the builds this server can hand out.
@@ -257,63 +272,84 @@ var probeTargets = []struct{ os, arch, file, label string }{
 }
 
 func (s *Server) createProbeKey(w http.ResponseWriter, r *http.Request) {
-	var b struct {
-		Name     string `json:"name"`
-		Source   string `json:"source"`
-		Days     int    `json:"days"`
-		MaxHosts int    `json:"maxHosts"`
-	}
+	var b probeKeyRequest
 	if !readJSON(w, r, &b, 0) {
 		return
 	}
+	key, code, status, err := s.newProbeKey(r, b, "")
+	if err != nil {
+		writeErr(w, status, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"key": keyView(key, time.Now().UTC()), "code": code, "curlPin": curlPin(s.TLSPin)})
+}
+
+type probeKeyRequest struct {
+	Name     string `json:"name"`
+	Source   string `json:"source"`
+	Days     int    `json:"days"`
+	MaxHosts int    `json:"maxHosts"`
+	Group    string `json:"group"`
+}
+
+// newProbeKey makes an enrolment key and returns it with its code.
+func (s *Server) newProbeKey(r *http.Request, b probeKeyRequest, deploymentID string) (store.Doc, string, int, error) {
+	bad := func(msg string) (store.Doc, string, int, error) {
+		return store.Doc{}, "", http.StatusBadRequest, errors.New(msg)
+	}
 	b.Name = strings.TrimSpace(b.Name)
 	if !collectorNameRe.MatchString(b.Name) {
-		writeErr(w, http.StatusBadRequest, "name the key with letters, digits, spaces, dots, dashes or underscores (up to 60)")
-		return
+		return bad("name the key with letters, digits, spaces, dots, dashes or underscores (up to 60)")
 	}
 	if b.Source == "" {
 		b.Source = "probes"
 	}
 	if !probeSources.MatchString(b.Source) {
-		writeErr(w, http.StatusBadRequest, "the source is 2-41 lowercase letters, digits, - or _")
-		return
+		return bad("the source is 2-41 lowercase letters, digits, - or _")
 	}
 	if b.Days <= 0 {
 		b.Days = 30
 	}
 	if b.Days > 365 {
-		writeErr(w, http.StatusBadRequest, "an enrolment key lasts at most 365 days")
-		return
+		return bad("an enrolment key lasts at most 365 days")
 	}
 	if b.MaxHosts < 0 || b.MaxHosts > 100000 {
-		writeErr(w, http.StatusBadRequest, "the host limit is 0 (none) to 100000")
-		return
+		return bad("the host limit is 0 (none) to 100000")
 	}
 	ctx := r.Context()
+	if b.Group == "" {
+		b.Group = defaultGroup
+	}
+	if b.Group == defaultGroup {
+		s.group(ctx, defaultGroup)
+	} else if _, err := s.Store.Get(ctx, model.CollAgentGroups, b.Group); err != nil {
+		return bad("no such group: " + b.Group)
+	}
 	if src, err := s.Store.Get(ctx, model.CollSources, b.Source); err == nil && (str(src.Data["collectorId"]) != "" || str(src.Data["adapter"]) != "") {
-		writeErr(w, http.StatusConflict, "the source "+b.Source+" belongs to a connection; choose another name")
-		return
+		return store.Doc{}, "", http.StatusConflict, errors.New("the source " + b.Source + " belongs to a connection; choose another name")
 	}
 	secret := randomB64(32)
 	now := time.Now().UTC()
-	d, err := s.Store.Create(ctx, model.CollProbeKeys, "", map[string]any{
-		"name": b.Name, "source": b.Source, "maxHosts": float64(b.MaxHosts), "used": float64(0),
+	data := map[string]any{
+		"name": b.Name, "source": b.Source, "maxHosts": float64(b.MaxHosts), "used": float64(0), "group": b.Group,
 		"secretHash": hashB64(secret), "createdAt": now.Format(time.RFC3339),
-		"expiresAt": now.Add(time.Duration(b.Days) * 24 * time.Hour).Format(time.RFC3339)}, principal(r).UserID)
+		"expiresAt": now.Add(time.Duration(b.Days) * 24 * time.Hour).Format(time.RFC3339)}
+	if deploymentID != "" {
+		data["deploymentId"] = deploymentID
+	}
+	d, err := s.Store.Create(ctx, model.CollProbeKeys, "", data, principal(r).UserID)
 	if err != nil {
-		storeErr(w, err)
-		return
+		return store.Doc{}, "", http.StatusInternalServerError, err
 	}
 	if _, err := s.ensureSource(ctx, b.Source, "Taisclann probes"); err != nil {
-		storeErr(w, err)
-		return
+		return store.Doc{}, "", http.StatusInternalServerError, err
 	}
 	code := probe.EnrolPrefix + d.ID + "." + secret
 	if s.TLSPin != "" {
 		code += "." + s.TLSPin
 	}
-	s.audit(r, "probe-key.create", model.CollProbeKeys, d.ID, b.Name, nil, map[string]any{"source": b.Source, "days": b.Days, "maxHosts": b.MaxHosts})
-	writeJSON(w, http.StatusCreated, map[string]any{"key": keyView(d, now), "code": code, "curlPin": curlPin(s.TLSPin)})
+	s.audit(r, "probe-key.create", model.CollProbeKeys, d.ID, b.Name, nil, map[string]any{"source": b.Source, "days": b.Days, "maxHosts": b.MaxHosts, "group": b.Group})
+	return d, code, 0, nil
 }
 
 // curlPin turns the pin into curl's --pinnedpubkey form.
@@ -463,6 +499,12 @@ func (s *Server) probeEnrol(w http.ResponseWriter, r *http.Request) {
 	data := map[string]any{"hostId": b.HostID, "hostname": truncate(b.Hostname, 120), "os": truncate(b.OS, 120),
 		"version": truncate(b.Version, 60), "publicKey": b.PublicKey, "source": source, "keyId": k.ID, "keyName": k.Data["name"],
 		"status": "enrolled", "enrolIp": ip}
+	if !found || str(d.Data["group"]) == "" {
+		data["group"] = firstNonEmpty(str(k.Data["group"]), defaultGroup)
+	}
+	if dep := str(k.Data["deploymentId"]); dep != "" {
+		data["deploymentId"] = dep
+	}
 	action := "probe.enrol"
 	if found {
 		for k, v := range data {
@@ -487,7 +529,7 @@ func (s *Server) probeEnrol(w http.ResponseWriter, r *http.Request) {
 	_, _ = s.Store.Update(ctx, model.CollProbeKeys, k.ID, k.Data, 0, "probe")
 	s.audit(r, action, model.CollProbes, d.ID, str(d.Data["hostname"]), nil, map[string]any{"key": k.Data["name"], "hostId": b.HostID,
 		"actor": "probe:" + d.ID, "actorName": "Probe on " + str(d.Data["hostname"])})
-	writeJSON(w, http.StatusOK, map[string]any{"probeId": d.ID, "source": source})
+	writeJSON(w, http.StatusOK, map[string]any{"probeId": d.ID, "source": source, "updateKey": s.updatePublicKey(ctx)})
 }
 
 func (s *Server) probeChallenge(w http.ResponseWriter, r *http.Request) {
@@ -613,22 +655,20 @@ func (s *Server) probeInstallScript(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/x-shellscript; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	_, _ = fmt.Fprint(w, InstallScript("https://"+host, curlPin(s.TLSPin)))
+	_, _ = fmt.Fprint(w, InstallScript("https://"+host, curlPin(s.TLSPin), ""))
 }
 
 var hostRe = regexp.MustCompile(`^[A-Za-z0-9.\-\[\]:]{1,255}$`)
 
 // InstallScript is the Linux and macOS installer.
-func InstallScript(url, pin string) string {
+func InstallScript(url, pin, code string) string {
 	return `#!/bin/sh
 # Installs the Taisclann probe from ` + url + `.
 # Usage: curl ... /api/probe/install.sh | sudo TAISCLANN_PROBE_CODE=tcpe_... sh
-# Optional: TAISCLANN_PROBE_EVERY=6h (how often it runs).
 set -eu
 URL='` + url + `'
 PIN='` + pin + `'
-CODE="${TAISCLANN_PROBE_CODE:-}"
-EVERY="${TAISCLANN_PROBE_EVERY:-6h}"
+CODE="${TAISCLANN_PROBE_CODE:-` + code + `}"
 if [ -z "$CODE" ]; then
   echo "Set TAISCLANN_PROBE_CODE to an enrolment code from Taisclann (Discovery > Probes)." >&2
   exit 1
@@ -658,6 +698,47 @@ else
 fi
 chmod 700 "$tmp/taisclann-probe"
 printf '%s' "$CODE" > "$tmp/code"
-"$tmp/taisclann-probe" install --url "$URL" --code-file "$tmp/code" --every "$EVERY"
+"$tmp/taisclann-probe" install --url "$URL" --code-file "$tmp/code"
 `
+}
+
+// probeWindowsInstaller serves install.ps1 for this server.
+func (s *Server) probeWindowsInstaller(w http.ResponseWriter, r *http.Request) {
+	if !s.limiter.Allow("probe-dl:" + s.clientIP(r)) {
+		writeErr(w, http.StatusTooManyRequests, "too many downloads from this address; wait a few minutes")
+		return
+	}
+	if !hostRe.MatchString(r.Host) {
+		writeErr(w, http.StatusBadRequest, "unexpected Host header")
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = fmt.Fprint(w, probe.WindowsInstaller("https://"+r.Host, s.TLSCertSHA256, ""))
+}
+
+// probePackages returns the deployment packages with the enrolment code left
+// as a placeholder; the browser fills in a new key's code, which Taisclann
+// never keeps.
+func (s *Server) probePackages(w http.ResponseWriter, r *http.Request) {
+	url := r.URL.Query().Get("url")
+	if !strings.HasPrefix(url, "https://") || strings.ContainsAny(url, " '\"`$;\\") || len(url) > 300 {
+		url = "https://" + r.Host
+	}
+	url = strings.TrimRight(url, "/")
+	shas := map[string]string{}
+	for _, t := range probeTargets {
+		if u, ok := s.build(t.os, t.arch); ok {
+			shas[t.os+"/"+t.arch] = u.SHA256
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"placeholder": probe.CodePlaceholder,
+		"files": []map[string]string{
+			{"name": "taisclann-probe.yml", "label": "Ansible playbook (Linux, macOS, Windows)", "content": probe.AnsiblePlaybook(url, shas)},
+			{"name": "Install-TaisclannProbe.ps1", "label": "PowerShell for Intune, Configuration Manager or a Group Policy startup script", "content": probe.WindowsInstaller(url, s.TLSCertSHA256, probe.CodePlaceholder)},
+			{"name": "Deploy-TaisclannProbe.ps1", "label": "PowerShell remoting (WinRM) to many Windows servers, with your own sign-in", "content": probe.RemotingScript(url, s.TLSCertSHA256, probe.CodePlaceholder)},
+			{"name": "install-taisclann-probe.sh", "label": "Shell script for Linux and macOS", "content": InstallScript(url, curlPin(s.TLSPin), probe.CodePlaceholder)},
+		},
+	})
 }

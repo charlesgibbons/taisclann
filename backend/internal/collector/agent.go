@@ -229,6 +229,7 @@ type agentConfig struct {
 		Config     map[string]any           `json:"config"`
 		Secrets    map[string]seal.Envelope `json:"secrets"`
 	} `json:"tests"`
+	Deployments []deployment `json:"deployments"`
 }
 
 func (a *Agent) open(conn string, sealed map[string]seal.Envelope) (map[string]string, error) {
@@ -272,6 +273,7 @@ func (a *Agent) Run(ctx context.Context) error {
 		backoff = 5 * time.Second
 		tag = cfg.Tag
 		a.handleTests(ctx, cfg)
+		a.handleDeployments(ctx, cfg)
 		a.schedule(ctx, cfg)
 	}
 	a.wg.Wait()

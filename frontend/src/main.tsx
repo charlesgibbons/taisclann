@@ -15,7 +15,11 @@ import DiscoveredItem from './pages/DiscoveredItem'
 import Connections, { ConnectionDetail } from './pages/Connections'
 import ConnectWizard from './pages/ConnectWizard'
 import Collectors from './pages/admin/Collectors'
-import Probes from './pages/admin/Probes'
+import AgentsLayout from './pages/agents/AgentsLayout'
+import AgentsOverview from './pages/agents/Overview'
+import Probes from './pages/agents/Probes'
+import Deploy from './pages/agents/Deploy'
+import Groups from './pages/agents/Groups'
 import Tokens from './pages/admin/Tokens'
 import Environments from './pages/Environments'
 import AddHub from './pages/AddHub'
@@ -74,8 +78,15 @@ function App() {
           <Route path="discovery/connections" element={<Need perm="ingest:review"><Connections /></Need>} />
           <Route path="discovery/connections/:name" element={<Need perm="ingest:review"><ConnectionDetail /></Need>} />
           <Route path="discovery/connect/:adapter" element={<Need perm="ingest:review"><ConnectWizard /></Need>} />
-          <Route path="admin/collectors" element={<Need perm="ingest:review"><Collectors /></Need>} />
-          <Route path="admin/probes" element={<Need perm="ingest:review"><Probes /></Need>} />
+          <Route path="agents" element={<Need perm="ingest:review"><AgentsLayout /></Need>}>
+            <Route index element={<AgentsOverview />} />
+            <Route path="probes" element={<Probes />} />
+            <Route path="collectors" element={<Collectors />} />
+            <Route path="deploy" element={<Need perm="collectors:manage"><Deploy /></Need>} />
+            <Route path="groups" element={<Groups />} />
+          </Route>
+          <Route path="admin/collectors" element={<Navigate to="/agents/collectors" replace />} />
+          <Route path="admin/probes" element={<Navigate to="/agents/probes" replace />} />
           <Route path="admin/tokens" element={<Need perm="tokens:manage"><Tokens /></Need>} />
           <Route path="environments" element={<Environments />} />
           <Route path="add" element={<AddHub />} />

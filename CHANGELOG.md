@@ -2,6 +2,27 @@
 
 Notable changes to Taisclann. Versions follow [semantic versioning](https://semver.org); until 1.0, a minor version (0.x) can include changes that need action when upgrading, and its notes say what.
 
+## [0.3.4] - 2026-12-25
+
+### Agents
+
+- **Agents** is a new section for everything Taisclann runs on other machines: an overview, probes, collectors (moved from Administration), deployment and groups. See [docs/AGENTS.md](docs/AGENTS.md).
+- **Groups** set how often their probes report (1 to 168 hours), what they read (services, ports and connections, software, updates) and whether they update themselves or hold their version.
+- **Commands** from the Probes page, for one server or many: report now, move to a group, disable, enable, cancel waiting commands, and remove the probe from the server. Each server shows what is waiting and what it did.
+- **Probes check in every 15 minutes** for their group's settings and commands, and report only when due or asked. `taisclann-probe check` is what the schedule runs; `run` reports at once.
+- **Signed self-updates.** Groups that keep up to date install the probe build this Taisclann serves, checked against its SHA-256 and an Ed25519 signature from a key each probe is given when it enrols. Hold a group to update in stages.
+
+### Deploying probes
+
+- **Push over SSH** from a collector inside the servers' network, to host names, addresses, IP ranges (up to /22 each) or servers in the register. The account's password or key is sealed in the browser to the collector, so Taisclann never sees it; the collector copies the probe and a one-day, single-purpose enrolment code to each server, installs it (with sudo where needed) and reports server by server. SSH host keys are recorded and a changed one is refused. Windows servers with OpenSSH Server are supported.
+- **Packages** with a new key's code built in: an Ansible playbook (Linux, macOS, Windows, with checksums), a PowerShell installer for Intune, Configuration Manager or Group Policy, a PowerShell remoting script for WinRM that uses the administrator's own Windows sign-in, and a shell script.
+- `/api/probe/install.ps1` installs on Windows straight from Taisclann, checking a self-signed certificate itself.
+
+### Upgrading
+
+- Probes from 0.3.3 keep working. On their next run they check in, rewrite their schedule to the 15-minute check, and follow their group's settings. They have no update key, so they cannot update themselves until they are enrolled again (any deployment or installer does it in place).
+- The Collectors page moved to **Agents → Collectors**; the old address redirects.
+
 ## [0.3.3] - 2026-12-25
 
 ### A probe for servers

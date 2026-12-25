@@ -121,6 +121,7 @@ export default function Layout() {
             {can('export:run') && <NavLink to="/export">Export</NavLink>}
             {(can('import:run') || can('ingest:review')) && <NavLink to="/import">Import</NavLink>}
             {can('ingest:review') && <NavLink to="/discovery">Discovery{pending > 0 && <span className="nav-count">{pending}</span>}</NavLink>}
+            {can('ingest:review') && <NavLink to="/agents">Agents</NavLink>}
           </div>
           {(can('users:manage') || can('audit:read') || can('metamodel:manage') || can('settings:manage') || can('tokens:manage') || can('collectors:manage')) && (
             <div className="nav-group">
@@ -129,8 +130,6 @@ export default function Layout() {
               {can('users:manage') && <NavLink to="/admin/roles">Roles &amp; permissions</NavLink>}
               {can('settings:manage') && <NavLink to="/admin/sign-in">Sign-in &amp; identity</NavLink>}
               {can('settings:manage') && <NavLink to="/admin/security-data">Security data</NavLink>}
-              {can('collectors:manage') && <NavLink to="/admin/collectors">Collectors</NavLink>}
-              {can('collectors:manage') && <NavLink to="/admin/probes">Probes</NavLink>}
               {can('tokens:manage') && <NavLink to="/admin/tokens">API tokens</NavLink>}
               {can('metamodel:manage') && <NavLink to="/admin/metamodel">Metamodel</NavLink>}
               {can('audit:read') && <NavLink to="/admin/audit">Audit log</NavLink>}

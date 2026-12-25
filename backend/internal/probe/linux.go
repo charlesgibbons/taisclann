@@ -20,7 +20,7 @@ func readFile(path string) string {
 	return strings.TrimSpace(string(b))
 }
 
-func gatherOS(ctx context.Context, r *Report) {
+func gatherOS(ctx context.Context, r *Report, opts Options) {
 	if id := firstOr(readFile("/etc/machine-id"), readFile("/var/lib/dbus/machine-id")); id != "" {
 		r.HostID = HostIDFrom(id)
 	}
@@ -76,8 +76,12 @@ func gatherOS(ctx context.Context, r *Report) {
 	}
 	r.Listeners, r.Connections = Classify(socks)
 
-	linuxSoftware(ctx, r)
-	linuxPatch(ctx, r)
+	if opts.Software {
+		linuxSoftware(ctx, r)
+	}
+	if opts.Patch {
+		linuxPatch(ctx, r)
+	}
 }
 
 func linuxKind(r *Report) string {

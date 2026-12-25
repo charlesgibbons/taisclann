@@ -389,6 +389,9 @@ const (
 	CollIntel          = "_intel"
 	CollProbes         = "_probe"
 	CollProbeKeys      = "_probe_key"
+	CollAgentGroups    = "_agent_group"
+	CollDeployments    = "_deployment"
+	CollHostKeys       = "_host_key"
 	// CollRelations holds the dependency edges. It is an ordinary collection.
 	CollRelations = "relation"
 )

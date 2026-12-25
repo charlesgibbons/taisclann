@@ -109,6 +109,7 @@ func serve() error {
 	if cfg.TLSMode != config.TLSProxy {
 		if pin, err := tlsutil.Pin(certFile); err == nil {
 			srv.TLSPin = pin
+			srv.TLSCertSHA256, _ = tlsutil.CertSHA256(certFile)
 		} else {
 			slog.Warn("cannot read the certificate for collector join codes", "err", err)
 		}

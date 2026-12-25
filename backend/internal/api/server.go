@@ -43,12 +43,16 @@ type Server struct {
 	intelHTTP  *http.Client
 	intelSleep func(time.Duration)
 	setupMu    sync.Mutex
+	deployMu   sync.Mutex
 	// TLSPin is "sha256-" + base64url of the SHA-256 of the server
 	// certificate's public key, put into join codes so new collectors can
 	// trust a self-signed certificate. Empty when TLS ends at a proxy.
 	TLSPin string
-	agents *agentState
-	probes *probeState
+	// TLSCertSHA256 is the hex SHA-256 of the whole certificate, for Windows
+	// installers, which can check that but not the public key.
+	TLSCertSHA256 string
+	agents        *agentState
+	probes        *probeState
 	// Context for background work (server-side connection runs).
 	bg context.Context
 }

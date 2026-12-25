@@ -27,12 +27,15 @@ import (
 const usage = `taisclann-probe %s: report this server to Taisclann.
 
 Usage:
-  taisclann-probe install --url URL --code CODE [--every 6h] [--ca-file FILE]
-      Enrol this host, install the probe, schedule it and run it once.
+  taisclann-probe install --url URL --code CODE [--ca-file FILE]
+      Enrol this host, install the probe, schedule its checks and report once.
   taisclann-probe enrol --url URL --code CODE [--ca-file FILE]
       Enrol this host only.
   taisclann-probe run [--dir FOLDER]
-      Read this host and send the report to Taisclann.
+      Check in with Taisclann and report this host now.
+  taisclann-probe check [--dir FOLDER]
+      Check in: take settings and commands, update if told to, and report if due.
+      The schedule runs this every 15 minutes.
   taisclann-probe print [--items]
       Read this host and print the report (or the items it would send). Sends nothing.
   taisclann-probe status
@@ -58,19 +61,19 @@ func main() {
 	switch cmd {
 	case "install", "enrol", "enroll":
 		err = enrol(ctx, cmd, args)
-	case "run":
-		fs := flag.NewFlagSet("run", flag.ExitOnError)
+	case "run", "check":
+		fs := flag.NewFlagSet(cmd, flag.ExitOnError)
 		dir := fs.String("dir", "", "the probe's state folder, if not the usual one")
 		_ = fs.Parse(args)
 		if *dir != "" {
 			_ = os.Setenv("TAISCLANN_PROBE_DIR", *dir)
 		}
-		err = runOnce(ctx)
+		err = check(ctx, cmd == "run")
 	case "print":
 		fs := flag.NewFlagSet("print", flag.ExitOnError)
 		items := fs.Bool("items", false, "print the ingest request instead of the report")
 		_ = fs.Parse(args)
-		r := probe.Gather(ctx)
+		r := probe.Gather(ctx, probe.All)
 		var v any = r
 		if *items {
 			v = probe.IngestRequest(r)
@@ -108,8 +111,9 @@ func enrol(ctx context.Context, cmd string, args []string) error {
 	code := fs.String("code", os.Getenv("TAISCLANN_PROBE_CODE"), "the enrolment code from Taisclann (tcpe_…)")
 	codeFile := fs.String("code-file", "", "read the enrolment code from this file")
 	caFile := fs.String("ca-file", "", "trust Taisclann's certificate from this CA file instead of the pin")
-	every := fs.Duration("every", 6*time.Hour, "how often to run (install only; at least 1h)")
+	every := fs.Duration("every", 0, "ignored: how often a probe reports is set by its group in Taisclann")
 	_ = fs.Parse(args)
+	_ = every
 	if *codeFile != "" {
 		b, err := os.ReadFile(*codeFile)
 		if err != nil {
@@ -126,7 +130,7 @@ func enrol(ctx context.Context, cmd string, args []string) error {
 		}
 	}
 	dir := probe.StateDir()
-	r := probe.Gather(ctx)
+	r := probe.Gather(ctx, probe.All)
 	id, err := probe.Enrol(ctx, *url, *code, *caFile, dir, r)
 	if err != nil {
 		return err
@@ -135,46 +139,58 @@ func enrol(ctx context.Context, cmd string, args []string) error {
 	if cmd != "install" {
 		return nil
 	}
-	msg, err := probe.Install(*every, dir)
+	msg, err := probe.Install(dir)
 	if err != nil {
 		return err
 	}
 	fmt.Println(msg)
-	return send(ctx, id, r)
+	return check(ctx, true)
 }
 
-func runOnce(ctx context.Context) error {
-	id, err := probe.LoadIdentity(probe.StateDir())
+// check checks in with Taisclann, reporting now if force is set.
+func check(ctx context.Context, force bool) error {
+	dir := probe.StateDir()
+	id, err := probe.LoadIdentity(dir)
 	if err != nil {
 		return err
 	}
-	return send(ctx, id, probe.Gather(ctx))
-}
-
-func send(ctx context.Context, id probe.Identity, r probe.Report) error {
-	res, err := probe.Send(ctx, id, r)
-	last := map[string]any{"at": time.Now().UTC().Format(time.RFC3339), "version": probe.Version, "warnings": r.Warnings,
-		"services": len(r.Services), "listeners": len(r.Listeners), "connections": len(r.Connections), "software": len(r.Software)}
+	out, err := probe.Check(ctx, id, dir, force, probe.RunningInstalled())
+	r := out.Report
+	last := map[string]any{"at": time.Now().UTC().Format(time.RFC3339), "version": probe.Version, "reported": out.Reported, "notes": out.Notes}
+	if out.Reported || err != nil {
+		last["warnings"] = r.Warnings
+		last["services"], last["listeners"], last["connections"], last["software"] = len(r.Services), len(r.Listeners), len(r.Connections), len(r.Software)
+	}
 	if err != nil {
 		last["error"] = err.Error()
-	} else {
-		last["result"] = res
+	} else if out.Reported {
+		last["result"] = out.Result
 	}
-	if b, e := json.MarshalIndent(last, "", "  "); e == nil {
-		_ = os.WriteFile(filepath.Join(probe.StateDir(), "last-run.json"), b, 0o600)
+	if b, e := json.MarshalIndent(last, "", "  "); e == nil && !out.Uninstalled {
+		_ = os.WriteFile(filepath.Join(dir, "last-run.json"), b, 0o600)
+	}
+	for _, n := range out.Notes {
+		fmt.Println(n)
 	}
 	if err != nil {
 		return err
 	}
-	fmt.Printf("Sent %s: %d services, %d listening ports, %d outbound connections, %d programs.\n",
-		r.Hostname, len(r.Services), len(r.Listeners), len(r.Connections), len(r.Software))
-	for _, w := range r.Warnings {
-		fmt.Println("  note:", w)
-	}
-	if errs, _ := res["errors"].([]any); len(errs) > 0 {
-		for _, e := range errs {
-			fmt.Println("  Taisclann:", e)
+	switch {
+	case out.Uninstalled:
+		fmt.Println("Taisclann asked this probe to remove itself: it has.")
+	case out.Reported:
+		fmt.Printf("Sent %s: %d services, %d listening ports, %d outbound connections, %d programs.\n",
+			r.Hostname, len(r.Services), len(r.Listeners), len(r.Connections), len(r.Software))
+		for _, w := range r.Warnings {
+			fmt.Println("  note:", w)
 		}
+		if errs, _ := out.Result["errors"].([]any); len(errs) > 0 {
+			for _, e := range errs {
+				fmt.Println("  Taisclann:", e)
+			}
+		}
+	default:
+		fmt.Println("Checked in; no report due yet.")
 	}
 	return nil
 }

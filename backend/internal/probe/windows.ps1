@@ -4,6 +4,8 @@ $ErrorActionPreference = 'SilentlyContinue'
 $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $r = [ordered]@{ warnings = @() }
+$skip = "$env:TAISCLANN_PROBE_SKIP" -split ','
+
 
 $os = Get-CimInstance Win32_OperatingSystem
 $cs = Get-CimInstance Win32_ComputerSystem
@@ -34,17 +36,19 @@ $r.sockets = @(Get-NetTCPConnection -State Listen, Established | ForEach-Object 
 })
 if ($r.sockets.Count -eq 0) { $r.warnings += 'Get-NetTCPConnection returned nothing' }
 
-$keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+$keys = @()
+if ($skip -notcontains 'software') { $keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
         'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
 $r.software = @(Get-ItemProperty $keys | Where-Object {
     $_.DisplayName -and -not $_.SystemComponent -and -not $_.ParentKeyName -and -not $_.ReleaseType
-} | ForEach-Object { [ordered]@{ n = [string]$_.DisplayName; v = [string]$_.DisplayVersion; p = [string]$_.Publisher } })
+} | ForEach-Object { [ordered]@{ n = [string]$_.DisplayName; v = [string]$_.DisplayVersion; p = [string]$_.Publisher } }) }
 
 $last = $null
 $hf = Get-HotFix | Where-Object { $_.InstalledOn } | Sort-Object InstalledOn -Descending | Select-Object -First 1
 if ($hf) { $last = [datetime]$hf.InstalledOn }
-$session = New-Object -ComObject Microsoft.Update.Session
-if ($session) {
+$session = $null
+if ($skip -notcontains 'patch') { $session = New-Object -ComObject Microsoft.Update.Session }
+if ($skip -contains 'patch') { } elseif ($session) {
     $hs = $session.CreateUpdateSearcher()
     $n = $hs.GetTotalHistoryCount()
     if ($n -gt 0) {

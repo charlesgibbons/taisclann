@@ -87,7 +87,7 @@ export default function AddHub() {
 
       <h2>Automated discovery</h2>
       <p className="muted">Connect sources and Taisclann finds applications, servers, cloud resources and more. Nothing reaches the register until it is approved.
-        {can('ingest:review') && <> New to discovery? The <Link to="/discovery/setup">set-up guide</Link> takes you through it. See <Link to="/discovery/connections">all connections</Link>{can('collectors:manage') && <> and <Link to="/admin/collectors">collectors</Link></>}.</>}</p>
+        {can('ingest:review') && <> New to discovery? The <Link to="/discovery/setup">set-up guide</Link> takes you through it. See <Link to="/discovery/connections">all connections</Link>{can('collectors:manage') && <> and <Link to="/agents/collectors">collectors</Link></>}.</>}</p>
       {can('ingest:review') ? <Gallery adapters={adapters} /> : <p className="muted">Ask an architect or administrator to connect discovery sources.</p>}
 
       {creating && <NewFactSheet type={creating} onClose={() => setCreating(null)} onCreated={(d) => nav(`/fs/${creating.key}/${d.id}`)} />}

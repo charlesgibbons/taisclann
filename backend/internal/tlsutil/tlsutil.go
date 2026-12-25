@@ -11,6 +11,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/pem"
 	"errors"
 	"math/big"
@@ -122,4 +123,19 @@ func Pin(certFile string) (string, error) {
 func PinOf(c *x509.Certificate) string {
 	h := sha256.Sum256(c.RawSubjectPublicKeyInfo)
 	return "sha256-" + base64.RawURLEncoding.EncodeToString(h[:])
+}
+
+// CertSHA256 is the hex SHA-256 of a PEM certificate file's DER bytes, the
+// pin Windows PowerShell can check (it cannot read a public key's encoding).
+func CertSHA256(certFile string) (string, error) {
+	b, err := os.ReadFile(certFile)
+	if err != nil {
+		return "", err
+	}
+	block, _ := pem.Decode(b)
+	if block == nil {
+		return "", errors.New("no PEM certificate in " + certFile)
+	}
+	h := sha256.Sum256(block.Bytes)
+	return hex.EncodeToString(h[:]), nil
 }

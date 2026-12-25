@@ -120,6 +120,24 @@ Called by the probe itself, without signing in, and rate-limited per address:
 | `GET /api/probe/download/{os}/{arch}` | A probe build (`linux`, `windows`, `darwin`; `amd64`, `arm64`) |
 | `GET /api/probe/install.sh` | The Linux and macOS installer, for this server's address and certificate pin |
 
+Groups, commands and deployments (see [AGENTS.md](AGENTS.md)):
+
+| Method and path | What it does |
+| --- | --- |
+| `GET /api/agent-groups` | Groups, with how many probes each has, and this server's version |
+| `POST /api/agent-groups`, `PUT /api/agent-groups/{id}` | `{name, description, everyHours, collect: {services, network, software, patch}, updates: "auto" or "hold"}` |
+| `DELETE /api/agent-groups/{id}` | Deletes a group; its probes move to the default group |
+| `POST /api/probes/actions` | `{ids, action}`: `run`, `uninstall`, `cancel` (waiting commands), `group` (with `group`), `disable` or `enable` |
+| `POST /api/deployments` | `{collectorId, hosts, ranges, factSheets, port, user, auth, sudo, group, url}`: a draft deployment, with the collector's `sealingKey` |
+| `POST /api/deployments/{id}/start` | `{secrets: {password, privateKey, passphrase}}`, each sealed to the collector with context `deploy:<id>/<name>` |
+| `GET /api/deployments`, `GET /api/deployments/{id}` | Deployments and their per-server results |
+| `POST /api/deployments/{id}/cancel` | Stops servers not yet started |
+| `POST /api/host-keys/forget` | `{host, port}`: forgets a server's recorded SSH host key |
+| `GET /api/probe/packages` | The packages, with the enrolment code as a placeholder for the browser to fill in |
+| `GET /api/probe/install.ps1` | The Windows installer for this server |
+
+Called by probes with their token: `GET /api/probe/config?version=&os=&arch=` (settings, commands and any signed update) and `POST /api/probe/commands/{id}` (`{status, detail}`). Collectors report deployments with `POST /api/collector/deployments/{id}`.
+
 See [PROBE.md](PROBE.md).
 
 ## SCIM
