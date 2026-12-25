@@ -19,6 +19,7 @@ import Tokens from './pages/admin/Tokens'
 import Environments from './pages/Environments'
 import AddHub from './pages/AddHub'
 import { Account, Export, Findings, Import } from './pages/Data'
+import ImportWizard from './pages/ImportWizard'
 import { Audit, Metamodel, Roles, Settings, Users } from './pages/admin/Admin'
 import { SignIn } from './pages/admin/SignIn'
 import { SecurityData } from './pages/admin/SecurityData'
@@ -49,6 +50,11 @@ function Need({ perm, children }: { perm: string; children: ReactNode }) {
   return can(perm) ? <>{children}</> : <div className="empty"><h3>You do not have access to this page.</h3></div>
 }
 
+function NeedAny({ perms, children }: { perms: string[]; children: ReactNode }) {
+  const { can } = useApp()
+  return perms.some(can) ? <>{children}</> : <div className="empty"><h3>You do not have access to this page.</h3></div>
+}
+
 function App() {
   return (
     <Gate>
@@ -73,7 +79,8 @@ function App() {
           <Route path="add" element={<AddHub />} />
           <Route path="findings" element={<Need perm="findings:read"><Findings /></Need>} />
           <Route path="export" element={<Need perm="export:run"><Export /></Need>} />
-          <Route path="import" element={<Need perm="import:run"><Import /></Need>} />
+          <Route path="import" element={<NeedAny perms={['import:run', 'ingest:review']}><Import /></NeedAny>} />
+          <Route path="import/spreadsheet" element={<Need perm="ingest:review"><ImportWizard /></Need>} />
           <Route path="account" element={<Account />} />
           <Route path="admin/users" element={<Need perm="users:manage"><Users /></Need>} />
           <Route path="admin/roles" element={<Need perm="users:manage"><Roles /></Need>} />

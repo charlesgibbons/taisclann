@@ -3,7 +3,7 @@
 export interface AdapterField {
   key: string
   label: string
-  type: 'text' | 'secret' | 'number' | 'bool' | 'select' | 'multiselect' | 'textarea' | 'list' | 'url' | 'mapping' | 'file'
+  type: 'text' | 'secret' | 'number' | 'bool' | 'select' | 'multiselect' | 'textarea' | 'list' | 'url' | 'mapping' | 'file' | 'importPlan'
   required?: boolean
   default?: any
   help?: string

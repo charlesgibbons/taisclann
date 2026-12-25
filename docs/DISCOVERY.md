@@ -88,11 +88,11 @@ For servers and DNS records, a connection can set the **environment**:
 
 ## Adapters
 
-### CSV, JSON or YAML file
+### Spreadsheet or file (Excel, CSV, JSON, YAML)
 
-Spreadsheets, exports from other tools, spend reports, legacy registers.
+Spreadsheets, exports from other tools, spend reports, legacy registers. For a spreadsheet in your own layout, **Data → Import → Import a spreadsheet** is easier: it maps each column for you and saves the result as one of these connections ([IMPORT.md](IMPORT.md)).
 
-- **Upload** a file in the wizard (up to 20 MB): Taisclann reads it itself, with no collector. Upload a new file from **Edit** to update.
+- **Upload** a file in the wizard (up to 15 MB; Excel `.xlsx` too, choosing the sheet and the header row): Taisclann reads it itself, with no collector. Upload a new file from **Edit** to update.
 - Or let a collector read a **folder** on every run, for files another system drops there. With `docker-compose.collector.yml`, put them in `./collector-inputs` and use the pattern `/data/inputs/*.csv`.
 
 Simple settings cover most files: the fact sheet **type**, the **key column** (something that never changes for a row, such as an ID), the **name column** and the columns to **match on**. Every other column becomes a field (`Operating System` → `operatingSystem`); columns with "date" or "patched" in their name become dates. CSV delimiters are detected, and ambiguous dates are read day first, as in the UK. For anything more, write an **advanced mapping** (see [Mappings](#mappings)).

@@ -119,7 +119,7 @@ export default function Layout() {
           <div className="nav-group">
             <span>Data</span>
             {can('export:run') && <NavLink to="/export">Export</NavLink>}
-            {can('import:run') && <NavLink to="/import">Import</NavLink>}
+            {(can('import:run') || can('ingest:review')) && <NavLink to="/import">Import</NavLink>}
             {can('ingest:review') && <NavLink to="/discovery">Discovery{pending > 0 && <span className="nav-count">{pending}</span>}</NavLink>}
           </div>
           {(can('users:manage') || can('audit:read') || can('metamodel:manage') || can('settings:manage') || can('tokens:manage') || can('collectors:manage')) && (

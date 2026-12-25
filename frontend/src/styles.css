@@ -488,3 +488,19 @@ pre.code.code-long { max-height: 22rem; overflow: auto; }
 /* Long unbroken words (a version hash, a URL) wrap rather than widen the page. */
 .page-head > div:first-child { min-width: 0; }
 .page-head p, .card p { overflow-wrap: anywhere; }
+
+/* Import a spreadsheet */
+.import-hero { display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.import-hero > div { flex: 1 1 320px; min-width: 0; }
+.import-hero h2 { margin-top: 0; }
+.section-title { font-size: 14px; margin: 20px 0 8px; }
+.import-grid { max-height: 420px; }
+.import-grid tr { cursor: pointer; }
+.import-grid tr:hover td { background: #f6f8fc; }
+.import-grid tr.above td { color: var(--muted); }
+.import-grid tr.header-row td, .import-grid tr.header-row th { background: #e8f0fe; font-weight: 650; color: var(--ink); }
+.import-grid td { white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.import-map td { vertical-align: top; }
+.import-map select { min-width: 190px; }
+.import-map .sample { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.form-col.tight { gap: 6px; }

@@ -56,7 +56,7 @@ export function Export() {
 }
 
 export function Import() {
-  const { types } = useApp()
+  const { types, can } = useApp()
   const [format, setFormat] = useState<'csv' | 'json'>('csv')
   const [type, setType] = useState('application')
   const [mode, setMode] = useState('upsert')
@@ -94,10 +94,20 @@ export function Import() {
       <div className="page-head">
         <div>
           <h1>Import</h1>
-          <p className="muted">Bring in data from spreadsheets, discovery tools or a Taisclann export.</p>
+          <p className="muted">Bring in data from your own spreadsheets, or restore a Taisclann export.</p>
         </div>
       </div>
-      <form className="card form-col" onSubmit={submit}>
+      {can('ingest:review') && (
+        <section className="card import-hero">
+          <div>
+            <h2>Import a spreadsheet</h2>
+            <p>An Excel workbook or CSV in your own layout: map each column onto Taisclann's fields, add new fields, link rows to servers or departments, and check a preview. The rows go to the review queue, and next month's file reuses the mapping.</p>
+          </div>
+          <Link className="btn primary" to="/import/spreadsheet">Import a spreadsheet</Link>
+        </section>
+      )}
+      {can('import:run') && <h2 className="section-title">Quick import, straight into the register</h2>}
+      {can('import:run') && <form className="card form-col" onSubmit={submit}>
         <ErrorNote error={error} />
         <label>File
           <input type="file" accept=".csv,.json,text/csv,application/json" onChange={(e) => onFile(e.target.files?.[0])} />
@@ -140,7 +150,7 @@ export function Import() {
             {result.errors?.length > 0 && <ul>{result.errors.map((e: string, i: number) => <li key={i}>{e}</li>)}</ul>}
           </div>
         )}
-      </form>
+      </form>}
     </div>
   )
 }

@@ -3,10 +3,9 @@ package adapters
 import (
 	"bytes"
 	"context"
-	"encoding/csv"
+	"encoding/base64"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -15,10 +14,12 @@ import (
 	"github.com/goccy/go-yaml"
 
 	"github.com/charlesgibbons/taisclann/backend/internal/adapter"
+	"github.com/charlesgibbons/taisclann/backend/internal/sheets"
 )
 
-// File adapter: CSV, JSON or YAML, either uploaded through the wizard (run
-// by Taisclann itself) or read from a folder by a collector.
+// File adapter: CSV, Excel, JSON or YAML, either uploaded through the wizard
+// or the import wizard (run by Taisclann itself) or read from a folder by a
+// collector.
 
 func init() { adapter.Register(fileAdapter{}) }
 
@@ -50,17 +51,19 @@ items:
 
 func (fileAdapter) Manifest() adapter.Manifest {
 	return adapter.Manifest{
-		Name: "file", Title: "CSV, JSON or YAML file", Category: "Generic", Version: "1.0.0", Status: "core", Runs: "either",
-		Description: "Spreadsheets, exports from other tools, spend reports and legacy registers. Upload a file, or let a collector read a folder.",
+		Name: "file", Title: "Spreadsheet or file (Excel, CSV, JSON, YAML)", Category: "Generic", Version: "1.1.0", Status: "core", Runs: "either",
+		Description: "Spreadsheets, exports from other tools, spend reports and legacy registers. Upload a file, or let a collector read a folder. Data → Import maps a spreadsheet's columns for you.",
 		Types:       []string{"any"},
 		Fields: []adapter.Field{
 			{Key: "source", Label: "Where is the file?", Type: "select", Options: []string{"upload", "folder"}, Default: "upload", Group: "Connection",
 				Help: "upload: Taisclann reads the file you upload. folder: a collector reads files from its /data/inputs folder on every run."},
-			{Key: "content", Label: "File", Type: "file", ShowIf: "source=upload", Group: "Connection", Help: "Up to 20 MB"},
+			{Key: "content", Label: "File", Type: "file", ShowIf: "source=upload", Group: "Connection", Help: "Up to 15 MB"},
 			{Key: "fileName", Label: "File name", Type: "text", ShowIf: "source=upload", Group: "Connection"},
 			{Key: "path", Label: "File or pattern", Type: "text", ShowIf: "source=folder", Group: "Connection", Placeholder: "/data/inputs/applications*.csv",
 				Help: "On the collector. Every matching file is read on each run."},
-			{Key: "format", Label: "Format", Type: "select", Options: []string{"auto", "csv", "json", "yaml"}, Default: "auto", Group: "Connection"},
+			{Key: "format", Label: "Format", Type: "select", Options: []string{"auto", "csv", "xlsx", "json", "yaml"}, Default: "auto", Group: "Connection"},
+			{Key: "sheet", Label: "Sheet (Excel)", Type: "text", Group: "Connection", Help: "Blank for the first visible sheet"},
+			{Key: "headerRow", Label: "Header row (CSV and Excel)", Type: "number", Group: "Connection", Help: "The row with the column headings; blank or 0 to find it"},
 			{Key: "delimiter", Label: "CSV delimiter", Type: "select", Options: []string{"auto", ",", ";", "tab", "|"}, Default: "auto", Group: "Connection"},
 			{Key: "itemsPath", Label: "Where the list is (JSON/YAML)", Type: "text", Group: "Connection", Placeholder: "data.items", Help: "Blank when the file is itself a list"},
 			{Key: "type", Label: "Fact sheet type", Type: "text", Group: "Mapping", Placeholder: "application", Help: "Every row becomes this type"},
@@ -68,6 +71,7 @@ func (fileAdapter) Manifest() adapter.Manifest {
 			{Key: "nameColumn", Label: "Name column", Type: "text", Group: "Mapping", Placeholder: "Name"},
 			{Key: "matchColumns", Label: "Match on", Type: "list", Group: "Mapping", Help: "Columns used to find existing fact sheets, in order. The name is always tried last."},
 			{Key: "mapping", Label: "Advanced mapping", Type: "mapping", Group: "Mapping", Placeholder: fileMappingExample},
+			{Key: "importPlan", Label: "Column mapping", Type: "importPlan", Group: "Mapping", Help: "Set by Data → Import, which maps each column; it takes the place of the settings above"},
 			{Key: "complete", Label: "Each file is the full list", Type: "bool", Default: true, Group: "Mapping",
 				Help: "Items missing from a later file are flagged as no longer seen"},
 		},
@@ -84,7 +88,18 @@ func readFiles(cfg adapter.Config) ([]string, [][]byte, error) {
 		if len(c) > MaxFileBytes {
 			return nil, nil, fmt.Errorf("the file is larger than %d MB", MaxFileBytes>>20)
 		}
-		return []string{cfg.StringOr("fileName", "upload")}, [][]byte{[]byte(c)}, nil
+		b := []byte(c)
+		if rest, ok := strings.CutPrefix(c, "base64:"); ok { // binary files, such as Excel workbooks
+			d, err := base64.StdEncoding.DecodeString(rest)
+			if err != nil {
+				return nil, nil, errors.New("the uploaded file is damaged: upload it again")
+			}
+			b = d
+		}
+		if len(b) > MaxFileBytes {
+			return nil, nil, fmt.Errorf("the file is larger than %d MB", MaxFileBytes>>20)
+		}
+		return []string{cfg.StringOr("fileName", "upload")}, [][]byte{b}, nil
 	}
 	pattern := cfg.String("path")
 	if pattern == "" {
@@ -128,6 +143,13 @@ func detectFormat(name string, b []byte, setting string) string {
 		return "yaml"
 	case ".csv", ".tsv", ".txt":
 		return "csv"
+	case ".xlsx", ".xlsm":
+		return "xlsx"
+	case ".xls":
+		return "xls"
+	}
+	if sheets.IsXLSX(b) {
+		return "xlsx"
 	}
 	t := bytes.TrimSpace(bytes.TrimPrefix(b, []byte("\xef\xbb\xbf")))
 	if len(t) > 0 && (t[0] == '[' || t[0] == '{') {
@@ -136,12 +158,30 @@ func detectFormat(name string, b []byte, setting string) string {
 	return "csv"
 }
 
-// ParseRows reads a CSV, JSON or YAML document into rows.
-func ParseRows(name string, b []byte, format, delimiter, itemsPath string) ([]map[string]any, []string, error) {
+// ParseRows reads a CSV, Excel, JSON or YAML document into rows. For CSV
+// and Excel, sheet picks the worksheet (blank: the first visible one) and
+// headerRow the row of headings (0: find it).
+func ParseRows(name string, b []byte, format, delimiter, itemsPath, sheet string, headerRow int) ([]map[string]any, []string, error) {
 	b = bytes.TrimPrefix(b, []byte("\xef\xbb\xbf"))
 	switch detectFormat(name, b, format) {
 	case "csv":
-		return parseCSV(b, delimiter)
+		s, err := sheets.ReadCSV(b, delimiter)
+		if err != nil {
+			return nil, nil, fmt.Errorf("%s: %v", filepath.Base(name), err)
+		}
+		return table(name, s, headerRow, false)
+	case "xlsx":
+		all, err := sheets.ReadXLSX(b)
+		if err != nil {
+			return nil, nil, fmt.Errorf("%s: %v", filepath.Base(name), err)
+		}
+		s, err := sheets.Pick(all, sheet)
+		if err != nil {
+			return nil, nil, fmt.Errorf("%s: %v", filepath.Base(name), err)
+		}
+		return table(name, s, headerRow, true)
+	case "xls":
+		return nil, nil, fmt.Errorf("%s: old Excel files (.xls) can't be read: save it as .xlsx or CSV", filepath.Base(name))
 	default:
 		var doc any
 		if err := yaml.Unmarshal(b, &doc); err != nil { // YAML is a superset of JSON
@@ -175,65 +215,37 @@ func ParseRows(name string, b []byte, format, delimiter, itemsPath string) ([]ma
 	}
 }
 
-func parseCSV(b []byte, delimiter string) ([]map[string]any, []string, error) {
-	r := csv.NewReader(bytes.NewReader(b))
-	r.LazyQuotes = true
-	r.FieldsPerRecord = -1
-	r.ReuseRecord = false
-	switch delimiter {
-	case ",", ";", "|":
-		r.Comma = rune(delimiter[0])
-	case "tab", "\t":
-		r.Comma = '\t'
-	default:
-		first, _, _ := bytes.Cut(b, []byte("\n"))
-		best, n := ',', 0
-		for _, c := range []rune{',', ';', '\t', '|'} {
-			if k := bytes.Count(first, []byte(string(c))); k > n {
-				best, n = c, k
-			}
-		}
-		r.Comma = best
+// table reads a grid's rows under its header row. A CSV's header row is the
+// first unless set (as before); an Excel sheet's is found when not set,
+// since workbooks often have a title above the table.
+func table(name string, s sheets.Sheet, headerRow int, guess bool) ([]map[string]any, []string, error) {
+	if len(s.Rows) == 0 {
+		return nil, nil, errors.New("the file is empty")
 	}
-	header, err := r.Read()
+	if headerRow <= 0 {
+		headerRow = 1
+		if guess {
+			headerRow = sheets.GuessHeaderRow(s.Rows)
+		}
+	}
+	rows, headers, _, err := sheets.Table(s.Rows, headerRow)
 	if err != nil {
-		if err == io.EOF {
-			return nil, nil, errors.New("the file is empty")
-		}
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("%s: %v", filepath.Base(name), err)
 	}
-	for i := range header {
-		header[i] = strings.TrimSpace(header[i])
-	}
-	var rows []map[string]any
-	for {
-		rec, err := r.Read()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return nil, nil, err
-		}
-		row := map[string]any{}
-		empty := true
-		for i, v := range rec {
-			if i < len(header) && header[i] != "" {
-				v = strings.TrimSpace(v)
-				row[header[i]] = v
-				if v != "" {
-					empty = false
-				}
-			}
-		}
-		if !empty {
-			rows = append(rows, row)
-		}
-	}
-	return rows, header, nil
+	return rows, headers, nil
 }
 
 // fileMapping builds the mapping from the advanced setting, or the simple ones.
 func fileMapping(cfg adapter.Config, columns []string) (adapter.Mapping, error) {
+	if plan, err := ParseImportPlan(cfg.Values["importPlan"]); err != nil || plan != nil {
+		if err != nil {
+			return adapter.Mapping{}, err
+		}
+		if missing := plan.MissingColumns(columns); len(missing) > 0 {
+			return adapter.Mapping{}, fmt.Errorf("the file has no column called %s: open Data → Import to map this file's columns", strings.Join(missing, ", "))
+		}
+		return plan.Compile()
+	}
 	if text := cfg.String("mapping"); text != "" {
 		return adapter.ParseMapping(text)
 	}
@@ -289,6 +301,21 @@ func fileMapping(cfg adapter.Config, columns []string) (adapter.Mapping, error) 
 	return adapter.Mapping{Items: []adapter.Rule{rule}, Complete: &complete}, nil
 }
 
+// parseFor reads one file with a connection's settings; an import plan's
+// sheet and header row win over the plain settings.
+func parseFor(cfg adapter.Config, name string, b []byte) ([]map[string]any, []string, error) {
+	sheet, headerRow := cfg.String("sheet"), cfg.Int("headerRow", 0)
+	if plan, _ := ParseImportPlan(cfg.Values["importPlan"]); plan != nil {
+		if plan.Sheet != "" {
+			sheet = plan.Sheet
+		}
+		if plan.HeaderRow > 0 {
+			headerRow = plan.HeaderRow
+		}
+	}
+	return ParseRows(name, b, cfg.String("format"), cfg.String("delimiter"), cfg.String("itemsPath"), sheet, headerRow)
+}
+
 func (fileAdapter) Check(ctx context.Context, cfg adapter.Config) []adapter.Check {
 	names, files, err := readFiles(cfg)
 	if err != nil {
@@ -298,7 +325,7 @@ func (fileAdapter) Check(ctx context.Context, cfg adapter.Config) []adapter.Chec
 	total := 0
 	var cols []string
 	for i, b := range files {
-		rows, c, err := ParseRows(names[i], b, cfg.String("format"), cfg.String("delimiter"), cfg.String("itemsPath"))
+		rows, c, err := parseFor(cfg, names[i], b)
 		if err != nil {
 			return append(out, adapter.Check{Name: "Parse " + filepath.Base(names[i]), OK: false, Detail: err.Error()})
 		}
@@ -321,9 +348,12 @@ func (fileAdapter) Collect(ctx context.Context, cfg adapter.Config, out adapter.
 	var mapping *adapter.Mapping
 	res := adapter.Result{}
 	for i, b := range files {
-		rows, cols, err := ParseRows(names[i], b, cfg.String("format"), cfg.String("delimiter"), cfg.String("itemsPath"))
+		rows, cols, err := parseFor(cfg, names[i], b)
 		if err != nil {
 			return res, err
+		}
+		if plan, _ := ParseImportPlan(cfg.Values["importPlan"]); plan != nil {
+			rows = plan.Rows(rows)
 		}
 		if mapping == nil {
 			m, err := fileMapping(cfg, cols)

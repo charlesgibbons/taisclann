@@ -238,6 +238,7 @@ function Sources() {
 export default function Discovery() {
   const [params, setParams] = useSearchParams()
   const view = (params.get('view') ?? 'pending') as (typeof VIEWS)[number][0]
+  const source = params.get('source') ?? ''
   const [items, setItems] = useState<Rec[] | null>(null)
   const [summary, setSummary] = useState<Record<string, number>>({})
   const [error, setError] = useState<string | null>(null)
@@ -245,8 +246,8 @@ export default function Discovery() {
     get<Record<string, number>>('/api/discovery/summary').then(setSummary).catch(() => {})
     if (view === 'sources') return
     setItems(null)
-    get<Rec[]>(`/api/discovery/items?view=${view}`).then(setItems).catch((e) => setError(e.message))
-  }, [view])
+    get<Rec[]>(`/api/discovery/items?view=${view}${source ? `&source=${encodeURIComponent(source)}` : ''}`).then(setItems).catch((e) => setError(e.message))
+  }, [view, source])
   useEffect(load, [load])
 
   return (
@@ -264,11 +265,17 @@ export default function Discovery() {
       <SetupCard />
       <div className="tabs">
         {VIEWS.map(([k, l]) => (
-          <button key={k} className={view === k ? 'on' : ''} onClick={() => setParams({ view: k })}>
+          <button key={k} className={view === k ? 'on' : ''} onClick={() => setParams(source && k !== 'sources' ? { view: k, source } : { view: k })}>
             {l}{k !== 'sources' && summary[k] ? <span className="count">{summary[k]}</span> : null}
           </button>
         ))}
       </div>
+      {source && view !== 'sources' && (
+        <div className="chip-row">
+          <span className="chip on">From {source}</span>
+          <button className="btn small" onClick={() => setParams({ view })}>Show every source</button>
+        </div>
+      )}
       <ErrorNote error={error} />
       {view === 'sources' ? <Sources /> : !items ? <p className="muted">Loading…</p> :
         view === 'pending' ? <Pending items={items} reload={load} /> :

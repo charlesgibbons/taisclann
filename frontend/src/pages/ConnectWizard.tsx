@@ -41,14 +41,28 @@ function FieldInput({ f, value, onChange, secretSet }: { f: AdapterField; value:
     case 'secret':
       return <input id={id} type="password" autoComplete="new-password" value={value ?? ''} onChange={(e) => onChange(e.target.value)}
         placeholder={secretSet ? 'Set: leave blank to keep it' : ''} />
+    case 'importPlan':
+      return value
+        ? <p className="small muted">Columns mapped with Data → Import. To change the mapping, import the file there again: it is recognised and its mapping reused.</p>
+        : <p className="small muted">Not set. Data → Import maps a spreadsheet's columns for you.</p>
     case 'file':
       return (
         <div>
-          <input id={id} type="file" accept=".csv,.tsv,.txt,.json,.yaml,.yml" onChange={async (e) => {
+          <input id={id} type="file" accept=".xlsx,.xlsm,.csv,.tsv,.txt,.json,.yaml,.yml" onChange={async (e) => {
             const file = e.target.files?.[0]
             if (!file) return
-            if (file.size > 20 * 1024 * 1024) return alert('The file is larger than 20 MB')
-            onChange({ name: file.name, text: await file.text() })
+            if (file.size > 15 * 1024 * 1024) return alert('The file is larger than 15 MB')
+            const binary = /\.xls[xm]$/i.test(file.name)
+            let text: string
+            if (binary) {
+              const bytes = new Uint8Array(await file.arrayBuffer())
+              let s = ''
+              for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+              text = 'base64:' + btoa(s)
+            } else {
+              text = await file.text()
+            }
+            onChange({ name: file.name, text })
           }} />
           {value?.name && <p className="small muted">{value.name} · {Math.ceil(value.text.length / 1024)} KB</p>}
         </div>

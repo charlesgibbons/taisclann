@@ -56,6 +56,17 @@ type Rule struct {
 	Match     []string       `json:"match,omitempty"`
 	Fields    map[string]any `json:"fields"`
 	Relations []RelationRule `json:"relations,omitempty"`
+	// Each makes one item per value of a template (split by Split, when
+	// set), with the value available as {_each}: one row naming several
+	// servers becomes an item for each server.
+	Each  string `json:"each,omitempty"`
+	Split string `json:"split,omitempty"`
+	// Values translates a field's values after rendering, ignoring case and
+	// spaces at the ends: {"criticality": {"High": "C1 Business critical"}}.
+	// A value with no entry is kept as it is.
+	Values map[string]map[string]string `json:"values,omitempty"`
+	// Lists splits a field's text into a list on the given separator.
+	Lists map[string]string `json:"lists,omitempty"`
 }
 
 // RelationRule produces relations. With Split, one row can name several
@@ -166,9 +177,59 @@ func (m Mapping) Apply(row map[string]any) ([]Item, error) {
 				continue
 			}
 		}
+		if r.Each == "" {
+			it, ok, err := r.apply(row)
+			if err != nil {
+				return nil, err
+			}
+			if ok {
+				out = append(out, it)
+			}
+			continue
+		}
+		var vals []string
+		switch v := Render(r.Each, row).(type) {
+		case []any:
+			for _, x := range v {
+				vals = append(vals, ToString(x))
+			}
+		default:
+			if r.Split != "" {
+				vals = strings.Split(ToString(v), r.Split)
+			} else {
+				vals = []string{ToString(v)}
+			}
+		}
+		seen := map[string]bool{}
+		for _, v := range vals {
+			v = strings.TrimSpace(v)
+			if v == "" || seen[v] {
+				continue
+			}
+			seen[v] = true
+			each := make(map[string]any, len(row)+1)
+			for k, x := range row {
+				each[k] = x
+			}
+			each["_each"] = v
+			it, ok, err := r.apply(each)
+			if err != nil {
+				return nil, err
+			}
+			if ok {
+				out = append(out, it)
+			}
+		}
+	}
+	return out, nil
+}
+
+// apply maps one row with one rule; ok is false when the row has no key.
+func (r Rule) apply(row map[string]any) (Item, bool, error) {
+	{
 		key := strings.TrimSpace(ToString(Render(r.Key, row)))
 		if key == "" {
-			continue // rows without a key cannot be tracked between runs
+			return Item{}, false, nil // rows without a key cannot be tracked between runs
 		}
 		it := Item{Type: strings.TrimSpace(ToString(Render(r.Type, row))), Key: key, Data: map[string]any{}}
 		for f, v := range r.Fields {
@@ -176,6 +237,29 @@ func (m Mapping) Apply(row map[string]any) ([]Item, error) {
 				it.Data[f] = Render(s, row)
 			} else {
 				it.Data[f] = v
+			}
+		}
+		for f, sep := range r.Lists {
+			if s, ok := it.Data[f].(string); ok && sep != "" {
+				var l []any
+				for _, x := range strings.Split(s, sep) {
+					if x = strings.TrimSpace(x); x != "" {
+						l = append(l, x)
+					}
+				}
+				it.Data[f] = l
+			}
+		}
+		for f, vm := range r.Values {
+			switch v := it.Data[f].(type) {
+			case string:
+				it.Data[f] = translate(vm, v)
+			case []any:
+				for i, x := range v {
+					if s, ok := x.(string); ok {
+						v[i] = translate(vm, s)
+					}
+				}
 			}
 		}
 		Compact(it.Data)
@@ -191,7 +275,7 @@ func (m Mapping) Apply(row map[string]any) ([]Item, error) {
 			if rr.When != "" {
 				c, err := parseCondition(rr.When)
 				if err != nil {
-					return nil, err
+					return Item{}, false, err
 				}
 				if !c.eval(row) {
 					continue
@@ -217,9 +301,18 @@ func (m Mapping) Apply(row map[string]any) ([]Item, error) {
 				}
 			}
 		}
-		out = append(out, it)
+		return it, true, nil
 	}
-	return out, nil
+}
+
+func translate(vm map[string]string, v string) string {
+	in := strings.ToLower(strings.TrimSpace(v))
+	for from, to := range vm {
+		if strings.ToLower(strings.TrimSpace(from)) == in {
+			return to
+		}
+	}
+	return v
 }
 
 // Templates

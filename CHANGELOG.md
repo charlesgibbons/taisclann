@@ -2,6 +2,24 @@
 
 Notable changes to Taisclann. Versions follow [semantic versioning](https://semver.org); until 1.0, a minor version (0.x) can include changes that need action when upgrading, and its notes say what.
 
+## [0.3.2] - 2026-12-25
+
+### Import your own spreadsheets
+
+- **Data → Import → Import a spreadsheet**: an Excel workbook (`.xlsx`) or CSV in any layout, or rows pasted from a spreadsheet. Six steps: the file; the sheet and the header row (found even below a title); the columns; their values; matching; and a preview. See [docs/IMPORT.md](docs/IMPORT.md).
+- **Map your own columns.** Each column gets a suggestion with its first values beside it: an existing field (by name, or the usual words for it: *App Owner* → Business owner), a **new field** shaped like its values (date, number, yes or no, choice list, tags, text), a **relationship** to other fact sheets named in it (*Servers*, *Departments*, split on semicolons or commas), or left out.
+- **Translate values** onto choice lists (*High* → C1 Business critical), and read UK dates, numbers with commas and £, yes or no, and lists.
+- **Preview before anything changes**: new fact sheets, changes to existing ones, rows left out, related fact sheets already in the register, and every value that won't read, row by row.
+- **Through the review queue.** Sending adds the new fields to the metamodel and saves the import as a discovery connection; its rows wait in the review queue, with provenance, like any other source. The queue can now be filtered to one source.
+- **Next month's file** is recognised by its columns: the wizard offers the earlier import's mapping and updates it.
+- The **Spreadsheet or file** connection (formerly *CSV, JSON or YAML file*) reads Excel workbooks too, with a sheet and header row setting, and carries the wizard's column mapping. Excel is read with the standard library, with limits on size, rows, columns and unpacked size; formulas are read as their last values and macros never run.
+- Three new endpoints, which change nothing: `POST /api/imports/inspect`, `/api/imports/columns` and `/api/imports/preview`.
+- The mapping language gains `each` and `split` (one item per value in a cell), `values` (translations per field) and `lists` (split a field into a list).
+
+### Changed
+
+- CSV files read by the file connection: a blank heading now becomes *Column B* (and so on) rather than being dropped, and repeated headings are numbered (*Name (2)*).
+
 ## [0.3.1] - 2026-12-24
 
 ### A test harness

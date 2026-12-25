@@ -99,6 +99,9 @@ func (s *Server) routes(mux *http.ServeMux) {
 
 	// Connections: adapters, settings, tests and runs
 	mux.HandleFunc("GET /api/adapters", need(auth.PermReview, s.listAdapters))
+	mux.HandleFunc("POST /api/imports/inspect", need(auth.PermReview, s.inspectImport))
+	mux.HandleFunc("POST /api/imports/columns", need(auth.PermReview, s.importColumns))
+	mux.HandleFunc("POST /api/imports/preview", need(auth.PermReview, s.previewImport))
 	mux.HandleFunc("GET /api/connections", need(auth.PermReview, s.listConnections))
 	mux.HandleFunc("POST /api/connections", need(auth.PermReview, s.saveConnection))
 	mux.HandleFunc("GET /api/connections/{name}", need(auth.PermReview, s.getConnection))

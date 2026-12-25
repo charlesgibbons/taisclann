@@ -57,6 +57,7 @@ Programs authenticate with `Authorization: Bearer tc_…`. A token's permissions
 | GET | `/api/adapters` (manifests, with connection counts) | ingest:review |
 | GET/POST | `/api/connections` · GET/PUT/DELETE `/api/connections/{name}` | ingest:review |
 | POST | `/api/connections/{name}/run` | ingest:review |
+| POST | `/api/imports/inspect` · `/api/imports/columns` · `/api/imports/preview`: read a spreadsheet, suggest a column mapping, preview it (see [IMPORT.md](IMPORT.md#api)); they change nothing | ingest:review |
 | POST | `/api/connection-tests` · GET `/api/connection-tests/{id}` · POST `/api/connection-tests/{id}/preview` | ingest:review |
 | GET | `/api/collectors` | ingest:review |
 | POST | `/api/collectors` (returns a join code once) · POST `/api/collectors/{id}/join-code` | collectors:manage |
