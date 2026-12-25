@@ -517,7 +517,7 @@ func (awsAdapter) Collect(ctx context.Context, cfg adapter.Config, out adapter.E
 					var v struct {
 						Functions []struct {
 							FunctionName, FunctionArn, Runtime, Description, LastModified string
-							MemorySize                                                     float64
+							MemorySize                                                    float64
 						}
 						NextMarker string
 					}

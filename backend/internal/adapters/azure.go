@@ -501,4 +501,3 @@ func (gcpAdapter) Collect(ctx context.Context, cfg adapter.Config, out adapter.E
 	}
 	return adapter.Result{Types: []string{"cloud_account", "server", "database", "application", "cluster", "network_device"}}, nil
 }
-
