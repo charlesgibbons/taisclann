@@ -88,6 +88,10 @@ func TestPatchParsers(t *testing.T) {
 	if n := ParseDnfList(strings.NewReader(list)); n != 3 {
 		t.Fatalf("dnf list %d", n)
 	}
+	twice := "RHSA-2024:1 Important/Sec. openssl-1:3.0.7-27.el9.x86_64\nRHSA-2024:2 Important/Sec. openssl-1:3.0.7-28.el9.x86_64\nRHSA-2024:2 Important/Sec. python3-libs-3.9.18-3.el9.x86_64\n"
+	if n := ParseDnfList(strings.NewReader(twice)); n != 2 {
+		t.Fatalf("a package in two advisories counts once: %d", n)
+	}
 	check := "\nopenssl.x86_64   1:3.0.7-28.el9   baseos\ncurl.x86_64      7.76.1-29.el9    baseos\nObsoleting Packages\n"
 	if n := ParseDnfList(strings.NewReader(check)); n != 2 {
 		t.Fatalf("check-update %d", n)

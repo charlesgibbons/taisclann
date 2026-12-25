@@ -14,7 +14,14 @@ merged = {}
 for path in sorted(glob.glob(os.path.join(root, "**", "plan*.json"), recursive=True)):
     if os.path.abspath(path) == os.path.abspath(os.path.join(root, "plan.json")):
         continue
-    for pid, row in json.load(open(path)).get("plan", {}).items():
+    try:
+        rows = json.load(open(path)).get("plan", {})
+    except (ValueError, OSError) as e:
+        # A results file that cannot be read (a full disk) fails the run
+        # rather than losing its rows silently.
+        print(f"could not read {path}: {e}", file=sys.stderr)
+        rows = {"(results)": {"failed": 1, "tests": [{"test": os.path.relpath(path, root), "outcome": "failed", "detail": "results file unreadable"}]}}
+    for pid, row in rows.items():
         m = merged.setdefault(pid, {"passed": 0, "failed": 0, "skipped": 0, "tests": []})
         for k in ("passed", "failed", "skipped"):
             m[k] += row.get(k, 0)

@@ -104,12 +104,31 @@ func ParseDnfList(r io.Reader) int {
 			strings.HasPrefix(f[1], "Low") || strings.HasPrefix(f[1], "Critical") || strings.HasPrefix(f[1], "security") || strings.HasPrefix(f[1], "None")) {
 			pkg = f[2]
 		}
+		pkg = rpmName(pkg)
 		if !pkgs[pkg] {
 			pkgs[pkg] = true
 			n++
 		}
 	}
 	return n
+}
+
+// rpmName reduces "openssl-1:3.0.7-28.el9.x86_64" or "openssl.x86_64" to
+// "openssl", so one package counts once however it is listed.
+func rpmName(s string) string {
+	for _, arch := range []string{".x86_64", ".noarch", ".aarch64", ".i686", ".ppc64le", ".s390x", ".src"} {
+		s = strings.TrimSuffix(s, arch)
+	}
+	// name-[epoch:]version-release: drop the last two hyphenated parts
+	// when the first of them starts with a digit or an epoch.
+	parts := strings.Split(s, "-")
+	if len(parts) >= 3 {
+		v := parts[len(parts)-2]
+		if v != "" && (v[0] >= '0' && v[0] <= '9') {
+			return strings.Join(parts[:len(parts)-2], "-")
+		}
+	}
+	return s
 }
 
 // ParseRpmLast reads the first line of `rpm -qa --last`: the most recent

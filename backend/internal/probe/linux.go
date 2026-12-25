@@ -217,6 +217,9 @@ func linuxPatch(ctx context.Context, r *Report) {
 		} else {
 			r.warn("could not list security updates (%s updateinfo): %v", tool, err)
 		}
+		if p.Pending >= 0 && p.PendingSecurity > p.Pending {
+			p.PendingSecurity = p.Pending
+		}
 		if out, err := run(ctx, time.Minute, "rpm", "-qa", "--last"); err == nil {
 			p.LastPatched = ParseRpmLast(bytes.NewReader(out))
 		}
