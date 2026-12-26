@@ -2,6 +2,24 @@
 
 Notable changes to Taisclann. Versions follow [semantic versioning](https://semver.org); until 1.0, a minor version (0.x) can include changes that need action when upgrading, and its notes say what.
 
+## [0.4.0] - 2026-12-26
+
+### The organisation tree
+
+- Organisations have a **Level**, and **Organisation** in the menu draws the tree from their "is part of" relations, with each one's level, head, headcount and how many applications it uses and owns. Rename the levels in the metamodel to match your own.
+- **Department names in other systems:** an organisation can list the names discovery reports for it, such as "HR", so departments from Entra ID, Okta and Intune land on the right part of the tree.
+
+### Starter packs
+
+- **Administration → Starter packs:** demo estates to install and remove again, so people can see how Taisclann works before loading their own data ([docs/PACKS.md](docs/PACKS.md)).
+- **Example Acute Trust:** a fictional two-hospital NHS trust with divisions, specialties and corporate directorates, clinical and corporate systems and the interfaces between them, NHS governance fields (Information Asset Owners, SIRO, Caldicott Guardian, clinical safety, DTAC, DSPT essential functions), and problems to find. Its names match the discovery lab's.
+- **Example Pet Shop:** a fictional chain of pet shops, with retail fields (data owner, PCI DSS scope, personal data), to show the same tool for an organisation nothing like a trust.
+- A preview shows the records, levels and fields a pack adds; records you already have are linked to, not added again. Removing a pack keeps what was changed or linked to your own records, unless you choose to remove everything, and puts the levels and unused fields back.
+
+### Upgrading
+
+- The Organisation type gains the Level and Department names fields. Existing organisations have no level until you give them one.
+
 ## [0.3.6] - 2026-12-25
 
 ### CMDB connections

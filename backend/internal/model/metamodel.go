@@ -131,6 +131,22 @@ var DiscoveryTypes = []string{"application", "saas", "server", "database", "dns_
 // OrganisationKinds mirror LeanIX's Organization subtypes.
 var OrganisationKinds = []string{"Business unit", "Region", "Legal entity", "Site", "Customer group"}
 
+// OrganisationLevels are the default names for the levels of the
+// organisation tree. A starter pack, or an administrator in the metamodel,
+// renames them: a trust might use Trust, Division, Directorate, Specialty.
+var OrganisationLevels = []string{"Organisation", "Division", "Department", "Team"}
+
+// OrganisationTreeFields place an organisation in the tree and let discovered
+// department names (from Entra ID, Okta or Intune) land on it.
+func OrganisationTreeFields() []Field {
+	return []Field{
+		{Key: "level", Label: "Level", Type: "select", Options: OrganisationLevels, Recommended: true,
+			Help: "Where it sits in the organisation tree. Rename the levels in the metamodel to match your own"},
+		{Key: "departmentNames", Label: "Department names in other systems", Type: "tags",
+			Help: "Names such as \"HR\" or \"Clinical Services\" that discovery reports for this organisation"},
+	}
+}
+
 var (
 	criticality = []string{"C1 Business critical", "C2 Important", "C3 Supporting", "C4 Non-essential"}
 	lifecycle   = LifecyclePhases
@@ -179,6 +195,7 @@ func baseFactSheetTypes() []FactSheetType {
 				{Key: "code", Label: "Code", Type: "text", Help: "e.g. cost centre or company number"},
 				{Key: "location", Label: "Location", Type: "text"},
 				{Key: "headcount", Label: "Headcount", Type: "number"},
+				OrganisationTreeFields()[0], OrganisationTreeFields()[1],
 			}},
 		{Key: "application", Label: "Application", Plural: "Applications", Colour: "#2f6fdf", Icon: "app", Group: "Application", Order: 20,
 			Description: "A business system or service used by people or other systems.",
@@ -392,6 +409,7 @@ const (
 	CollAgentGroups    = "_agent_group"
 	CollDeployments    = "_deployment"
 	CollHostKeys       = "_host_key"
+	CollPacks          = "_pack"
 	// CollRelations holds the dependency edges. It is an ordinary collection.
 	CollRelations = "relation"
 )

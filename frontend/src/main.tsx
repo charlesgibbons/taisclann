@@ -21,6 +21,8 @@ import Probes from './pages/agents/Probes'
 import Deploy from './pages/agents/Deploy'
 import Groups from './pages/agents/Groups'
 import Tokens from './pages/admin/Tokens'
+import StarterPacks from './pages/admin/StarterPacks'
+import Organisation from './pages/Organisation'
 import Environments from './pages/Environments'
 import AddHub from './pages/AddHub'
 import { Account, Export, Findings, Import } from './pages/Data'
@@ -71,6 +73,7 @@ function App() {
           <Route path="inventory/:type" element={<Inventory />} />
           <Route path="fs/:type/:id" element={<FactSheet />} />
           <Route path="graph" element={<Graph />} />
+          <Route path="organisation" element={<Organisation />} />
           <Route path="reports" element={<Reports />} />
           <Route path="discovery" element={<Need perm="ingest:review"><Discovery /></Need>} />
           <Route path="discovery/setup" element={<Need perm="ingest:review"><DiscoverySetup /></Need>} />
@@ -101,6 +104,7 @@ function App() {
           <Route path="admin/audit" element={<Need perm="audit:read"><Audit /></Need>} />
           <Route path="admin/settings" element={<Settings />} />
           <Route path="admin/sign-in" element={<Need perm="settings:manage"><SignIn /></Need>} />
+          <Route path="admin/starter-packs" element={<Need perm="settings:manage"><StarterPacks /></Need>} />
           <Route path="admin/security-data" element={<Need perm="settings:manage"><SecurityData /></Need>} />
           <Route path="*" element={<div className="empty"><h3>Page not found</h3></div>} />
         </Route>

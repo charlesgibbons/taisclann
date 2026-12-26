@@ -183,6 +183,35 @@ func (s *Server) findCandidate(ctx context.Context, typ string, match []ingestMa
 				return hit[0], true
 			}
 		}
+		if m.Field == "name" && typ == "organisation" && total == 0 {
+			// Discovery reports departments by the name other systems use,
+			// such as "HR"; an organisation can list those names.
+			if d, ok := s.organisationByDepartment(ctx, m.Value); ok {
+				return d, true
+			}
+		}
+	}
+	return store.Doc{}, false
+}
+
+// organisationByDepartment finds the one organisation whose department names
+// include this name, ignoring case.
+func (s *Server) organisationByDepartment(ctx context.Context, name string) (store.Doc, bool) {
+	all, err := store.ListAll(ctx, s.Store, "organisation", store.ListOptions{})
+	if err != nil {
+		return store.Doc{}, false
+	}
+	var hit []store.Doc
+	for _, d := range all {
+		for _, n := range listValues(d.Data["departmentNames"]) {
+			if strings.EqualFold(strings.TrimSpace(n), strings.TrimSpace(name)) {
+				hit = append(hit, d)
+				break
+			}
+		}
+	}
+	if len(hit) == 1 {
+		return hit[0], true
 	}
 	return store.Doc{}, false
 }

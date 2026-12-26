@@ -11,10 +11,10 @@ pytestmark = [pytest.mark.browser]
 PAGES = ["/", "/inventory/application", "/inventory/server", "/reports", "/graph", "/environments", "/findings", "/add",
          "/discovery", "/discovery/setup", "/discovery/connections", "/agents", "/agents/probes", "/agents/collectors", "/agents/deploy", "/agents/groups", "/admin/tokens", "/export",
          "/import", "/import/spreadsheet", "/account", "/admin/users", "/admin/roles", "/admin/metamodel", "/admin/audit", "/admin/settings",
-         "/admin/sign-in", "/admin/security-data"]
+         "/admin/sign-in", "/admin/security-data", "/admin/starter-packs", "/organisation"]
 
 # Pages we look at for accessibility on every engine; the rest on Chromium.
-A11Y_EVERYWHERE = ["/", "/inventory/application", "/admin/sign-in", "/discovery"]
+A11Y_EVERYWHERE = ["/", "/inventory/application", "/admin/sign-in", "/discovery", "/organisation", "/admin/starter-packs"]
 
 
 def open_page(ctx, path, errors):

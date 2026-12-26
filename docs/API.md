@@ -35,6 +35,12 @@ Programs authenticate with `Authorization: Bearer tc_…`. A token's permissions
 | POST | `/api/relations` `{fromType, from, toType, to, type, description}` | inventory:write |
 | DELETE | `/api/relations/{id}` | inventory:write |
 | GET | `/api/search?q=&type=` | inventory:read |
+| GET | `/api/organisation/tree` (organisations, their parents and levels, applications used and owned) | inventory:read |
+| GET | `/api/packs` (starter packs and whether each is installed) | settings:manage |
+| GET | `/api/packs/{key}` (preview: records, levels, fields to add, names already here) | settings:manage |
+| POST | `/api/packs/{key}/install` | settings:manage, metamodel:manage, inventory:write |
+| GET | `/api/packs/{key}/removal?everything=` (what removing would delete and keep) | settings:manage |
+| POST | `/api/packs/{key}/remove` `{everything}` | settings:manage, metamodel:manage, inventory:delete |
 | GET | `/api/stats` | inventory:read |
 | GET | `/api/graph?root=type/id&depth=&direction=both\|out\|in&types=&relations=` | inventory:read |
 | POST | `/api/naming/suggest` `{environmentId, app, role, site}` | inventory:read |

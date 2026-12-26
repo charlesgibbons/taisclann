@@ -44,6 +44,7 @@ type Server struct {
 	intelSleep func(time.Duration)
 	setupMu    sync.Mutex
 	deployMu   sync.Mutex
+	packMu     sync.Mutex
 	// TLSPin is "sha256-" + base64url of the SHA-256 of the server
 	// certificate's public key, put into join codes so new collectors can
 	// trust a self-signed certificate. Empty when TLS ends at a proxy.

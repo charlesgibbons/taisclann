@@ -20,6 +20,16 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/auth/me", signedIn(s.me))
 	mux.HandleFunc("POST /api/auth/password", signedIn(s.changeOwnPassword))
 
+	// Starter packs: demo estates and baselines
+	mux.HandleFunc("GET /api/packs", need(auth.PermSettings, s.listPacks))
+	mux.HandleFunc("GET /api/packs/{key}", need(auth.PermSettings, s.previewPack))
+	mux.HandleFunc("POST /api/packs/{key}/install", need(auth.PermSettings, s.installPack))
+	mux.HandleFunc("GET /api/packs/{key}/removal", need(auth.PermSettings, s.previewRemoval))
+	mux.HandleFunc("POST /api/packs/{key}/remove", need(auth.PermSettings, s.removePack))
+
+	// The organisation tree
+	mux.HandleFunc("GET /api/organisation/tree", need(auth.PermInventoryRead, s.organisationTree))
+
 	// Metamodel
 	mux.HandleFunc("GET /api/metamodel", need(auth.PermInventoryRead, s.getMetamodel))
 	mux.HandleFunc("PUT /api/metamodel/types/{key}", need(auth.PermMetamodel, s.putFactSheetType))

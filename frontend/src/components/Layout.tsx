@@ -101,6 +101,7 @@ export default function Layout() {
         <nav>
           <NavLink to="/" end>Dashboard</NavLink>
           <NavLink to="/reports">Reports</NavLink>
+          <NavLink to="/organisation">Organisation</NavLink>
           <NavLink to="/graph">Dependency graph</NavLink>
           <NavLink to="/environments">Environments &amp; DNS</NavLink>
           {can('findings:read') && <NavLink to="/findings">Findings</NavLink>}
@@ -130,6 +131,7 @@ export default function Layout() {
               {can('users:manage') && <NavLink to="/admin/roles">Roles &amp; permissions</NavLink>}
               {can('settings:manage') && <NavLink to="/admin/sign-in">Sign-in &amp; identity</NavLink>}
               {can('settings:manage') && <NavLink to="/admin/security-data">Security data</NavLink>}
+              {can('settings:manage') && <NavLink to="/admin/starter-packs">Starter packs</NavLink>}
               {can('tokens:manage') && <NavLink to="/admin/tokens">API tokens</NavLink>}
               {can('metamodel:manage') && <NavLink to="/admin/metamodel">Metamodel</NavLink>}
               {can('audit:read') && <NavLink to="/admin/audit">Audit log</NavLink>}

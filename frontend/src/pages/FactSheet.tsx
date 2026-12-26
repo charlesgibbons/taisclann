@@ -12,6 +12,7 @@ const PROFILE_TYPES = ['application', 'saas']
 function ProvBadge({ p }: { p?: { kind: string; source?: string; at: string } }) {
   if (!p || p.kind === 'manual') return null
   const when = new Date(p.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+  if (p.kind === 'pack') return <span className="prov prov-pack" title={`Added by the starter pack “${p.source}” on ${when}`}>demo</span>
   return p.kind === 'discovered'
     ? <span className="prov prov-disc" title={`Set by discovery source “${p.source}” on ${when}`}>{p.source}</span>
     : <span className="prov prov-import" title={`Set by bulk import on ${when}`}>import</span>

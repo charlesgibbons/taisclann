@@ -1,0 +1,363 @@
+# Example Acute Trust: a fictional NHS acute trust, to show how Taisclann
+# works. Every name, code and address is made up: the ODS code RZZ belongs to
+# no real trust, addresses use example.org and documentation IP ranges, and
+# suppliers are "Example ..." companies.
+#
+# Its servers and applications share names with the discovery lab
+# (lab/world.py), so running the lab's connections after installing it shows
+# matching, changes to review and new finds, as real sources would.
+#
+# Dates such as @today-3y+6m are counted from the day the pack is installed.
+
+key: example-acute-trust
+name: Example Acute Trust
+version: 1
+kind: demo
+sector: NHS acute trust
+summary: A fictional two-hospital acute trust, with divisions, clinical and corporate systems, and problems to find.
+description: >-
+  Example NHS Trust (ODS code RZZ) runs Example General Hospital and Example
+  Community Hospital. Its clinical services sit in four divisions under the
+  Chief Operating Officer, and its corporate directorates under the Chief
+  Executive. The estate holds 24 applications and SaaS services, 24 servers,
+  the interfaces between the clinical systems, and the NHS governance roles
+  (Information Asset Owners, the SIRO, clinical safety officers) that the Data
+  Security and Protection Toolkit asks for.
+organisationLevels: [Trust, Portfolio, Division or directorate, Specialty or team, Site]
+problems:
+  - A PACS database server on Windows Server 2012 R2, out of support
+  - The dictation server's Windows Server 2016 reaches the end of extended support on 12 January 2027
+  - The EPR's clinical database, which holds special category data, is not encrypted at rest
+  - The pharmacy stock database is not encrypted either
+  - The Patient Portal has no technical owner
+  - Bed Management is business critical with no recovery time or recovery point set
+  - The legacy PAS reaches end of life in six months and Outpatients still uses it
+  - The maternity system is live with its clinical safety case not started
+  - 4,200 people use the EPR on 4,000 licences
+  - The payroll bureau's contract ends in 45 days
+  - Two SaaS tools nobody approved, one with no owner
+  - A public DNS name still points at the old portal's address
+  - The ward wireless controller is past its support end
+
+fields:
+  organisation:
+    - {key: siro, label: Senior Information Risk Owner (SIRO), type: text, group: Responsibilities, help: The executive who owns information risk}
+    - {key: caldicottGuardian, label: Caldicott Guardian, type: text, group: Responsibilities}
+    - {key: dataProtectionOfficer, label: Data Protection Officer, type: text, group: Responsibilities}
+  application:
+    - {key: informationAssetOwner, label: Information Asset Owner, type: text, group: Responsibilities, recommended: true, help: The senior person accountable for the information the system holds}
+    - {key: informationAssetAdministrator, label: Information Asset Administrator, type: text, group: Responsibilities}
+    - {key: systemManager, label: System manager, type: text, group: Responsibilities}
+    - {key: clinicalSafetyOfficer, label: Clinical safety officer, type: text, group: Clinical safety}
+    - {key: clinicalSafetyCase, label: Clinical safety case (DCB0160), type: select, options: [Not needed, Not started, In progress, Approved], group: Clinical safety}
+    - {key: dtacStatus, label: DTAC assessment, type: select, options: [Not needed, Not assessed, In progress, Passed], group: Clinical safety, help: Digital Technology Assessment Criteria}
+    - {key: essentialFunction, label: Supports an essential function, type: select, options: ["Yes", "No"], group: DSPT, recommended: true, help: In scope of the Data Security and Protection Toolkit's essential functions}
+    - {key: downtimeProcedure, label: Downtime procedure, type: textarea, group: DSPT}
+  saas:
+    - {key: informationAssetOwner, label: Information Asset Owner, type: text, group: Responsibilities}
+    - {key: essentialFunction, label: Supports an essential function, type: select, options: ["Yes", "No"], group: DSPT}
+  database:
+    - {key: informationAssetOwner, label: Information Asset Owner, type: text, group: Responsibilities}
+
+records:
+  # ---- The organisation ------------------------------------------------
+  - {ref: trust, type: organisation, name: Example NHS Trust, level: Trust, kind: Legal entity, code: RZZ, head: Chief Executive, headcount: 7300,
+     siro: Chief Finance Officer, caldicottGuardian: Chief Medical Officer, dataProtectionOfficer: Head of Information Governance,
+     description: "A fictional acute trust with two hospitals. Not a real organisation."}
+  - {ref: site.general, type: organisation, parent: trust, name: Example General Hospital, level: Site, kind: Site, code: RZZ01, location: "1 Hospital Road, Exampleton EX1 1AA"}
+  - {ref: site.community, type: organisation, parent: trust, name: Example Community Hospital, level: Site, kind: Site, code: RZZ02, location: "Exampleton EX2 2BB"}
+
+  - {ref: clinical, type: organisation, parent: trust, name: Clinical Services, level: Portfolio, kind: Business unit, head: Chief Operating Officer, headcount: 6200, departmentNames: [Clinical Services]}
+  - {ref: corporate, type: organisation, parent: trust, name: Corporate Services, level: Portfolio, kind: Business unit, head: Chief Executive, headcount: 1100}
+
+  - {ref: div.mec, type: organisation, parent: clinical, name: Medicine and Emergency Care, level: Division or directorate, kind: Business unit, head: Divisional Director, headcount: 2100}
+  - {ref: sp.ed, type: organisation, parent: div.mec, name: Emergency Department, level: Specialty or team, kind: Business unit}
+  - {ref: sp.acute, type: organisation, parent: div.mec, name: Acute Medicine, level: Specialty or team, kind: Business unit}
+  - {ref: sp.cardio, type: organisation, parent: div.mec, name: Cardiology, level: Specialty or team, kind: Business unit}
+  - {ref: sp.resp, type: organisation, parent: div.mec, name: Respiratory Medicine, level: Specialty or team, kind: Business unit}
+  - {ref: sp.elderly, type: organisation, parent: div.mec, name: Elderly Care, level: Specialty or team, kind: Business unit}
+
+  - {ref: div.scc, type: organisation, parent: clinical, name: Surgery and Critical Care, level: Division or directorate, kind: Business unit, head: Divisional Director, headcount: 1700}
+  - {ref: sp.theatres, type: organisation, parent: div.scc, name: Theatres and Anaesthetics, level: Specialty or team, kind: Business unit}
+  - {ref: sp.gensurg, type: organisation, parent: div.scc, name: General Surgery, level: Specialty or team, kind: Business unit}
+  - {ref: sp.ortho, type: organisation, parent: div.scc, name: Trauma and Orthopaedics, level: Specialty or team, kind: Business unit}
+  - {ref: sp.icu, type: organisation, parent: div.scc, name: Critical Care, level: Specialty or team, kind: Business unit}
+
+  - {ref: div.wc, type: organisation, parent: clinical, name: "Women's and Children's", level: Division or directorate, kind: Business unit, head: Divisional Director, headcount: 900}
+  - {ref: sp.maternity, type: organisation, parent: div.wc, name: Maternity, level: Specialty or team, kind: Business unit}
+  - {ref: sp.paeds, type: organisation, parent: div.wc, name: Paediatrics, level: Specialty or team, kind: Business unit}
+  - {ref: sp.neonatal, type: organisation, parent: div.wc, name: Neonatal Unit, level: Specialty or team, kind: Business unit}
+
+  - {ref: div.css, type: organisation, parent: clinical, name: Clinical Support Services, level: Division or directorate, kind: Business unit, head: Divisional Director, headcount: 1500}
+  - {ref: sp.path, type: organisation, parent: div.css, name: Pathology, level: Specialty or team, kind: Business unit}
+  - {ref: sp.rad, type: organisation, parent: div.css, name: Radiology, level: Specialty or team, kind: Business unit}
+  - {ref: sp.pharm, type: organisation, parent: div.css, name: Pharmacy, level: Specialty or team, kind: Business unit, departmentNames: [Pharmacy]}
+  - {ref: sp.therapies, type: organisation, parent: div.css, name: Therapies, level: Specialty or team, kind: Business unit}
+  - {ref: sp.outpatients, type: organisation, parent: div.css, name: Outpatients, level: Specialty or team, kind: Business unit}
+  - {ref: sp.medphys, type: organisation, parent: div.css, name: Medical Physics and Clinical Engineering, level: Specialty or team, kind: Business unit}
+
+  - {ref: dir.digital, type: organisation, parent: corporate, name: Digital Services, level: Division or directorate, kind: Business unit, head: Chief Digital Information Officer, headcount: 140, departmentNames: [Digital Services]}
+  - {ref: team.clinsys, type: organisation, parent: dir.digital, name: Clinical Systems Team, level: Specialty or team, kind: Business unit}
+  - {ref: team.infra, type: organisation, parent: dir.digital, name: Infrastructure Team, level: Specialty or team, kind: Business unit}
+  - {ref: team.int, type: organisation, parent: dir.digital, name: Integration Team, level: Specialty or team, kind: Business unit}
+  - {ref: team.digital, type: organisation, parent: dir.digital, name: Digital Team, level: Specialty or team, kind: Business unit}
+  - {ref: team.identity, type: organisation, parent: dir.digital, name: Identity Team, level: Specialty or team, kind: Business unit}
+  - {ref: dir.finance, type: organisation, parent: corporate, name: Finance, level: Division or directorate, kind: Business unit, head: Chief Finance Officer, headcount: 120, departmentNames: [Finance]}
+  - {ref: dir.people, type: organisation, parent: corporate, name: People, level: Division or directorate, kind: Business unit, head: Chief People Officer, headcount: 160, departmentNames: [HR, Human Resources]}
+  - {ref: dir.estates, type: organisation, parent: corporate, name: Estates and Facilities, level: Division or directorate, kind: Business unit, head: Director of Estates, headcount: 520, departmentNames: [Estates]}
+  - {ref: dir.nursing, type: organisation, parent: corporate, name: Nursing and Quality, level: Division or directorate, kind: Business unit, head: Chief Nurse, headcount: 90}
+  - {ref: dir.ceo, type: organisation, parent: corporate, name: "Chief Executive's Office", level: Division or directorate, kind: Business unit, head: Chief Executive, headcount: 40}
+
+  # ---- Business capabilities --------------------------------------------
+  - {ref: cap.care, type: business_capability, name: Patient care, level: L1, businessOwner: Chief Medical Officer, description: Delivering clinical care}
+  - {ref: cap.pas, type: business_capability, parent: cap.care, name: Patient administration, level: L2, businessOwner: Chief Operating Officer}
+  - {ref: cap.records, type: business_capability, parent: cap.care, name: Clinical records, level: L2, businessOwner: Chief Clinical Information Officer}
+  - {ref: cap.emergency, type: business_capability, parent: cap.care, name: Emergency care, level: L2, businessOwner: Clinical Director for Emergency Medicine}
+  - {ref: cap.diagnostics, type: business_capability, parent: cap.care, name: Diagnostics, level: L2, businessOwner: "Divisional Director, Clinical Support"}
+  - {ref: cap.medicines, type: business_capability, parent: cap.care, name: Medicines management, level: L2, businessOwner: Chief Pharmacist}
+  - {ref: cap.theatres, type: business_capability, parent: cap.care, name: Theatres and surgery, level: L2, businessOwner: "Divisional Director, Surgery"}
+  - {ref: cap.maternity, type: business_capability, parent: cap.care, name: Maternity care, level: L2, businessOwner: Director of Midwifery}
+  - {ref: cap.flow, type: business_capability, parent: cap.care, name: Patient flow and beds, level: L2, businessOwner: Chief Operating Officer}
+  - {ref: cap.engagement, type: business_capability, parent: cap.care, name: Patient engagement, level: L2, businessOwner: Head of Digital}
+  - {ref: cap.enabling, type: business_capability, name: Enabling services, level: L1, businessOwner: Chief Digital Information Officer, description: Shared technology services}
+  - {ref: cap.interop, type: business_capability, parent: cap.enabling, name: Interoperability, level: L2, businessOwner: Chief Clinical Information Officer}
+  - {ref: cap.identity, type: business_capability, parent: cap.enabling, name: Identity and access, level: L2, businessOwner: Chief Digital Information Officer}
+  - {ref: cap.info, type: business_capability, parent: cap.enabling, name: Information and reporting, level: L2, businessOwner: Chief Finance Officer}
+  - {ref: cap.collab, type: business_capability, parent: cap.enabling, name: Communication and collaboration, level: L2, businessOwner: Chief Digital Information Officer}
+  - {ref: cap.corporate, type: business_capability, name: Running the trust, level: L1, businessOwner: Chief Executive, description: "Workforce, money and buildings"}
+  - {ref: cap.roster, type: business_capability, parent: cap.corporate, name: Rostering, level: L2, businessOwner: Chief People Officer}
+  - {ref: cap.pay, type: business_capability, parent: cap.corporate, name: Pay and pensions, level: L2, businessOwner: Chief People Officer}
+  - {ref: cap.learning, type: business_capability, parent: cap.corporate, name: Learning and development, level: L2, businessOwner: Chief People Officer}
+  - {ref: cap.finance, type: business_capability, parent: cap.corporate, name: Finance and procurement, level: L2, businessOwner: Chief Finance Officer}
+  - {ref: cap.estates, type: business_capability, parent: cap.corporate, name: Estates management, level: L2, businessOwner: Director of Estates}
+
+  # ---- Environments -------------------------------------------------------
+  - {ref: env.prd, type: environment, name: Production, code: prd, dnsSuffix: prod.example.org, namingPattern: "{app}-{env}-{role}{nn}", networkRange: [10.10.0.0/16, 10.30.0.0/16]}
+  - {ref: env.stg, type: environment, name: Staging, code: stg, dnsSuffix: stage.example.org, namingPattern: "{app}-{env}-{role}{nn}", networkRange: [10.20.0.0/16]}
+  - {ref: env.tst, type: environment, name: Test and development, code: tst, dnsSuffix: test.example.org, namingPattern: "{app}-{env}-{role}{nn}", networkRange: [10.40.0.0/16, 10.31.0.0/16]}
+
+  # ---- Suppliers, licences and cloud accounts ------------------------------
+  - {ref: sup.ehs, type: provider, name: Example Health Systems Ltd, service: EPR and PAS software and support, contractEnd: "@today+2y+4m", contractValue: 1400000, sla: "99.9%, 4-hour fix for priority 1", contractOwner: Chief Digital Information Officer}
+  - {ref: sup.payroll, type: provider, name: Example Payroll Ltd, service: Payroll bureau, contractEnd: "@today+45d", contractValue: 210000, sla: "99.5%", contractOwner: Chief People Officer}
+  - {ref: sup.imaging, type: provider, name: Example Imaging Ltd, service: RIS and PACS, contractEnd: "@today+1y+2m", contractValue: 560000, sla: "99.9%", contractOwner: "Divisional Director, Clinical Support"}
+  - {ref: sup.labs, type: provider, name: Example Diagnostics Ltd, service: Laboratory information system, contractEnd: "@today+3y", contractValue: 330000, sla: "99.8%", contractOwner: Pathology Services Manager}
+  - {ref: sup.rota, type: provider, name: Rota Co, service: Rostering software, contractEnd: "@today+8m", contractValue: 95000, sla: "99.5%", contractOwner: Chief People Officer}
+  - {ref: lic.epr, type: licence, name: EPR named-user licence, vendor: Example Health Systems Ltd, metric: Per user, entitlement: 4000, deployed: 4200, annualCost: 850000, renewalDate: "@today+4m", noticeDays: 90}
+  - {ref: lic.pacs, type: licence, name: PACS study licence, vendor: Example Imaging Ltd, metric: Per study per year, entitlement: 300000, deployed: 268000, annualCost: 240000, renewalDate: "@today+1y+2m", noticeDays: 180}
+  - {ref: lic.dict, type: licence, name: Dictation seats, vendor: Example Voice Ltd, metric: Per seat, entitlement: 600, deployed: 540, annualCost: 72000, renewalDate: "@today+7m", noticeDays: 60}
+  - {ref: cloud.aws, type: cloud_account, name: Example Trust production, provider: AWS, accountId: "111111111111", purpose: Patient Portal and its API, billingOwner: Head of Digital, technicalOwner: Digital Team, monthlySpend: 6400}
+  - {ref: cloud.azure, type: cloud_account, name: Example Trust analytics, provider: Azure, accountId: 00000000-0000-0000-0000-000000000001, purpose: Board reporting, billingOwner: Chief Finance Officer, technicalOwner: Infrastructure Team, monthlySpend: 2100}
+
+  # ---- Applications ---------------------------------------------------------
+  - {ref: app.epr, type: application, name: Electronic Patient Record, criticality: C1 Business critical, dataClassification: Special category, hosting: On-premises,
+     vendor: Example Health Systems Ltd, version: "2026.3", users: 4200, rtoHours: 4, rpoHours: 1,
+     lifecyclePhaseIn: "@today-6y", lifecycleActive: "@today-5y", lifecyclePhaseOut: "@today+4y",
+     businessOwner: Chief Clinical Information Officer, technicalOwner: Clinical Systems Team,
+     informationAssetOwner: Chief Medical Officer, informationAssetAdministrator: EPR Systems Manager, systemManager: EPR Systems Manager,
+     clinicalSafetyOfficer: Dr A. Example, clinicalSafetyCase: Approved, dtacStatus: Passed, essentialFunction: "Yes",
+     downtimeProcedure: "Paper notes packs on every ward; read-only copy refreshed every 15 minutes on the business continuity PCs.",
+     description: "The trust's main clinical record, used on every ward and in outpatients.",
+     links: {runs_on: [srv.epr.app01, srv.epr.app02], depends_on: [app.int, app.idp], used_by: [div.mec, div.scc, div.wc, div.css], owned_by: [clinical],
+             supports_capability: [cap.records, cap.pas], licensed_by: [lic.epr], supported_by: [sup.ehs]}}
+  - {ref: app.pas, type: application, name: Legacy PAS, criticality: C2 Important, dataClassification: Special category, hosting: On-premises,
+     vendor: Example Health Systems Ltd, version: "8.4", users: 300,
+     lifecycleActive: "@today-14y", lifecyclePhaseOut: "@today-1y", lifecycleEndOfLife: "@today+6m",
+     businessOwner: Chief Operating Officer, technicalOwner: Clinical Systems Team, informationAssetOwner: Chief Operating Officer, essentialFunction: "Yes",
+     description: The old patient administration system. Outpatient booking still runs on it until it moves into the EPR.,
+     links: {runs_on: [srv.epr.app02], used_by: [sp.outpatients], owned_by: [clinical], supports_capability: [cap.pas], supported_by: [sup.ehs]}}
+  - {ref: app.ed, type: application, name: Emergency Department System, criticality: C1 Business critical, dataClassification: Special category, hosting: On-premises,
+     vendor: Example Health Systems Ltd, users: 450, rtoHours: 2, rpoHours: 0,
+     lifecycleActive: "@today-3y", businessOwner: Clinical Director for Emergency Medicine, technicalOwner: Clinical Systems Team,
+     informationAssetOwner: Clinical Director for Emergency Medicine, clinicalSafetyOfficer: Dr A. Example, clinicalSafetyCase: Approved, essentialFunction: "Yes",
+     downtimeProcedure: Paper cards and a whiteboard; registrations entered into the EPR afterwards.,
+     links: {runs_on: [srv.ed.app01], depends_on: [app.epr, app.int], used_by: [sp.ed], owned_by: [div.mec], supports_capability: [cap.emergency]}}
+  - {ref: app.lims, type: application, name: Laboratory Information System, criticality: C1 Business critical, dataClassification: Special category, hosting: On-premises,
+     vendor: Example Diagnostics Ltd, version: "7.2", users: 260, rtoHours: 4, rpoHours: 0.25,
+     lifecycleActive: "@today-7y", lifecyclePhaseOut: "@today+1y", businessOwner: Pathology Services Manager, technicalOwner: Clinical Systems Team,
+     informationAssetOwner: "Divisional Director, Clinical Support", clinicalSafetyOfficer: Dr A. Example, clinicalSafetyCase: Approved, essentialFunction: "Yes",
+     links: {runs_on: [srv.lims.app01], depends_on: [app.int], used_by: [sp.path], owned_by: [div.css], supports_capability: [cap.diagnostics], supported_by: [sup.labs]}}
+  - {ref: app.ris, type: application, name: Radiology Information System, criticality: C1 Business critical, dataClassification: Special category, hosting: On-premises,
+     vendor: Example Imaging Ltd, users: 180, rtoHours: 4, rpoHours: 1, lifecycleActive: "@today-5y", businessOwner: Radiology Services Manager, technicalOwner: Clinical Systems Team,
+     informationAssetOwner: "Divisional Director, Clinical Support", clinicalSafetyCase: Approved, essentialFunction: "Yes",
+     links: {runs_on: [srv.ris.app01], depends_on: [app.int], used_by: [sp.rad], owned_by: [div.css], supports_capability: [cap.diagnostics], supported_by: [sup.imaging]}}
+  - {ref: app.pacs, type: application, name: PACS, criticality: C1 Business critical, dataClassification: Special category, hosting: On-premises,
+     vendor: Example Imaging Ltd, users: 1900, rtoHours: 4, rpoHours: 1, lifecycleActive: "@today-9y", lifecyclePhaseOut: "@today+1y+2m",
+     businessOwner: Radiology Services Manager, technicalOwner: Infrastructure Team, informationAssetOwner: "Divisional Director, Clinical Support",
+     clinicalSafetyCase: Approved, essentialFunction: "Yes", description: "Stores and shows X-rays, scans and other images.",
+     links: {runs_on: [srv.pacs.arc01, srv.pacs.db01], depends_on: [app.ris], used_by: [sp.rad, div.mec, div.scc], owned_by: [div.css],
+             supports_capability: [cap.diagnostics], licensed_by: [lic.pacs], supported_by: [sup.imaging]}}
+  - {ref: app.epma, type: application, name: ePrescribing and Medicines Administration, criticality: C1 Business critical, dataClassification: Special category, hosting: On-premises,
+     vendor: Example Health Systems Ltd, users: 3100, rtoHours: 2, rpoHours: 0.25, lifecycleActive: "@today-2y",
+     businessOwner: Chief Pharmacist, technicalOwner: Clinical Systems Team, informationAssetOwner: Chief Pharmacist, clinicalSafetyOfficer: Chief Pharmacist,
+     clinicalSafetyCase: Approved, essentialFunction: "Yes",
+     links: {runs_on: [srv.epma.app01], depends_on: [app.epr], used_by: [div.mec, div.scc, div.wc, sp.pharm], owned_by: [sp.pharm], supports_capability: [cap.medicines]}}
+  - {ref: app.stock, type: application, name: Pharmacy Stock Control, criticality: C2 Important, dataClassification: Confidential, hosting: IaaS,
+     vendor: Example NHS Trust, users: 40, lifecycleActive: "@today-4y", businessOwner: Chief Pharmacist, technicalOwner: Digital Team,
+     informationAssetOwner: Chief Pharmacist, essentialFunction: "No",
+     links: {runs_on: [srv.api.prd01], used_by: [sp.pharm], owned_by: [sp.pharm], supports_capability: [cap.medicines]}}
+  - {ref: app.theatres, type: application, name: Theatre Scheduling, criticality: C2 Important, dataClassification: Special category, hosting: SaaS,
+     vendor: Example Health Systems Ltd, users: 350, rtoHours: 8, rpoHours: 4, lifecycleActive: "@today-3y", businessOwner: "Divisional Director, Surgery",
+     technicalOwner: Clinical Systems Team, informationAssetOwner: "Divisional Director, Surgery", clinicalSafetyCase: Approved, dtacStatus: Passed, essentialFunction: "Yes",
+     links: {depends_on: [app.epr, app.idp], used_by: [sp.theatres, sp.gensurg, sp.ortho], owned_by: [div.scc], supports_capability: [cap.theatres]}}
+  - {ref: app.maternity, type: application, name: Maternity Record, criticality: C1 Business critical, dataClassification: Special category, hosting: On-premises,
+     vendor: Example Health Systems Ltd, users: 420, rtoHours: 4, rpoHours: 1, lifecyclePhaseIn: "@today-5m", lifecycleActive: "@today-2m",
+     businessOwner: Director of Midwifery, technicalOwner: Clinical Systems Team, informationAssetOwner: Director of Midwifery,
+     clinicalSafetyOfficer: Dr A. Example, clinicalSafetyCase: Not started, dtacStatus: Not needed, essentialFunction: "Yes",
+     links: {runs_on: [srv.mat.app01], depends_on: [app.epr, app.int], used_by: [sp.maternity, sp.neonatal], owned_by: [div.wc], supports_capability: [cap.maternity]}}
+  - {ref: app.beds, type: application, name: Bed Management, criticality: C1 Business critical, dataClassification: Special category, hosting: On-premises,
+     vendor: Example Health Systems Ltd, users: 600, lifecycleActive: "@today-4y", businessOwner: Chief Operating Officer, technicalOwner: Clinical Systems Team,
+     informationAssetOwner: Chief Operating Officer, essentialFunction: "Yes",
+     links: {runs_on: [srv.beds.app01], depends_on: [app.epr], used_by: [clinical], owned_by: [clinical], supports_capability: [cap.flow]}}
+  - {ref: app.dictation, type: application, name: Dictation and Speech Recognition, criticality: C3 Supporting, dataClassification: Special category, hosting: On-premises,
+     vendor: Example Voice Ltd, users: 540, lifecycleActive: "@today-6y", lifecyclePhaseOut: "@today+6m", businessOwner: Chief Operating Officer,
+     technicalOwner: Infrastructure Team, informationAssetOwner: Chief Operating Officer, essentialFunction: "No",
+     links: {runs_on: [srv.dict.app01], used_by: [div.mec, div.scc, sp.outpatients], owned_by: [clinical], supports_capability: [cap.records], licensed_by: [lic.dict]}}
+  - {ref: app.int, type: application, name: Integration Engine, criticality: C1 Business critical, dataClassification: Special category, hosting: On-premises,
+     vendor: Example NHS Trust, version: "11.4", rtoHours: 2, rpoHours: 0, lifecycleActive: "@today-3y",
+     businessOwner: Chief Clinical Information Officer, technicalOwner: Integration Team, informationAssetOwner: Chief Clinical Information Officer,
+     systemManager: Integration Lead, essentialFunction: "Yes", description: Moves HL7 v2 and FHIR messages between the clinical systems.,
+     links: {runs_on: [srv.int.app01, srv.int.app02], used_by: [dir.digital], owned_by: [dir.digital], supports_capability: [cap.interop]}}
+  - {ref: app.portal, type: application, name: Patient Portal, criticality: C2 Important, dataClassification: Special category, hosting: IaaS,
+     vendor: Example NHS Trust, version: "5.2", users: 85000, lifecyclePhaseIn: "@today-2y", lifecycleActive: "@today-1y-6m",
+     businessOwner: Head of Digital, informationAssetOwner: Chief Operating Officer, dtacStatus: Passed, essentialFunction: "No",
+     description: Lets patients see their appointments and letters.,
+     links: {runs_on: [srv.portal.web01, srv.portal.web02, srv.api.prd01], depends_on: [app.epr, app.int], used_by: [clinical, dir.digital], owned_by: [dir.digital],
+             supports_capability: [cap.engagement]}}
+  - {ref: app.idp, type: application, name: Identity Provider, criticality: C1 Business critical, dataClassification: Confidential, hosting: SaaS,
+     rtoHours: 1, rpoHours: 0, lifecycleActive: "@today-4y", businessOwner: Chief Digital Information Officer, technicalOwner: Identity Team,
+     informationAssetOwner: Chief Digital Information Officer, essentialFunction: "Yes", description: Staff sign-in and multi-factor authentication.,
+     links: {used_by: [trust], owned_by: [dir.digital], supports_capability: [cap.identity]}}
+  - {ref: app.bi, type: application, name: Board Reporting, criticality: C3 Supporting, dataClassification: Confidential, hosting: IaaS,
+     vendor: Example NHS Trust, version: "3.1", users: 90, lifecycleActive: "@today-2y", businessOwner: Chief Finance Officer, technicalOwner: Infrastructure Team,
+     informationAssetOwner: Chief Finance Officer, essentialFunction: "No",
+     links: {runs_on: [srv.bi.prd01], used_by: [dir.finance, dir.ceo], owned_by: [dir.finance], supports_capability: [cap.info]}}
+  - {ref: app.rota, type: application, name: Rota Planner, criticality: C2 Important, dataClassification: Confidential, hosting: On-premises,
+     vendor: Rota Co, version: "2.0", users: 5200, lifecycleActive: "@today-5y", businessOwner: Chief People Officer, technicalOwner: Infrastructure Team,
+     informationAssetOwner: Chief People Officer, essentialFunction: "No",
+     links: {runs_on: [srv.rota.tst01], used_by: [clinical, dir.people], owned_by: [dir.people], supports_capability: [cap.roster], supported_by: [sup.rota]}}
+  - {ref: app.payroll, type: application, name: Payroll, criticality: C1 Business critical, dataClassification: Confidential, hosting: SaaS,
+     vendor: Example Payroll Ltd, rtoHours: 24, rpoHours: 24, lifecycleActive: "@today-9y", lifecyclePhaseOut: "@today-4m", lifecycleEndOfLife: "@today+1y",
+     businessOwner: Chief People Officer, technicalOwner: Corporate Systems, informationAssetOwner: Chief People Officer, essentialFunction: "No",
+     links: {depends_on: [app.idp], used_by: [dir.people, dir.finance], owned_by: [dir.people], supports_capability: [cap.pay], supported_by: [sup.payroll]}}
+  - {ref: app.finance, type: application, name: Finance and Procurement, criticality: C2 Important, dataClassification: Confidential, hosting: On-premises,
+     vendor: Example Ledger Ltd, users: 400, rtoHours: 24, rpoHours: 4, lifecycleActive: "@today-6y", businessOwner: Chief Finance Officer, technicalOwner: Corporate Systems,
+     informationAssetOwner: Chief Finance Officer, essentialFunction: "No",
+     links: {runs_on: [srv.fin.app01], used_by: [dir.finance, corporate], owned_by: [dir.finance], supports_capability: [cap.finance]}}
+  - {ref: app.estates, type: application, name: Estates Helpdesk, criticality: C3 Supporting, dataClassification: Internal, hosting: SaaS,
+     vendor: Example Facilities Software Ltd, users: 520, lifecycleActive: "@today-3y", businessOwner: Director of Estates, technicalOwner: Corporate Systems,
+     informationAssetOwner: Director of Estates, essentialFunction: "No",
+     links: {used_by: [dir.estates], owned_by: [dir.estates], supports_capability: [cap.estates]}}
+  - {ref: app.devices, type: application, name: Medical Equipment Register, criticality: C2 Important, dataClassification: Internal, hosting: On-premises,
+     vendor: Example NHS Trust, users: 35, lifecycleActive: "@today-8y", businessOwner: Head of Clinical Engineering, technicalOwner: Infrastructure Team,
+     informationAssetOwner: Head of Clinical Engineering, essentialFunction: "Yes",
+     description: "Every infusion pump, monitor and imaging modality: where it is, its maintenance and its network connection. Medical devices never run the probe.",
+     links: {runs_on: [srv.fs.file01], used_by: [sp.medphys], owned_by: [sp.medphys], supports_capability: [cap.estates]}}
+
+  # ---- SaaS ----------------------------------------------------------------
+  - {ref: saas.mail, type: saas, name: Email and Collaboration, purpose: "Email, calendars, chat and documents", businessOwner: Chief Digital Information Officer, seats: 7300,
+     ssoIntegrated: "Yes", dataLocation: UK, dataClassification: Confidential, sanctioned: "Yes", informationAssetOwner: Chief Digital Information Officer, essentialFunction: "Yes",
+     links: {used_by: [trust], supports_capability: [cap.collab]}}
+  - {ref: saas.learning, type: saas, name: Learning Hub, purpose: Mandatory training, businessOwner: Chief People Officer, seats: 7300, ssoIntegrated: "Yes",
+     dataLocation: UK, dataClassification: Internal, sanctioned: "Yes", informationAssetOwner: Chief People Officer,
+     links: {used_by: [clinical, dir.people, dir.estates], supports_capability: [cap.learning]}}
+  - {ref: saas.whiteboard, type: saas, name: Online Whiteboard, purpose: Workshops, businessOwner: Unknown, ssoIntegrated: "No", dataLocation: Unknown, dataClassification: Internal, sanctioned: "No"}
+  - {ref: saas.survey, type: saas, name: Free Survey Tool, purpose: Staff and patient surveys, ssoIntegrated: "No", dataLocation: Unknown, dataClassification: Confidential, sanctioned: "No",
+     links: {used_by: [dir.nursing]}}
+
+  # ---- Interfaces ------------------------------------------------------------
+  - {ref: if.adt, type: interface, parent: app.int, name: EPR patient administration feed (ADT), protocol: HL7 v2, frequency: Real-time, dataClassification: Special category,
+     links: {reads_from: [app.epr], sends_data_to: [app.lims, app.ris, app.ed, app.maternity, app.beds]}}
+  - {ref: if.orders, type: interface, parent: app.int, name: Pathology orders and results, protocol: HL7 v2, frequency: Real-time, dataClassification: Special category,
+     links: {reads_from: [app.lims], sends_data_to: [app.epr]}}
+  - {ref: if.radiology, type: interface, parent: app.int, name: Radiology orders and reports, protocol: HL7 v2, frequency: Real-time, dataClassification: Special category,
+     links: {reads_from: [app.ris], sends_data_to: [app.epr]}}
+  - {ref: if.images, type: interface, name: RIS to PACS worklist, protocol: DICOM, frequency: Real-time, dataClassification: Special category,
+     links: {reads_from: [app.ris], sends_data_to: [app.pacs]}}
+  - {ref: if.portal, type: interface, parent: app.int, name: EPR to Portal appointments feed, protocol: FHIR R4, frequency: Real-time, dataClassification: Special category,
+     links: {reads_from: [app.epr], sends_data_to: [app.portal]}}
+  - {ref: if.letters, type: interface, parent: app.int, name: Discharge letters to GPs, protocol: MESH, frequency: Every 15 minutes, dataClassification: Special category,
+     description: Sends discharge summaries to GP practices through NHS MESH., links: {reads_from: [app.epr]}}
+  - {ref: if.pds, type: interface, parent: app.int, name: NHS number lookups (PDS), protocol: FHIR R4, frequency: On demand, dataClassification: Special category,
+     description: Checks patients' NHS numbers and demographics against the national Personal Demographics Service., links: {sends_data_to: [app.epr]}}
+  - {ref: if.payroll, type: interface, name: Rota hours to Payroll, protocol: SFTP file, frequency: Monthly, dataClassification: Confidential,
+     links: {reads_from: [app.rota], sends_data_to: [app.payroll]}}
+
+  # ---- Servers ----------------------------------------------------------------
+  - {ref: srv.epr.app01, type: server, name: epr-prd-app01, kind: Virtual machine, os: Red Hat Enterprise Linux, osVersion: "9", ipAddress: 10.10.5.10, role: app,
+     patchStatus: Current, supportEnd: "2032-05-31", technicalOwner: Clinical Systems Team, lifecycleActive: "@today-3y", links: {deployed_in: [env.prd], connects_through: [net.fw01]}}
+  - {ref: srv.epr.app02, type: server, name: epr-prd-app02, kind: Virtual machine, os: Red Hat Enterprise Linux, osVersion: "9", ipAddress: 10.10.5.11, role: app,
+     patchStatus: Current, supportEnd: "2032-05-31", technicalOwner: Clinical Systems Team, lifecycleActive: "@today-3y", links: {deployed_in: [env.prd], connects_through: [net.fw01]}}
+  - {ref: srv.epr.db01, type: server, name: epr-prd-db01, kind: Virtual machine, os: Red Hat Enterprise Linux, osVersion: "9", ipAddress: 10.10.5.20, role: db,
+     patchStatus: Current, supportEnd: "2032-05-31", technicalOwner: Infrastructure Team, lifecycleActive: "@today-3y", links: {deployed_in: [env.prd]}}
+  - {ref: srv.ed.app01, type: server, name: ed-prd-app01, kind: Virtual machine, os: Windows Server, osVersion: "2022", ipAddress: 10.10.5.40, role: app,
+     patchStatus: Current, supportEnd: "2031-10-14", technicalOwner: Clinical Systems Team, links: {deployed_in: [env.prd]}}
+  - {ref: srv.lims.app01, type: server, name: lims-prd-app01, kind: Virtual machine, os: Windows Server, osVersion: "2019", ipAddress: 10.10.5.50, role: app,
+     patchStatus: Current, supportEnd: "2029-01-09", technicalOwner: Clinical Systems Team, links: {deployed_in: [env.prd]}}
+  - {ref: srv.lims.db01, type: server, name: lims-prd-db01, kind: Virtual machine, os: Windows Server, osVersion: "2019", ipAddress: 10.10.5.51, role: db,
+     patchStatus: Behind, supportEnd: "2029-01-09", technicalOwner: Infrastructure Team, links: {deployed_in: [env.prd]}}
+  - {ref: srv.ris.app01, type: server, name: ris-prd-app01, kind: Virtual machine, os: Windows Server, osVersion: "2019", ipAddress: 10.10.5.60, role: app,
+     patchStatus: Current, supportEnd: "2029-01-09", technicalOwner: Clinical Systems Team, links: {deployed_in: [env.prd]}}
+  - {ref: srv.pacs.arc01, type: server, name: pacs-prd-arc01, kind: Physical, os: Windows Server, osVersion: "2019", ipAddress: 10.10.5.70, role: arc,
+     patchStatus: Behind, supportEnd: "2029-01-09", serialNumber: CZ1902PAC, location: Example General Hospital data centre, technicalOwner: Infrastructure Team, links: {deployed_in: [env.prd]}}
+  - {ref: srv.pacs.db01, type: server, name: pacs-prd-db01, kind: Physical, os: Windows Server, osVersion: "2012 R2", ipAddress: 10.10.5.71, role: db,
+     patchStatus: Unsupported, supportEnd: "2023-10-10", serialNumber: CZ1401PAD, location: Example General Hospital data centre, technicalOwner: Infrastructure Team,
+     lifecycleActive: "@today-10y", lifecyclePhaseOut: "@today-2y", links: {deployed_in: [env.prd]}}
+  - {ref: srv.epma.app01, type: server, name: epma-prd-app01, kind: Virtual machine, os: Windows Server, osVersion: "2022", ipAddress: 10.10.5.80, role: app,
+     patchStatus: Current, supportEnd: "2031-10-14", technicalOwner: Clinical Systems Team, links: {deployed_in: [env.prd]}}
+  - {ref: srv.mat.app01, type: server, name: mat-prd-app01, kind: Virtual machine, os: Windows Server, osVersion: "2022", ipAddress: 10.10.5.90, role: app,
+     patchStatus: Current, supportEnd: "2031-10-14", technicalOwner: Clinical Systems Team, links: {deployed_in: [env.prd]}}
+  - {ref: srv.beds.app01, type: server, name: beds-prd-app01, kind: Virtual machine, os: Windows Server, osVersion: "2019", ipAddress: 10.10.5.95, role: app,
+     patchStatus: Current, supportEnd: "2029-01-09", technicalOwner: Clinical Systems Team, links: {deployed_in: [env.prd]}}
+  - {ref: srv.dict.app01, type: server, name: dict-prd-app01, kind: Virtual machine, os: Windows Server, osVersion: "2016", ipAddress: 10.10.5.97, role: app,
+     patchStatus: Behind, supportEnd: "2027-01-12", technicalOwner: Infrastructure Team, links: {deployed_in: [env.prd]}}
+  - {ref: srv.int.app01, type: server, name: int-prd-app01, kind: Virtual machine, os: Windows Server, osVersion: "2019", ipAddress: 10.10.6.10, role: app,
+     patchStatus: Current, supportEnd: "2029-01-09", technicalOwner: Integration Team, links: {deployed_in: [env.prd]}}
+  - {ref: srv.int.app02, type: server, name: int-prd-app02, kind: Virtual machine, os: Windows Server, osVersion: "2019", ipAddress: 10.10.6.11, role: app,
+     patchStatus: Current, supportEnd: "2029-01-09", technicalOwner: Integration Team, links: {deployed_in: [env.prd]}}
+  - {ref: srv.fs.file01, type: server, name: fs-prd-file01, kind: Virtual machine, os: Windows Server, osVersion: "2016", ipAddress: 10.10.7.10, role: file,
+     patchStatus: Behind, supportEnd: "2027-01-12", technicalOwner: Infrastructure Team, links: {deployed_in: [env.prd]}}
+  - {ref: srv.fin.app01, type: server, name: fin-prd-app01, kind: Virtual machine, os: Windows Server, osVersion: "2022", ipAddress: 10.10.7.20, role: app,
+     patchStatus: Current, supportEnd: "2031-10-14", technicalOwner: Corporate Systems, links: {deployed_in: [env.prd]}}
+  - {ref: srv.portal.web01, type: server, name: portal-prd-web01, kind: Cloud instance, os: Ubuntu, osVersion: "24.04", ipAddress: 10.10.1.11, role: web,
+     patchStatus: Current, supportEnd: "2029-05-31", technicalOwner: Digital Team, links: {deployed_in: [env.prd], hosted_in: [cloud.aws]}}
+  - {ref: srv.portal.web02, type: server, name: portal-prd-web02, kind: Cloud instance, os: Ubuntu, osVersion: "24.04", ipAddress: 10.10.1.12, role: web,
+     patchStatus: Current, supportEnd: "2029-05-31", technicalOwner: Digital Team, links: {deployed_in: [env.prd], hosted_in: [cloud.aws]}}
+  - {ref: srv.api.prd01, type: server, name: api-prd-app01, kind: Cloud instance, os: Ubuntu, osVersion: "22.04", ipAddress: 10.10.2.21, role: app,
+     patchStatus: Behind, supportEnd: "2027-05-31", technicalOwner: Digital Team, links: {deployed_in: [env.prd], hosted_in: [cloud.aws]}}
+  - {ref: srv.api.stg01, type: server, name: api-stg-app01, kind: Cloud instance, os: Ubuntu, osVersion: "22.04", ipAddress: 10.20.2.21, role: app,
+     patchStatus: Behind, supportEnd: "2027-05-31", technicalOwner: Digital Team, links: {deployed_in: [env.stg], hosted_in: [cloud.aws]}}
+  - {ref: srv.bi.prd01, type: server, name: bi-prd-app01, kind: Cloud instance, os: Windows Server, osVersion: "2022", ipAddress: 10.30.1.10, role: app,
+     patchStatus: Current, supportEnd: "2031-10-14", technicalOwner: Infrastructure Team, links: {deployed_in: [env.prd], hosted_in: [cloud.azure]}}
+  - {ref: srv.bi.dev01, type: server, name: bi-dev-app01, kind: Cloud instance, os: Windows Server, osVersion: "2022", ipAddress: 10.31.1.10, role: app,
+     patchStatus: Behind, supportEnd: "2031-10-14", technicalOwner: Infrastructure Team, links: {deployed_in: [env.tst], hosted_in: [cloud.azure]}}
+  - {ref: srv.rota.tst01, type: server, name: rota-tst-app01, kind: Virtual machine, os: Ubuntu, osVersion: "20.04", ipAddress: 10.40.1.10, role: app,
+     patchStatus: Unsupported, supportEnd: "2025-05-31", technicalOwner: Infrastructure Team,
+     description: "Named as a test server, but the live rota runs on it.", links: {deployed_in: [env.tst]}}
+
+  # ---- Databases ----------------------------------------------------------------
+  - {ref: db.epr, type: database, name: EPR clinical database, engine: Microsoft SQL Server, engineVersion: "2016", dataClassification: Special category, sizeGb: 2400,
+     backup: "Nightly full, 15-minute logs", encryptedAtRest: "No", informationAssetOwner: Chief Medical Officer,
+     lifecycleActive: "@today-8y", lifecyclePhaseOut: "@today-1y", lifecycleEndOfLife: "@today+6m",
+     links: {runs_on: [srv.epr.db01], used_by: [app.epr, app.pas]}}
+  - {ref: db.lims, type: database, name: Laboratory database, engine: Microsoft SQL Server, engineVersion: "2019", dataClassification: Special category, sizeGb: 800,
+     backup: Nightly full, encryptedAtRest: "Yes", informationAssetOwner: "Divisional Director, Clinical Support", links: {runs_on: [srv.lims.db01], used_by: [app.lims]}}
+  - {ref: db.pacs, type: database, name: PACS index database, engine: Microsoft SQL Server, engineVersion: "2012", dataClassification: Special category, sizeGb: 300,
+     backup: Weekly full, encryptedAtRest: "Unknown", informationAssetOwner: "Divisional Director, Clinical Support", links: {runs_on: [srv.pacs.db01], used_by: [app.pacs]}}
+  - {ref: db.portal, type: database, name: portal-db, engine: PostgreSQL, engineVersion: "16.3", dataClassification: Special category, sizeGb: 120,
+     backup: Automated snapshots, encryptedAtRest: "Yes", informationAssetOwner: Chief Operating Officer, links: {hosted_in: [cloud.aws], used_by: [app.portal]}}
+  - {ref: db.pharmacy, type: database, name: pharmacy-db, engine: MySQL, engineVersion: "8.0.36", dataClassification: Confidential, sizeGb: 20,
+     backup: Automated snapshots, encryptedAtRest: "No", informationAssetOwner: Chief Pharmacist, links: {hosted_in: [cloud.aws], used_by: [app.stock]}}
+
+  # ---- Network ----------------------------------------------------------------
+  - {ref: net.fw01, type: network_device, name: core-fw01, kind: Firewall, make: Example Networks NGFW, firmware: "10.2", managementIp: 10.0.0.1, supportEnd: "@today+3y", location: Example General Hospital data centre}
+  - {ref: net.fw02, type: network_device, name: core-fw02, kind: Firewall, make: Example Networks NGFW, firmware: "10.2", managementIp: 10.0.0.2, supportEnd: "@today+3y", location: Example Community Hospital comms room}
+  - {ref: net.hscn, type: network_device, name: hscn-rtr01, kind: Router, make: Example Networks, firmware: "17.9", managementIp: 10.0.0.10, supportEnd: "@today+2y",
+     location: Example General Hospital data centre, description: The trust's connection to the Health and Social Care Network (HSCN).}
+  - {ref: net.wlc, type: network_device, name: ward-wlc01, kind: Wireless controller, make: Example Wireless, firmware: "8.5", managementIp: 10.0.0.20, supportEnd: "@today-5m",
+     location: Example General Hospital data centre, description: "Ward Wi-Fi, which the observation tablets and some infusion pumps use."}
+
+  # ---- DNS --------------------------------------------------------------------
+  - {ref: dns.portal, type: dns_record, name: portal.example.org, recordType: A, value: 10.10.1.11, ttl: 300, visibility: Public, zone: example.org, links: {resolves_to: [srv.portal.web01]}}
+  - {ref: dns.oldportal, type: dns_record, name: old-portal.example.org, recordType: A, value: 203.0.113.50, ttl: 3600, visibility: Public, zone: example.org}
+  - {ref: dns.epr, type: dns_record, name: epr.prod.example.org, recordType: CNAME, value: epr-prd-app01.prod.example.org, ttl: 300, visibility: Internal, zone: prod.example.org,
+     links: {resolves_to: [srv.epr.app01]}}

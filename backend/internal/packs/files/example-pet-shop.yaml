@@ -1,0 +1,219 @@
+# Example Pet Shop: a fictional chain of pet shops, to show how Taisclann
+# works for an organisation that is nothing like an NHS trust. Every name and
+# address is made up; addresses use example.org and documentation IP ranges.
+#
+# Dates such as @today-3y+6m are counted from the day the pack is installed.
+
+key: example-pet-shop
+name: Example Pet Shop
+version: 1
+kind: demo
+sector: Retail
+summary: A fictional chain of six pet shops with grooming salons, a warehouse and an online shop, with problems to find.
+description: >-
+  Example Pets Ltd sells pet food and supplies in six shops across two
+  regions, grooms dogs in two of them, and runs an online shop delivered from
+  its own warehouse. The estate holds its tills and card payments, the online
+  shop, stock and warehouse systems, the loyalty club and the back office, with
+  the fields a retailer needs: who owns each system's data, whether it is in
+  scope for card payment rules (PCI DSS), and whether it holds customers'
+  personal data.
+organisationLevels: [Company, Function, Region or department, Store or team]
+problems:
+  - The Brighton shop's till server runs Windows 10 IoT Enterprise 2016 LTSB, out of support
+  - The warehouse database is on SQL Server 2014, out of support
+  - Card Payments is in scope for PCI DSS and has no technical owner
+  - The loyalty club's database holds customers' personal data and is not encrypted
+  - Warehouse Management is business critical, reaches end of life in four months and has no recovery time set
+  - 62 tills run on 55 till licences
+  - The courier's contract ends in 30 days
+  - The Brighton salon books grooming in a free calendar tool nobody approved
+  - Last summer's sale page still has a DNS name pointing at a host that has gone
+
+fields:
+  application:
+    - {key: dataOwner, label: Data owner, type: text, group: Responsibilities, recommended: true, help: Who decides what the system's data is used for}
+    - {key: supportContact, label: Support contact, type: text, group: Responsibilities}
+    - {key: pciScope, label: Card payment rules (PCI DSS), type: select, options: [In scope, Out of scope, Unknown], group: Compliance, recommended: true}
+    - {key: personalData, label: Holds customers' personal data, type: select, options: ["Yes", "No"], group: Compliance, recommended: true}
+  saas:
+    - {key: dataOwner, label: Data owner, type: text, group: Responsibilities}
+    - {key: personalData, label: Holds customers' personal data, type: select, options: ["Yes", "No"], group: Compliance}
+  organisation:
+    - {key: storeManager, label: Store manager, type: text, help: For shops}
+    - {key: openedOn, label: Opened, type: date}
+
+records:
+  # ---- The organisation ------------------------------------------------
+  - {ref: co, type: organisation, name: Example Pets Ltd, level: Company, kind: Legal entity, code: "00000000", head: Managing Director, headcount: 240,
+     description: "A fictional chain of pet shops. Not a real company."}
+  - {ref: hq, type: organisation, parent: co, name: Head Office, level: Function, kind: Business unit, head: Finance Director, headcount: 38, location: Exampleton}
+  - {ref: hq.finance, type: organisation, parent: hq, name: Finance, level: Region or department, kind: Business unit, head: Finance Director, headcount: 6, departmentNames: [Accounts]}
+  - {ref: hq.people, type: organisation, parent: hq, name: People, level: Region or department, kind: Business unit, head: Head of People, headcount: 4, departmentNames: [HR]}
+  - {ref: hq.buying, type: organisation, parent: hq, name: Buying and Merchandising, level: Region or department, kind: Business unit, head: Buying Director, headcount: 8}
+  - {ref: hq.marketing, type: organisation, parent: hq, name: Marketing and Online, level: Region or department, kind: Business unit, head: Marketing Director, headcount: 9, departmentNames: [Marketing, E-commerce]}
+  - {ref: hq.it, type: organisation, parent: hq, name: IT, level: Region or department, kind: Business unit, head: Head of IT, headcount: 5}
+  - {ref: it.desk, type: organisation, parent: hq.it, name: Service Desk, level: Store or team, kind: Business unit}
+  - {ref: it.digital, type: organisation, parent: hq.it, name: Digital Team, level: Store or team, kind: Business unit}
+
+  - {ref: retail, type: organisation, parent: co, name: Shops, level: Function, kind: Business unit, head: Retail Director, headcount: 170}
+  - {ref: north, type: organisation, parent: retail, name: North Region, level: Region or department, kind: Region, head: North Regional Manager}
+  - {ref: st.leeds, type: organisation, parent: north, name: Leeds shop, level: Store or team, kind: Site, code: S01, storeManager: Leeds Store Manager, openedOn: "@today-12y", location: "Example Street, Leeds"}
+  - {ref: st.york, type: organisation, parent: north, name: York shop, level: Store or team, kind: Site, code: S02, storeManager: York Store Manager, openedOn: "@today-9y", location: "Example Road, York"}
+  - {ref: st.harrogate, type: organisation, parent: north, name: Harrogate shop, level: Store or team, kind: Site, code: S03, storeManager: Harrogate Store Manager, openedOn: "@today-2y", location: "Example Parade, Harrogate"}
+  - {ref: south, type: organisation, parent: retail, name: South Region, level: Region or department, kind: Region, head: South Regional Manager}
+  - {ref: st.brighton, type: organisation, parent: south, name: Brighton shop, level: Store or team, kind: Site, code: S04, storeManager: Brighton Store Manager, openedOn: "@today-15y", location: "Example Lanes, Brighton"}
+  - {ref: st.reading, type: organisation, parent: south, name: Reading shop, level: Store or team, kind: Site, code: S05, storeManager: Reading Store Manager, openedOn: "@today-7y", location: "Example Way, Reading"}
+  - {ref: st.guildford, type: organisation, parent: south, name: Guildford shop, level: Store or team, kind: Site, code: S06, storeManager: Guildford Store Manager, openedOn: "@today-1y", location: "Example High Street, Guildford"}
+  - {ref: grooming, type: organisation, parent: retail, name: Grooming, level: Region or department, kind: Business unit, head: Head of Grooming, headcount: 14}
+  - {ref: salon.leeds, type: organisation, parent: grooming, name: Leeds salon, level: Store or team, kind: Business unit}
+  - {ref: salon.brighton, type: organisation, parent: grooming, name: Brighton salon, level: Store or team, kind: Business unit}
+
+  - {ref: supply, type: organisation, parent: co, name: Supply Chain, level: Function, kind: Business unit, head: Operations Director, headcount: 32}
+  - {ref: warehouse, type: organisation, parent: supply, name: Warehouse, level: Region or department, kind: Site, head: Warehouse Manager, headcount: 26, location: Example Industrial Estate, departmentNames: [Distribution]}
+  - {ref: delivery, type: organisation, parent: supply, name: Deliveries, level: Region or department, kind: Business unit, head: Operations Director, headcount: 6}
+
+  # ---- Business capabilities --------------------------------------------
+  - {ref: cap.sell, type: business_capability, name: Selling, level: L1, businessOwner: Retail Director}
+  - {ref: cap.instore, type: business_capability, parent: cap.sell, name: In-store sales, level: L2, businessOwner: Retail Director}
+  - {ref: cap.online, type: business_capability, parent: cap.sell, name: Online sales, level: L2, businessOwner: Marketing Director}
+  - {ref: cap.payments, type: business_capability, parent: cap.sell, name: Taking payments, level: L2, businessOwner: Finance Director}
+  - {ref: cap.loyalty, type: business_capability, parent: cap.sell, name: Customer loyalty, level: L2, businessOwner: Marketing Director}
+  - {ref: cap.grooming, type: business_capability, parent: cap.sell, name: Grooming services, level: L2, businessOwner: Head of Grooming}
+  - {ref: cap.supply, type: business_capability, name: Supply, level: L1, businessOwner: Operations Director}
+  - {ref: cap.buying, type: business_capability, parent: cap.supply, name: Buying, level: L2, businessOwner: Buying Director}
+  - {ref: cap.stock, type: business_capability, parent: cap.supply, name: Stock and replenishment, level: L2, businessOwner: Operations Director}
+  - {ref: cap.warehouse, type: business_capability, parent: cap.supply, name: Warehousing and delivery, level: L2, businessOwner: Operations Director}
+  - {ref: cap.run, type: business_capability, name: Running the business, level: L1, businessOwner: Managing Director}
+  - {ref: cap.finance, type: business_capability, parent: cap.run, name: Finance, level: L2, businessOwner: Finance Director}
+  - {ref: cap.people, type: business_capability, parent: cap.run, name: People and payroll, level: L2, businessOwner: Head of People}
+  - {ref: cap.marketing, type: business_capability, parent: cap.run, name: Marketing, level: L2, businessOwner: Marketing Director}
+
+  # ---- Environments, suppliers, licences, cloud ------------------------------
+  - {ref: env.live, type: environment, name: Live, code: live, dnsSuffix: live.example.org, namingPattern: "{app}-{env}-{role}{nn}", networkRange: [10.60.0.0/16, 10.70.0.0/16]}
+  - {ref: env.test, type: environment, name: Test, code: test, dnsSuffix: test.example.org, namingPattern: "{app}-{env}-{role}{nn}", networkRange: [10.61.0.0/16]}
+  - {ref: sup.payments, type: provider, name: Example Payments Ltd, service: Card acquiring and payment terminals, contractEnd: "@today+2y", contractValue: 48000, sla: "99.95%", contractOwner: Finance Director}
+  - {ref: sup.courier, type: provider, name: Example Couriers Ltd, service: Next-day delivery of online orders, contractEnd: "@today+30d", contractValue: 120000, sla: "98% next day", contractOwner: Operations Director}
+  - {ref: sup.epos, type: provider, name: Example EPOS Ltd, service: Till software and support, contractEnd: "@today+1y+3m", contractValue: 36000, sla: "Next business day", contractOwner: Head of IT}
+  - {ref: sup.commerce, type: provider, name: Example Cloud Commerce Ltd, service: Online shop platform, contractEnd: "@today+2y+6m", contractValue: 30000, sla: "99.9%", contractOwner: Marketing Director}
+  - {ref: lic.tills, type: licence, name: Till software licences, vendor: Example EPOS Ltd, metric: Per till, entitlement: 55, deployed: 62, annualCost: 16500, renewalDate: "@today+5m", noticeDays: 60}
+  - {ref: cloud.shop, type: cloud_account, name: Example Pets online, provider: AWS, accountId: "222222222222", purpose: "Online shop, stock and loyalty", billingOwner: Marketing Director, technicalOwner: Digital Team, monthlySpend: 1800}
+
+  # ---- Applications ---------------------------------------------------------
+  - {ref: app.tills, type: application, name: EPOS Tills, criticality: C1 Business critical, dataClassification: Confidential, hosting: On-premises,
+     vendor: Example EPOS Ltd, version: "14.2", users: 170, rtoHours: 1, rpoHours: 0, lifecycleActive: "@today-6y", lifecyclePhaseOut: "@today+2y",
+     businessOwner: Retail Director, technicalOwner: Service Desk, dataOwner: Finance Director, supportContact: Example EPOS Ltd helpdesk, pciScope: In scope, personalData: "No",
+     description: The tills in every shop. Each shop has its own till server that sends sales to Stock and Replenishment overnight.,
+     links: {runs_on: [srv.pos.leeds, srv.pos.york, srv.pos.harrogate, srv.pos.brighton, srv.pos.reading, srv.pos.guildford], depends_on: [app.payments],
+             used_by: [st.leeds, st.york, st.harrogate, st.brighton, st.reading, st.guildford], owned_by: [retail], supports_capability: [cap.instore],
+             licensed_by: [lic.tills], supported_by: [sup.epos]}}
+  - {ref: app.payments, type: application, name: Card Payments, criticality: C1 Business critical, dataClassification: Confidential, hosting: SaaS,
+     vendor: Example Payments Ltd, rtoHours: 1, rpoHours: 0, lifecycleActive: "@today-4y", businessOwner: Finance Director, dataOwner: Finance Director,
+     pciScope: In scope, personalData: "No", description: Card terminals at the tills and card payments on the online shop.,
+     links: {used_by: [retail, hq.marketing], owned_by: [hq.finance], supports_capability: [cap.payments], supported_by: [sup.payments]}}
+  - {ref: app.shop, type: application, name: Online Shop, criticality: C1 Business critical, dataClassification: Confidential, hosting: IaaS,
+     vendor: Example Cloud Commerce Ltd, version: "3.8", users: 21000, rtoHours: 2, rpoHours: 0.25, lifecycleActive: "@today-3y",
+     businessOwner: Marketing Director, technicalOwner: Digital Team, dataOwner: Marketing Director, supportContact: Digital Team, pciScope: Out of scope, personalData: "Yes",
+     description: The online shop. Card details go straight to Card Payments and never reach these servers.,
+     links: {runs_on: [srv.shop.web01, srv.shop.web02], depends_on: [app.payments, app.stock, app.loyalty], used_by: [hq.marketing], owned_by: [hq.marketing],
+             supports_capability: [cap.online], supported_by: [sup.commerce]}}
+  - {ref: app.stock, type: application, name: Stock and Replenishment, criticality: C1 Business critical, dataClassification: Internal, hosting: IaaS,
+     vendor: Example Pets Ltd, users: 60, rtoHours: 8, rpoHours: 1, lifecycleActive: "@today-5y", businessOwner: Operations Director, technicalOwner: Digital Team,
+     dataOwner: Operations Director, pciScope: Out of scope, personalData: "No",
+     links: {runs_on: [srv.stock.app01], used_by: [retail, hq.buying, warehouse], owned_by: [supply], supports_capability: [cap.stock, cap.buying]}}
+  - {ref: app.wms, type: application, name: Warehouse Management, criticality: C1 Business critical, dataClassification: Internal, hosting: On-premises,
+     vendor: Example Logistics Software Ltd, version: "9.1", users: 26, lifecycleActive: "@today-11y", lifecyclePhaseOut: "@today-1y", lifecycleEndOfLife: "@today+4m",
+     businessOwner: Operations Director, technicalOwner: Service Desk, dataOwner: Operations Director, pciScope: Out of scope, personalData: "Yes",
+     description: "Picking, packing and dispatch of online orders and shop deliveries.",
+     links: {runs_on: [srv.wms.app01], depends_on: [app.stock], used_by: [warehouse, delivery], owned_by: [supply], supports_capability: [cap.warehouse]}}
+  - {ref: app.loyalty, type: application, name: Loyalty Club, criticality: C2 Important, dataClassification: Confidential, hosting: IaaS,
+     vendor: Example Pets Ltd, users: 48000, rtoHours: 24, rpoHours: 4, lifecycleActive: "@today-4y", businessOwner: Marketing Director, technicalOwner: Digital Team,
+     dataOwner: Marketing Director, pciScope: Out of scope, personalData: "Yes", description: "Points on every purchase, and birthday treats for registered pets.",
+     links: {runs_on: [srv.loyalty.app01], used_by: [retail, hq.marketing], owned_by: [hq.marketing], supports_capability: [cap.loyalty]}}
+  - {ref: app.grooming, type: application, name: Grooming Bookings, criticality: C3 Supporting, dataClassification: Confidential, hosting: SaaS,
+     vendor: Example Booking Software Ltd, users: 14, lifecycleActive: "@today-2y", businessOwner: Head of Grooming, dataOwner: Head of Grooming, pciScope: Out of scope, personalData: "Yes",
+     links: {used_by: [salon.leeds], owned_by: [grooming], supports_capability: [cap.grooming]}}
+  - {ref: app.delivery, type: application, name: Delivery Tracking, criticality: C2 Important, dataClassification: Confidential, hosting: SaaS,
+     vendor: Example Couriers Ltd, lifecycleActive: "@today-3y", businessOwner: Operations Director, dataOwner: Operations Director, pciScope: Out of scope, personalData: "Yes",
+     links: {depends_on: [app.wms], used_by: [delivery], owned_by: [supply], supports_capability: [cap.warehouse], supported_by: [sup.courier]}}
+  - {ref: app.accounts, type: application, name: Accounts, criticality: C2 Important, dataClassification: Confidential, hosting: SaaS,
+     vendor: Example Accounting Ltd, users: 6, rtoHours: 48, rpoHours: 24, lifecycleActive: "@today-6y", businessOwner: Finance Director, technicalOwner: Service Desk,
+     dataOwner: Finance Director, pciScope: Out of scope, personalData: "No",
+     links: {used_by: [hq.finance], owned_by: [hq.finance], supports_capability: [cap.finance]}}
+  - {ref: app.payroll, type: application, name: HR and Payroll, criticality: C2 Important, dataClassification: Confidential, hosting: SaaS,
+     vendor: Example People Software Ltd, users: 240, rtoHours: 72, rpoHours: 24, lifecycleActive: "@today-5y", businessOwner: Head of People, technicalOwner: Service Desk,
+     dataOwner: Head of People, pciScope: Out of scope, personalData: "No",
+     links: {used_by: [co], owned_by: [hq.people], supports_capability: [cap.people]}}
+
+  # ---- SaaS ----------------------------------------------------------------
+  - {ref: saas.office, type: saas, name: Email and Office, purpose: "Email, calendars and documents", businessOwner: Head of IT, seats: 240, ssoIntegrated: "Yes",
+     dataLocation: UK, dataClassification: Confidential, sanctioned: "Yes", dataOwner: Head of IT, personalData: "No", links: {used_by: [co]}}
+  - {ref: saas.chat, type: saas, name: Customer Service Chat, purpose: Chat on the online shop, businessOwner: Marketing Director, seats: 6, ssoIntegrated: "Yes",
+     dataLocation: EU, dataClassification: Confidential, sanctioned: "Yes", dataOwner: Marketing Director, personalData: "Yes", links: {used_by: [hq.marketing]}}
+  - {ref: saas.newsletter, type: saas, name: Pet Club Newsletter, purpose: Email newsletters to loyalty members, businessOwner: Marketing Director, seats: 3, ssoIntegrated: "No",
+     dataLocation: US, dataClassification: Confidential, sanctioned: "Yes", dataOwner: Marketing Director, personalData: "Yes", links: {used_by: [hq.marketing]}}
+  - {ref: saas.calendar, type: saas, name: Free Booking Calendar, purpose: Grooming appointments at the Brighton salon, ssoIntegrated: "No", dataLocation: Unknown,
+     dataClassification: Confidential, sanctioned: "No", personalData: "Yes", links: {used_by: [salon.brighton]}}
+
+  # ---- Interfaces ------------------------------------------------------------
+  - {ref: if.sales, type: interface, name: Nightly sales from the tills, protocol: SFTP file, frequency: Nightly, dataClassification: Internal,
+     links: {reads_from: [app.tills], sends_data_to: [app.stock]}}
+  - {ref: if.orders, type: interface, name: Online orders to the warehouse, protocol: REST API, frequency: Real-time, dataClassification: Confidential,
+     links: {reads_from: [app.shop], sends_data_to: [app.wms]}}
+  - {ref: if.points, type: interface, name: Loyalty points from the tills, protocol: REST API, frequency: Real-time, dataClassification: Confidential,
+     links: {reads_from: [app.tills], sends_data_to: [app.loyalty]}}
+  - {ref: if.parcels, type: interface, name: Parcels to the courier, protocol: REST API, frequency: Every 15 minutes, dataClassification: Confidential,
+     links: {reads_from: [app.wms], sends_data_to: [app.delivery]}}
+
+  # ---- Servers ----------------------------------------------------------------
+  - {ref: srv.shop.web01, type: server, name: shop-live-web01, kind: Cloud instance, os: Ubuntu, osVersion: "24.04", ipAddress: 10.60.1.11, role: web,
+     patchStatus: Current, supportEnd: "2029-05-31", technicalOwner: Digital Team, links: {deployed_in: [env.live], hosted_in: [cloud.shop]}}
+  - {ref: srv.shop.web02, type: server, name: shop-live-web02, kind: Cloud instance, os: Ubuntu, osVersion: "24.04", ipAddress: 10.60.1.12, role: web,
+     patchStatus: Current, supportEnd: "2029-05-31", technicalOwner: Digital Team, links: {deployed_in: [env.live], hosted_in: [cloud.shop]}}
+  - {ref: srv.stock.app01, type: server, name: stock-live-app01, kind: Cloud instance, os: Ubuntu, osVersion: "22.04", ipAddress: 10.60.2.11, role: app,
+     patchStatus: Behind, supportEnd: "2027-05-31", technicalOwner: Digital Team, links: {deployed_in: [env.live], hosted_in: [cloud.shop]}}
+  - {ref: srv.loyalty.app01, type: server, name: loyalty-live-app01, kind: Cloud instance, os: Ubuntu, osVersion: "22.04", ipAddress: 10.60.3.11, role: app,
+     patchStatus: Current, supportEnd: "2027-05-31", technicalOwner: Digital Team, links: {deployed_in: [env.live], hosted_in: [cloud.shop]}}
+  - {ref: srv.shop.test01, type: server, name: shop-test-web01, kind: Cloud instance, os: Ubuntu, osVersion: "24.04", ipAddress: 10.61.1.11, role: web,
+     patchStatus: Behind, supportEnd: "2029-05-31", technicalOwner: Digital Team, links: {deployed_in: [env.test], hosted_in: [cloud.shop]}}
+  - {ref: srv.wms.app01, type: server, name: wms-live-app01, kind: Physical, os: Windows Server, osVersion: "2016", ipAddress: 10.70.1.10, role: app,
+     patchStatus: Behind, supportEnd: "2027-01-12", serialNumber: WH1601A, location: Warehouse comms room, technicalOwner: Service Desk, links: {deployed_in: [env.live], connects_through: [net.whfw]}}
+  - {ref: srv.wms.db01, type: server, name: wms-live-db01, kind: Physical, os: Windows Server, osVersion: "2012 R2", ipAddress: 10.70.1.11, role: db,
+     patchStatus: Unsupported, supportEnd: "2023-10-10", serialNumber: WH1402B, location: Warehouse comms room, technicalOwner: Service Desk, links: {deployed_in: [env.live]}}
+  - {ref: srv.hq.file01, type: server, name: hq-live-file01, kind: Virtual machine, os: Windows Server, osVersion: "2022", ipAddress: 10.70.2.10, role: file,
+     patchStatus: Current, supportEnd: "2031-10-14", technicalOwner: Service Desk, links: {deployed_in: [env.live], connects_through: [net.hqfw]}}
+  - {ref: srv.pos.leeds, type: server, name: s01-live-pos01, kind: Physical, os: Windows 10 IoT Enterprise, osVersion: "LTSC 2021", ipAddress: 10.70.11.10, role: pos,
+     patchStatus: Current, supportEnd: "2032-01-13", location: Leeds shop, technicalOwner: Service Desk, links: {deployed_in: [env.live], connects_through: [net.sdwan]}}
+  - {ref: srv.pos.york, type: server, name: s02-live-pos01, kind: Physical, os: Windows 10 IoT Enterprise, osVersion: "LTSC 2021", ipAddress: 10.70.12.10, role: pos,
+     patchStatus: Current, supportEnd: "2032-01-13", location: York shop, technicalOwner: Service Desk, links: {deployed_in: [env.live], connects_through: [net.sdwan]}}
+  - {ref: srv.pos.harrogate, type: server, name: s03-live-pos01, kind: Physical, os: Windows 10 IoT Enterprise, osVersion: "LTSC 2021", ipAddress: 10.70.13.10, role: pos,
+     patchStatus: Current, supportEnd: "2032-01-13", location: Harrogate shop, technicalOwner: Service Desk, links: {deployed_in: [env.live], connects_through: [net.sdwan]}}
+  - {ref: srv.pos.brighton, type: server, name: s04-live-pos01, kind: Physical, os: Windows 10 IoT Enterprise, osVersion: "LTSB 2016", ipAddress: 10.70.14.10, role: pos,
+     patchStatus: Unsupported, supportEnd: "2026-10-13", location: Brighton shop, technicalOwner: Service Desk, links: {deployed_in: [env.live], connects_through: [net.sdwan]}}
+  - {ref: srv.pos.reading, type: server, name: s05-live-pos01, kind: Physical, os: Windows 10 IoT Enterprise, osVersion: "LTSC 2021", ipAddress: 10.70.15.10, role: pos,
+     patchStatus: Behind, supportEnd: "2032-01-13", location: Reading shop, technicalOwner: Service Desk, links: {deployed_in: [env.live], connects_through: [net.sdwan]}}
+  - {ref: srv.pos.guildford, type: server, name: s06-live-pos01, kind: Physical, os: Windows 10 IoT Enterprise, osVersion: "LTSC 2021", ipAddress: 10.70.16.10, role: pos,
+     patchStatus: Current, supportEnd: "2032-01-13", location: Guildford shop, technicalOwner: Service Desk, links: {deployed_in: [env.live], connects_through: [net.sdwan]}}
+
+  # ---- Databases ----------------------------------------------------------------
+  - {ref: db.shop, type: database, name: Online shop database, engine: PostgreSQL, engineVersion: "16.4", dataClassification: Confidential, sizeGb: 60,
+     backup: Automated snapshots, encryptedAtRest: "Yes", links: {hosted_in: [cloud.shop], used_by: [app.shop]}}
+  - {ref: db.loyalty, type: database, name: Loyalty database, engine: MySQL, engineVersion: "8.0", dataClassification: Confidential, sizeGb: 15,
+     backup: Nightly dump, encryptedAtRest: "No", description: "Names, email addresses, postcodes and pets' birthdays for 48,000 members.",
+     links: {runs_on: [srv.loyalty.app01], used_by: [app.loyalty]}}
+  - {ref: db.wms, type: database, name: Warehouse database, engine: Microsoft SQL Server, engineVersion: "2014", dataClassification: Internal, sizeGb: 90,
+     backup: Nightly to tape, encryptedAtRest: "No", lifecycleActive: "@today-11y", lifecyclePhaseOut: "@today-3y", lifecycleEndOfLife: "@today-2y",
+     links: {runs_on: [srv.wms.db01], used_by: [app.wms]}}
+  - {ref: db.stock, type: database, name: Stock database, engine: PostgreSQL, engineVersion: "15.8", dataClassification: Internal, sizeGb: 40,
+     backup: Automated snapshots, encryptedAtRest: "Yes", links: {hosted_in: [cloud.shop], used_by: [app.stock]}}
+
+  # ---- Network ----------------------------------------------------------------
+  - {ref: net.hqfw, type: network_device, name: hq-fw01, kind: Firewall, make: Example Networks, firmware: "7.4", managementIp: 10.70.2.1, supportEnd: "@today+2y", location: Head Office}
+  - {ref: net.whfw, type: network_device, name: wh-fw01, kind: Firewall, make: Example Networks, firmware: "7.0", managementIp: 10.70.1.1, supportEnd: "@today+3m", location: Warehouse comms room}
+  - {ref: net.sdwan, type: network_device, name: shops-sdwan, kind: SD-WAN, make: Example Telecom, firmware: Managed service, managementIp: 10.70.10.1, supportEnd: "@today+2y",
+     description: The managed network that links the six shops to head office and the warehouse.}
+
+  # ---- DNS --------------------------------------------------------------------
+  - {ref: dns.shop, type: dns_record, name: shop.example.org, recordType: CNAME, value: shop-live-lb.example.org, ttl: 300, visibility: Public, zone: example.org, links: {resolves_to: [srv.shop.web01, srv.shop.web02]}}
+  - {ref: dns.sale, type: dns_record, name: summer-sale.example.org, recordType: CNAME, value: campaign-host.example.net, ttl: 3600, visibility: Public, zone: example.org,
+     description: Last summer's sale page. The hosting account behind it was closed.}
