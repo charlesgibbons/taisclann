@@ -2,6 +2,12 @@
 
 Notable changes to Taisclann. Versions follow [semantic versioning](https://semver.org); until 1.0, a minor version (0.x) can include changes that need action when upgrading, and its notes say what.
 
+## [0.4.1] - 2026-12-27
+
+### Fixed
+
+- With its self-signed certificate, Taisclann no longer sends HSTS. It told browsers to insist on a trusted certificate for that host for two years, so when the certificate changed (another local instance on the same port, or a new data volume) Chrome and Safari refused every request and offered no way past the warning; pages showed "Failed to fetch". HSTS is still sent with a real certificate (`TLS_MODE=files`, or a proxy at an https address). If your browser already holds the old policy, clear it: in Chrome, `chrome://net-internals/#hsts`, delete the domain security policies for `localhost`.
+
 ## [0.4.0] - 2026-12-26
 
 ### The organisation tree

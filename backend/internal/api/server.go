@@ -107,7 +107,7 @@ func (s *Server) Handler() http.Handler {
 	var h http.Handler = mux
 	h = s.withAuth(h)
 	h = s.withCSRF(h)
-	h = withSecurityHeaders(h, s.Cfg.TLSMode != config.TLSProxy || strings.HasPrefix(s.Cfg.PublicURL, "https://"))
+	h = withSecurityHeaders(h, s.wantHSTS())
 	h = withLogging(h)
 	h = withRecover(h)
 	return h
@@ -144,6 +144,13 @@ func withLogging(next http.Handler) http.Handler {
 			slog.Info("request", "method", r.Method, "path", r.URL.Path, "status", sw.status, "ms", time.Since(start).Milliseconds())
 		}
 	})
+}
+
+// wantHSTS reports whether to send Strict-Transport-Security: only with a
+// real certificate. With a self-signed one it would stop browsers letting
+// people past the certificate warning, for that host, for two years.
+func (s *Server) wantHSTS() bool {
+	return s.Cfg.TLSMode == config.TLSFiles || (s.Cfg.TLSMode == config.TLSProxy && strings.HasPrefix(s.Cfg.PublicURL, "https://"))
 }
 
 func withSecurityHeaders(next http.Handler, hsts bool) http.Handler {

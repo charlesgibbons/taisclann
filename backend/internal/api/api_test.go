@@ -318,9 +318,29 @@ func TestPermissionsAndSecurity(t *testing.T) {
 
 	// Security headers.
 	resp, _ = admin.hc.Get(ts.URL + "/api/health")
-	for _, h := range []string{"Content-Security-Policy", "Strict-Transport-Security", "X-Content-Type-Options", "X-Frame-Options"} {
+	for _, h := range []string{"Content-Security-Policy", "X-Content-Type-Options", "X-Frame-Options"} {
 		if resp.Header.Get(h) == "" {
 			t.Fatalf("missing header %s", h)
+		}
+	}
+	// HSTS only with a real certificate (TLSMode files, or a proxy with an
+	// https address): never with a self-signed one.
+	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {})
+	for _, c := range []struct {
+		mode config.TLSMode
+		url  string
+		want bool
+	}{
+		{config.TLSSelfSigned, "https://localhost:8443", false},
+		{config.TLSFiles, "https://taisclann.example.org", true},
+		{config.TLSProxy, "https://taisclann.example.org", true},
+		{config.TLSProxy, "http://10.0.0.5:8080", false},
+	} {
+		s := &Server{Cfg: config.Config{TLSMode: c.mode, PublicURL: c.url}}
+		rec := httptest.NewRecorder()
+		withSecurityHeaders(ok, s.wantHSTS()).ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
+		if got := rec.Header().Get("Strict-Transport-Security") != ""; got != c.want {
+			t.Errorf("HSTS with %s at %s: got %v, want %v", c.mode, c.url, got, c.want)
 		}
 	}
 

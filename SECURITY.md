@@ -22,7 +22,7 @@ Please **do not open a public issue**. Use GitHub's private vulnerability report
 - Taisclann serves HTTPS only: TLS 1.2 or later, forward-secret AEAD cipher suites, and hybrid post-quantum key exchange (X25519MLKEM768) where the client supports it.
 - `TLS_MODE=self-signed` generates a certificate for evaluation. Use `TLS_MODE=files` with a trusted certificate in production.
 - `TLS_MODE=proxy` serves plain HTTP for a TLS-terminating reverse proxy. Use it only on a private network segment.
-- HSTS, a strict Content Security Policy (no inline scripts), `X-Frame-Options: DENY`, `nosniff`, `no-referrer` and cross-origin isolation headers are sent on every response. API responses are `no-store`.
+- HSTS (with a real certificate: never with the self-signed one, so browsers still let you past its warning), a strict Content Security Policy (no inline scripts), `X-Frame-Options: DENY`, `nosniff`, `no-referrer` and cross-origin isolation headers are sent on every response. API responses are `no-store`.
 - OIDC endpoints must be HTTPS.
 
 ## Authentication and sessions
