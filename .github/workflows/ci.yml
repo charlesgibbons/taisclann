@@ -116,7 +116,7 @@ jobs:
           node-version: 22
       - name: The lab's Steampipe-shaped tables
         run: |
-          LAB_RUN_DIR=$PWD/lab/run python3 lab/world.py base
+          LAB_RUN_DIR=$PWD/lab/run LAB_INPUTS_DIR=$RUNNER_TEMP/inputs python3 lab/world.py base
           PGPASSWORD=steampipe psql -h 127.0.0.1 -p 9193 -U steampipe -d steampipe -q -f lab/run/steampipe.sql
       - name: Turbot's Steampipe MCP server
         run: npm install --prefix "$RUNNER_TEMP/spmcp" @turbot/steampipe-mcp@0.3.0
