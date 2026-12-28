@@ -58,6 +58,7 @@ with Chromium, Firefox and WebKit, axe-core).
 | Webhooks to WireMock: the test event and its signature, a changed record with what depends on it, the delivery log | `harness/test_integrations.py` | T114 |
 | The MCP server with an API token: tools listed by scope, search, impact up to a division with special category data, no token refused | `harness/test_integrations.py` | T115 |
 | MCP discovery through a real collector against WireMock answering as an MCP server: servers in the review queue, a destructive tool refused | `harness/test_integrations.py` | T116 |
+| Ask: the questions offered, the estate query with criticality, conditions and an organisation, and its paths | `harness/test_integrations.py` | T124 |
 | No secrets in API answers, exports or logs; logs are JSON | `harness/test_zz_secrets.py` | T33, T74, T77 |
 | Image vulnerabilities, a ZAP baseline scan, committed secrets | `run.sh` (security) | T72 (baseline only), T73, T74 |
 | The SCCM and Hyper-V/SCVMM scripts with every cmdlet mocked, then the Go adapters reading their files | `powershell/Exports.Tests.ps1` | T60, T61 |

@@ -27,6 +27,7 @@ Every answer carries intent: the path from a record up to the capabilities, divi
 | `who_owns` | inventory:read | Owners of the record, its owning organisations, and the owners of what depends on it |
 | `organisation` | inventory:read | A division or team: its place in the tree, what sits below it, the applications it and its levels use and own, and the findings that reach it |
 | `provenance` | inventory:read | Who or what set each field and when, and the discovery sources reporting the record |
+| `estate_query` | inventory:read | Across the estate: which applications (or capabilities, organisations, servers, databases), optionally of given criticalities and relied on by an organisation, depend on records that meet conditions (`os contains Windows`, `osVersion startsWith 2012`) or have an open finding; each answer with the paths through which it depends |
 | `propose` | ingest:write | A suggested record or change, with a reason. It goes to the review queue under the `mcp` source; nothing changes until a person approves it |
 
 Every tool except `propose` is marked read-only. A token sees only the tools its scopes allow, and every call is written to the audit log as `mcp_call`, with its arguments.
@@ -57,7 +58,7 @@ Impact follows relations whose failure carries upward:
 
 The assistant's answers pass through its AI provider. Check that your data processing agreement with that provider covers what the token can read.
 
-The same impact is in the web app: a fact sheet's **What depends on it** tab, and the Findings page, which ranks findings by stake (`GET /api/findings?impact=true`, `GET /api/intent/{type}/{id}`).
+The same questions, apart from `propose`, are on the **Ask** page of the web app, answered by the same code, with no AI model involved. The same impact is also in the web app: a fact sheet's **What depends on it** tab, and the Findings page, which ranks findings by stake (`GET /api/findings?impact=true`, `GET /api/intent/{type}/{id}`).
 
 ## Discovering through MCP servers
 

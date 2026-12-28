@@ -124,6 +124,7 @@ func mcpTools() []mcpTool {
 		{Name: "provenance", Title: "Where the facts came from", perm: auth.PermInventoryRead,
 			Description: "For each field of a record, who or what last set it (a person, an import, a discovery source) and when, and the discovery sources that report the record.",
 			InputSchema: obj(recordProps), Annotations: readOnly("Where the facts came from"), run: mcpProvenance},
+		estateQueryTool(),
 		{Name: "propose", Title: "Suggest a record or change for review", perm: auth.PermIngest,
 			Description: "Suggest a new record, or new values for an existing one, with a reason. It goes to Taisclann's review queue for a person to approve; nothing changes in the register until they do.",
 			InputSchema: obj(map[string]any{
@@ -414,7 +415,7 @@ func (s *Server) findingsFor(ctx context.Context) ([]analysis.Finding, error) {
 	return analysis.Hygiene{Intel: snap}.Run(ctx, s.Store)
 }
 
-func mcpExplain(ctx context.Context, s *Server, _ *Principal, a map[string]any) (any, error) {
+func mcpExplain(ctx context.Context, s *Server, p *Principal, a map[string]any) (any, error) {
 	g, err := s.loadIntentGraph(ctx)
 	if err != nil {
 		return nil, err
@@ -425,9 +426,11 @@ func mcpExplain(ctx context.Context, s *Server, _ *Principal, a map[string]any) 
 	}
 	im, _ := g.impactOf(n.Type, n.ID, 8)
 	deps, _ := g.dependenciesOf(n.Type, n.ID, 3)
-	found, err := s.findingsFor(ctx)
-	if err != nil {
-		return nil, err
+	var found []analysis.Finding
+	if p == nil || p.Perms.Has(auth.PermFindings) {
+		if found, err = s.findingsFor(ctx); err != nil {
+			return nil, err
+		}
 	}
 	open := []map[string]any{}
 	for _, f := range found {
@@ -602,7 +605,7 @@ func mcpWhoOwns(ctx context.Context, s *Server, _ *Principal, a map[string]any) 
 		"ownersOfWhatDependsOnIt": im.Owners}, nil
 }
 
-func mcpOrganisation(ctx context.Context, s *Server, _ *Principal, a map[string]any) (any, error) {
+func mcpOrganisation(ctx context.Context, s *Server, p *Principal, a map[string]any) (any, error) {
 	g, err := s.loadIntentGraph(ctx)
 	if err != nil {
 		return nil, err
@@ -659,9 +662,11 @@ func mcpOrganisation(ctx context.Context, s *Server, _ *Principal, a map[string]
 			owns[from] = g.ref(from)
 		}
 	}
-	findings, err := s.rankedFindings(ctx, g, "low", n.ID, "")
-	if err != nil {
-		return nil, err
+	findings := []map[string]any{}
+	if p == nil || p.Perms.Has(auth.PermFindings) {
+		if findings, err = s.rankedFindings(ctx, g, "low", n.ID, ""); err != nil {
+			return nil, err
+		}
 	}
 	list := func(m map[string]intentRef) []intentRef {
 		out := []intentRef{}

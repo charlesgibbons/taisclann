@@ -3,8 +3,8 @@ import { Link } from 'react-router-dom'
 import { get } from '../api'
 import { ErrorNote, TypeBadge } from './ui'
 
-interface Ref { type: string; id: string; name: string; criticality?: string; level?: string; dataClassification?: string }
-interface Step extends Ref { via?: string }
+export interface Ref { type: string; id: string; name: string; criticality?: string; level?: string; dataClassification?: string }
+export interface Step extends Ref { via?: string }
 interface Impact {
   record: Ref
   applications: Ref[]
@@ -22,7 +22,7 @@ interface Deps { record: Ref; needs: Ref[]; paths: Step[][] }
 
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`
 
-function Path({ steps }: { steps: Step[] }) {
+export function Path({ steps }: { steps: Step[] }) {
   return (
     <li className="intent-path">
       {steps.map((s, i) => (
@@ -38,7 +38,7 @@ function Path({ steps }: { steps: Step[] }) {
 
 // What depends on a record, and why: the paths from it up to the
 // capabilities and organisations that rely on it, and what it needs.
-export default function IntentPanel({ type, id }: { type: string; id: string }) {
+export default function IntentPanel({ type, id, show = 'both' }: { type: string; id: string; show?: 'impact' | 'needs' | 'both' }) {
   const [data, setData] = useState<{ impact: Impact; dependencies: Deps } | null>(null)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
@@ -51,7 +51,7 @@ export default function IntentPanel({ type, id }: { type: string; id: string }) 
   const nothing = im.applications.length === 0 && im.capabilities.length === 0 && im.organisations.length === 0
   return (
     <>
-      <section className="card">
+      {show !== 'needs' && <section className="card">
         <h2>What depends on it</h2>
         {nothing ? (
           <p className="muted">Nothing recorded depends on it. Link it to the applications, capabilities or organisations it serves to see its impact here.</p>
@@ -71,13 +71,13 @@ export default function IntentPanel({ type, id }: { type: string; id: string }) 
             {im.truncatedPaths && <p className="muted small">Showing the first 25 paths.</p>}
           </>
         )}
-      </section>
-      <section className="card">
+      </section>}
+      {show !== 'impact' && <section className="card">
         <h2>What it needs</h2>
         {data.dependencies.needs.length === 0 ? <p className="muted">Nothing recorded.</p> : (
           <ul className="intent-paths">{data.dependencies.paths.map((p, i) => <Path key={i} steps={p} />)}</ul>
         )}
-      </section>
+      </section>}
     </>
   )
 }

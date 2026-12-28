@@ -139,3 +139,29 @@ items:
     bad = definition.replace("tool: steampipe_query", "tool: delete_instance")
     name, c = run(admin, collector, "mcp", {"transport": "http", "url": API + "/mcp", "definition": bad}, {})
     assert c["lastRunStatus"] != "ok" and "changing things" in lib.dump(c), lib.dump(c)
+
+
+@pytest.mark.plan("T124")
+def test_ask(admin):
+    # A small estate: a server out of support, a C1 application on it, used by a division.
+    org = admin.post("/api/fs/organisation", {"data": {"name": lib.unique("Ask division")}}, want=201)
+    app = admin.post("/api/fs/application", {"data": {"name": lib.unique("Ask app"), "criticality": "C1 Business critical"}}, want=201)
+    other = admin.post("/api/fs/application", {"data": {"name": lib.unique("Ask C3 app"), "criticality": "C3 Administrative"}}, want=201)
+    srv = admin.post("/api/fs/server", {"data": {"name": lib.unique("ask-old-srv"), "os": "Windows Server", "osVersion": "2012 R2"}}, want=201)
+    for a in (app, other):
+        admin.post("/api/relations", {"fromType": "application", "from": a["id"], "toType": "server", "to": srv["id"], "type": "runs_on"}, want=201)
+    admin.post("/api/relations", {"fromType": "application", "from": app["id"], "toType": "organisation", "to": org["id"], "type": "used_by"}, want=201)
+
+    names = [q["name"] for q in admin.get("/api/ask")["questions"]]
+    assert "estate_query" in names and "propose" not in names, names
+
+    res = admin.post("/api/ask/estate_query", {"find": "application", "criticality": ["C1"], "dependsOnType": "server",
+                                               "where": [{"field": "osVersion", "op": "startsWith", "value": "2012"}],
+                                               "organisation": org["id"]})
+    got = {r["id"]: r for r in res["results"]}
+    assert app["id"] in got and other["id"] not in got, res
+    path = got[app["id"]]["because"][0]["path"]
+    assert path[0]["id"] == srv["id"] and path[-1]["id"] == app["id"], path
+
+    im = admin.post("/api/ask/impact", {"type": "server", "id": srv["id"]})
+    assert im["highestCriticality"] == "C1 Business critical", im

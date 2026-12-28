@@ -24,6 +24,7 @@ import Tokens from './pages/admin/Tokens'
 import StarterPacks from './pages/admin/StarterPacks'
 import Webhooks from './pages/admin/Webhooks'
 import AiAssistants from './pages/admin/AiAssistants'
+import Ask from './pages/Ask'
 import Organisation from './pages/Organisation'
 import Environments from './pages/Environments'
 import AddHub from './pages/AddHub'
@@ -76,6 +77,7 @@ function App() {
           <Route path="fs/:type/:id" element={<FactSheet />} />
           <Route path="graph" element={<Graph />} />
           <Route path="organisation" element={<Organisation />} />
+          <Route path="ask" element={<Ask />} />
           <Route path="reports" element={<Reports />} />
           <Route path="discovery" element={<Need perm="ingest:review"><Discovery /></Need>} />
           <Route path="discovery/setup" element={<Need perm="ingest:review"><DiscoverySetup /></Need>} />

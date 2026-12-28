@@ -2,6 +2,15 @@
 
 Notable changes to Taisclann. Versions follow [semantic versioning](https://semver.org); until 1.0, a minor version (0.x) can include changes that need action when upgrading, and its notes say what.
 
+## [0.5.1] - 2026-12-28
+
+### Ask
+
+- **A new Ask page** answers questions about the estate from the intent graph: what is affected if a record fails, what it needs, why we have it, who to call about it, which open findings reach a part of the organisation, and what a part of the organisation uses and owns, including the levels below. Each answer links to the fact sheets and shows the paths that explain it. Questions are kept in the address, so an answer can be shared as a link.
+- **Questions across the whole estate:** which applications (or capabilities, organisations, servers or databases), of chosen criticalities and optionally relied on by one division, depend, directly or through others, on records that meet conditions or have an open finding. For example: C1 applications that depend on a server running Windows Server 2012, and through what.
+- The questions are the MCP server's tools, so the app and AI assistants give the same answers. No AI model is involved, and nothing leaves Taisclann. The new `estate_query` tool is available to assistants too.
+- Answers about organisations and records no longer include findings for people without the findings:read permission, in the app or through MCP.
+
 ## [0.5.0] - 2026-12-28
 
 ### Taisclann as a service

@@ -100,6 +100,7 @@ export default function Layout() {
         </div>
         <nav>
           <NavLink to="/" end>Dashboard</NavLink>
+          <NavLink to="/ask">Ask</NavLink>
           <NavLink to="/reports">Reports</NavLink>
           <NavLink to="/organisation">Organisation</NavLink>
           <NavLink to="/graph">Dependency graph</NavLink>

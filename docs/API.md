@@ -51,6 +51,8 @@ Programs authenticate with `Authorization: Bearer tc_…`. A token's permissions
 | GET | `/api/findings?impact=true` (with `impact=true`, each finding with what depends on its record and a stake score, ranked by stake) | findings:read |
 | GET | `/api/intent/{type}/{id}` (what depends on a record, up to capabilities and organisations, and what it needs: see [MCP.md](MCP.md)) | inventory:read |
 | GET, POST | `/api/webhooks`; PUT, DELETE `/api/webhooks/{id}`; POST `/api/webhooks/{id}/test`; GET `/api/webhooks/{id}/deliveries`; POST `/api/webhooks/{id}/deliveries/{delivery}/resend` ([WEBHOOKS.md](WEBHOOKS.md)) | settings:manage |
+| GET | `/api/ask` (the questions this user may ask, and the finding rules) | inventory:read |
+| POST | `/api/ask/{question}` (impact, depends_on, explain, who_owns, findings, organisation, estate_query: the MCP tools' arguments and answers, [MCP.md](MCP.md)) | inventory:read, and findings:read for findings |
 | POST | `/api/mcp` (the MCP server, for AI assistants: API tokens only, [MCP.md](MCP.md)) | inventory:read, and each tool's own permission |
 | POST | `/api/ingest/{source}` (see docs/DISCOVERY.md) | ingest:write |
 | GET | `/api/discovery/summary` | ingest:review |
