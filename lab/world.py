@@ -341,7 +341,7 @@ def write_steampipe(servers, dbs, state):
            """create table aws_ec2_instance (instance_id text, instance_type text, instance_state text, private_ip_address inet,
   public_ip_address inet, platform_details text, launch_time timestamptz, account_id text, region text, arn text, tags jsonb);""",
            """create table aws_rds_db_instance (db_instance_identifier text, arn text, engine text, engine_version text, class text,
-  endpoint_address text, publicly_accessible boolean, storage_encrypted boolean, account_id text, region text);""",
+  endpoint_address text, publicly_accessible boolean, storage_encrypted boolean, account_id text, region text, allocated_storage int);""",
            """create table azure_compute_virtual_machine (id text, name text, computer_name text, size text, os_type text, os_name text,
   os_version text, power_state text, private_ips jsonb, public_ips jsonb, resource_group text, subscription_id text, region text);"""]
     for s in aws:
@@ -353,7 +353,7 @@ def write_steampipe(servers, dbs, state):
     for d in dbs:
         out.append("insert into aws_rds_db_instance values (" + ", ".join(sql_str(v) for v in [
             d["id"], f"arn:aws:rds:eu-west-2:{AWS_ACCOUNT}:db:{d['id']}", d["engine"], d["version"], d["cls"],
-            f"{d['id']}.abc123.eu-west-2.rds.amazonaws.com", d["public"], d["encrypted"], AWS_ACCOUNT, "eu-west-2"]) + ");")
+            f"{d['id']}.abc123.eu-west-2.rds.amazonaws.com", d["public"], d["encrypted"], AWS_ACCOUNT, "eu-west-2", 100]) + ");")
     for s in az:
         vid = f"/subscriptions/{AZURE_SUB}/resourceGroups/rg-bi/providers/Microsoft.Compute/virtualMachines/{s['id']}"
         name, ver = (s["os"].rsplit(" ", 1) + [""])[:2]

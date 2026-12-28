@@ -55,6 +55,9 @@ with Chromium, Firefox and WebKit, axe-core).
 | CMDB connections through a real collector against WireMock: TOPdesk, Jira Service Management Assets, iTop, Freshservice and BMC Helix, each signing in its own way, with sealed secrets | `harness/test_products.py` | T105 |
 | Cloud connections through a real collector against WireMock: AWS (signed requests) and Azure (Resource Graph) | `harness/test_products.py` | T106 |
 | Starter packs: the Example Acute Trust installed, its tree, levels and findings, a changed record kept by removal, then everything removed and the instance as it was; the pet shop installed, searched in the tree and removed in a browser | `harness/test_packs.py` | T111, T112 |
+| Webhooks to WireMock: the test event and its signature, a changed record with what depends on it, the delivery log | `harness/test_integrations.py` | T114 |
+| The MCP server with an API token: tools listed by scope, search, impact up to a division with special category data, no token refused | `harness/test_integrations.py` | T115 |
+| MCP discovery through a real collector against WireMock answering as an MCP server: servers in the review queue, a destructive tool refused | `harness/test_integrations.py` | T116 |
 | No secrets in API answers, exports or logs; logs are JSON | `harness/test_zz_secrets.py` | T33, T74, T77 |
 | Image vulnerabilities, a ZAP baseline scan, committed secrets | `run.sh` (security) | T72 (baseline only), T73, T74 |
 | The SCCM and Hyper-V/SCVMM scripts with every cmdlet mocked, then the Go adapters reading their files | `powershell/Exports.Tests.ps1` | T60, T61 |

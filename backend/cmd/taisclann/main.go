@@ -121,6 +121,7 @@ func serve() error {
 	}
 	srv.RefreshLifecycles(ctx)
 	go srv.RunIntel(ctx)
+	go srv.RunWebhooks(ctx)
 	go func() {
 		t := time.NewTicker(15 * time.Minute)
 		defer t.Stop()

@@ -64,6 +64,9 @@ type Config struct {
 	SetupToken string
 	// TokenMaxDays caps API token lifetimes.
 	TokenMaxDays int
+	// WebhookAllowHTTP lets webhooks use plain http:// addresses, for test
+	// systems only: events would cross the network unencrypted.
+	WebhookAllowHTTP bool
 }
 
 func get(name, def string) (string, error) {
@@ -116,6 +119,7 @@ func Load() (Config, error) {
 		TrustProxyHdr: mustGet(&errs, "TRUST_PROXY_HEADERS", "false") == "true",
 		SetupToken:    mustGet(&errs, "SETUP_TOKEN", ""),
 	}
+	c.WebhookAllowHTTP = mustGet(&errs, "WEBHOOK_ALLOW_HTTP", "false") == "true"
 	if v := mustGet(&errs, "TOKEN_MAX_DAYS", "365"); v != "" {
 		if _, err := fmt.Sscanf(v, "%d", &c.TokenMaxDays); err != nil || c.TokenMaxDays < 1 || c.TokenMaxDays > 3650 {
 			errs = append(errs, errors.New("TAISCLANN_TOKEN_MAX_DAYS must be between 1 and 3650"))

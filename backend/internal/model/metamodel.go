@@ -410,6 +410,9 @@ const (
 	CollDeployments    = "_deployment"
 	CollHostKeys       = "_host_key"
 	CollPacks          = "_pack"
+	CollWebhooks       = "_webhook"
+	CollDeliveries     = "_webhook_delivery"
+	CollEventState     = "_event_state"
 	// CollRelations holds the dependency edges. It is an ordinary collection.
 	CollRelations = "relation"
 )

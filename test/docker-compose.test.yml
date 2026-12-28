@@ -20,6 +20,7 @@ services:
       TAISCLANN_DB_KEY: harness-only-database-key-0123456789abcdefghij
       TAISCLANN_SETUP_TOKEN: harness-setup-token
       TAISCLANN_TLS_MODE: self-signed
+      TAISCLANN_WEBHOOK_ALLOW_HTTP: "true"  # WireMock receives the webhooks over http
     tmpfs:
       - /data:uid=65532,gid=65532,mode=0700
       - /tmp

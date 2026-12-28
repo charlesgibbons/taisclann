@@ -2,6 +2,28 @@
 
 Notable changes to Taisclann. Versions follow [semantic versioning](https://semver.org); until 1.0, a minor version (0.x) can include changes that need action when upgrading, and its notes say what.
 
+## [0.4.2] - 2026-12-28
+
+### What depends on it
+
+- Each relation type now knows which way trouble travels: a server's problem reaches the applications that run on it, an application's reaches the divisions that use it and the capabilities it supports. Taisclann follows these up to the business capabilities and organisations at the top, the reasons a record exists.
+- Fact sheets have a **What depends on it** tab: the applications, capabilities and organisations reached, the highest criticality, special category data, the owners to involve, each path up ("pacs-prd-db01 runs PACS, which is used by Radiology, part of Clinical Support Services"), and what the record needs in turn.
+- **Findings** are ranked by what is at stake, not severity alone, with a column showing what depends on each record.
+
+### Webhooks
+
+- **Administration → Webhooks:** Taisclann calls your addresses when findings open, close or change, records are added, changed or deleted, discovery has items to review, lifecycle phases begin, packs are installed or removed, and on security events (repeated failed sign-ins, the emergency administrator, role and token changes). Each delivery is signed (HMAC-SHA256), retried for up to nine hours, and logged; filter by severity or by a branch of the organisation, send minimal detail to outside receivers, or use CloudEvents. See [docs/WEBHOOKS.md](docs/WEBHOOKS.md).
+- Only `https://` addresses are accepted, and link-local and multicast addresses are refused even after DNS resolution. `TAISCLANN_WEBHOOK_ALLOW_HTTP=true` allows plain http for test systems.
+
+### AI assistants (MCP)
+
+- **An MCP server at `/api/mcp`** for AI assistants and agents, using API tokens only. Its tools search the register, explain a record, show what depends on it and what it needs, list findings ranked by stake, find owners, describe a part of the organisation and show where data came from. `propose` sends a suggested change to the review queue, for a person to approve. Every call is audited. **Administration → AI assistants** shows how to connect Claude, n8n and others. See [docs/MCP.md](docs/MCP.md).
+- **MCP discovery:** the new **MCP server** and **Steampipe (MCP)** connections let a collector discover from other MCP servers. They call only the tools their definition names, refuse tools that change things, and start local servers only from the collector's own `TAISCLANN_MCP_SERVERS` list. A `collector-mcp` image adds Turbot's Steampipe MCP server to the collector.
+
+### Upgrading
+
+- Nothing to do. Webhooks are sent only once you add one, and the MCP server answers only API tokens.
+
 ## [0.4.1] - 2026-12-27
 
 ### Fixed

@@ -6,6 +6,7 @@ import GraphView from '../components/GraphView'
 import { PHASES, PHASE_COLOUR } from './Reports'
 import { Completeness, ErrorNote, FactSheetLink, FieldGrid, Modal, TypeBadge, compact } from '../components/ui'
 import AppProfile, { type Profile } from '../components/AppProfile'
+import IntentPanel from '../components/IntentPanel'
 
 const PROFILE_TYPES = ['application', 'saas']
 
@@ -138,7 +139,7 @@ export default function FactSheet() {
   const nav = useNavigate()
   const [doc, setDoc] = useState<Doc | null>(null)
   const [relations, setRelations] = useState<Relation[]>([])
-  const [tab, setTab] = useState<'overview' | 'profile' | 'relations' | 'graph' | 'attributes' | 'history'>('overview')
+  const [tab, setTab] = useState<'overview' | 'profile' | 'impact' | 'relations' | 'graph' | 'attributes' | 'history'>('overview')
   const [profile, setProfile] = useState<Profile | null>(null)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState<Record<string, any>>({})
@@ -228,9 +229,9 @@ export default function FactSheet() {
       </div>
       <ErrorNote error={error} />
       <div className="tabs">
-        {(['overview', 'profile', 'relations', 'graph', 'attributes', 'history'] as const).filter((t) => t !== 'profile' || PROFILE_TYPES.includes(type.key)).map((t) => (
+        {(['overview', 'profile', 'impact', 'relations', 'graph', 'attributes', 'history'] as const).filter((t) => t !== 'profile' || PROFILE_TYPES.includes(type.key)).map((t) => (
           <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
-            {t === 'relations' ? `Relations (${relations.length})` : t === 'graph' ? 'Dependency graph' : t === 'attributes' ? 'All attributes (JSON)' : t === 'profile' ? 'Patching, usage and functions' : t[0].toUpperCase() + t.slice(1)}
+            {t === 'relations' ? `Relations (${relations.length})` : t === 'graph' ? 'Dependency graph' : t === 'attributes' ? 'All attributes (JSON)' : t === 'profile' ? 'Patching, usage and functions' : t === 'impact' ? 'What depends on it' : t[0].toUpperCase() + t.slice(1)}
           </button>
         ))}
       </div>
@@ -248,6 +249,7 @@ export default function FactSheet() {
       )}
       {tab === 'overview' && !editing && <LifecycleStrip data={doc.data} />}
       {tab === 'profile' && (profile ? <AppProfile p={profile} /> : <p className="muted">Loading…</p>)}
+      {tab === 'impact' && <IntentPanel type={typeKey} id={id} />}
       {tab === 'overview' && (
         <section className="card">
           {editing ? (

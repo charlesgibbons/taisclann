@@ -41,6 +41,26 @@ RUN TAISCLANN_DUCKDB_EXTENSION_DIR=/out/duckdb-extensions /out/taisclann install
 RUN TAISCLANN_DUCKDB_EXTENSION_DIR=/out/duckdb-extensions go test -count=1 ./... > /out/test-report.txt 2>&1 \
     || (cat /out/test-report.txt; exit 1)
 
+# ---- collector with the Steampipe MCP server ----
+# For the "Steampipe (MCP)" connection: a collector that may start Turbot's
+# Steampipe MCP server, and no other program. Build it with
+#   docker build --target collector-mcp -t taisclann-collector-mcp .
+FROM node:22-bookworm-slim AS collector-mcp
+ARG STEAMPIPE_MCP_VERSION=0.3.0
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates \
+ && rm -rf /var/lib/apt/lists/* \
+ && npm install -g --omit=dev "@turbot/steampipe-mcp@${STEAMPIPE_MCP_VERSION}" \
+ && npm cache clean --force \
+ && mkdir -p /data && chown 65532:65532 /data && chmod 700 /data
+COPY --from=api /out/taisclann-collector /usr/local/bin/taisclann-collector
+ENV TAISCLANN_DATA_DIR=/data \
+    TAISCLANN_MCP_SERVERS='{"steampipe":{"command":"mcp-server-steampipe"}}'
+USER 65532:65532
+VOLUME ["/data"]
+ENTRYPOINT ["taisclann-collector"]
+CMD ["run"]
+
 # ---- runtime ----
 FROM debian:bookworm-slim
 ARG VERSION

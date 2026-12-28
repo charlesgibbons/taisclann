@@ -27,6 +27,21 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/packs/{key}/removal", need(auth.PermSettings, s.previewRemoval))
 	mux.HandleFunc("POST /api/packs/{key}/remove", need(auth.PermSettings, s.removePack))
 
+	// Webhooks
+	mux.HandleFunc("GET /api/webhooks", need(auth.PermSettings, s.listWebhooks))
+	mux.HandleFunc("POST /api/webhooks", need(auth.PermSettings, s.createWebhook))
+	mux.HandleFunc("PUT /api/webhooks/{id}", need(auth.PermSettings, s.updateWebhook))
+	mux.HandleFunc("DELETE /api/webhooks/{id}", need(auth.PermSettings, s.deleteWebhook))
+	mux.HandleFunc("POST /api/webhooks/{id}/test", need(auth.PermSettings, s.testWebhook))
+	mux.HandleFunc("GET /api/webhooks/{id}/deliveries", need(auth.PermSettings, s.listDeliveries))
+	mux.HandleFunc("POST /api/webhooks/{id}/deliveries/{delivery}/resend", need(auth.PermSettings, s.resendDelivery))
+
+	// The MCP server for AI assistants (API tokens only)
+	mux.HandleFunc("/api/mcp", s.mcpHandler)
+
+	// The intent graph: what a record affects and what it needs
+	mux.HandleFunc("GET /api/intent/{type}/{id}", need(auth.PermInventoryRead, s.intentOf))
+
 	// The organisation tree
 	mux.HandleFunc("GET /api/organisation/tree", need(auth.PermInventoryRead, s.organisationTree))
 

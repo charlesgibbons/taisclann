@@ -155,13 +155,42 @@ export function Import() {
   )
 }
 
+interface FindingImpact {
+  applications: string[]
+  applicationCount: number
+  capabilities: string[]
+  organisations: string[]
+  organisationCount: number
+  highestCriticality?: string
+  specialCategoryData: boolean
+}
+type RankedFinding = Finding & { impact?: FindingImpact; stake: number }
+
+function ImpactCell({ im }: { im?: FindingImpact }) {
+  if (!im || (im.applicationCount === 0 && im.organisationCount === 0 && im.capabilities.length === 0)) return <span className="muted">Nothing recorded depends on it</span>
+  const more = (shown: string[], total: number) => (total > shown.length ? ` and ${total - shown.length} more` : '')
+  return (
+    <div className="impact-cell">
+      {(im.highestCriticality || im.specialCategoryData) && (
+        <div className="chip-row tight">
+          {im.highestCriticality && <span className="pill pill-crit">{im.highestCriticality}</span>}
+          {im.specialCategoryData && <span className="pill pill-special">Special category data</span>}
+        </div>
+      )}
+      {im.applications.length > 0 && <div><span className="muted">Applications:</span> {im.applications.join(', ')}{more(im.applications, im.applicationCount)}</div>}
+      {im.capabilities.length > 0 && <div><span className="muted">Capabilities:</span> {im.capabilities.join(', ')}</div>}
+      {im.organisations.length > 0 && <div><span className="muted">Organisations:</span> {im.organisations.join(', ')}{more(im.organisations, im.organisationCount)}</div>}
+    </div>
+  )
+}
+
 export function Findings() {
   const [params, setParams] = useSearchParams()
-  const [items, setItems] = useState<Finding[]>([])
+  const [items, setItems] = useState<RankedFinding[]>([])
   const [error, setError] = useState<string | null>(null)
   const sev = params.get('severity') ?? ''
   useEffect(() => {
-    get<Finding[]>('/api/findings').then(setItems).catch((e) => setError(e.message))
+    get<RankedFinding[]>('/api/findings?impact=true').then(setItems).catch((e) => setError(e.message))
   }, [])
   const shown = sev ? items.filter((f) => f.severity === sev) : items
   const count = (s: string) => items.filter((f) => f.severity === s).length
@@ -170,7 +199,7 @@ export function Findings() {
       <div className="page-head">
         <div>
           <h1>Findings</h1>
-          <p className="muted">Hygiene and risk checks over the register. Continuous security analysis of listed systems (vulnerabilities, TLS, exposure) is on the roadmap and will report here.</p>
+          <p className="muted">Risks in the register, ranked by what is at stake: the criticality of what depends on each record, whether special category data is involved, and how much relies on it.</p>
         </div>
       </div>
       <ErrorNote error={error} />
@@ -182,13 +211,14 @@ export function Findings() {
       </div>
       <div className="table-wrap">
         <table className="table">
-          <thead><tr><th>Severity</th><th>Finding</th><th>Fact sheet</th><th>Detail</th></tr></thead>
+          <thead><tr><th>Severity</th><th>Finding</th><th>Fact sheet</th><th>What depends on it</th><th>Detail</th></tr></thead>
           <tbody>
             {shown.map((f) => (
               <tr key={f.id}>
                 <td><Severity s={f.severity} /></td>
                 <td>{f.title}</td>
                 <td><Link to={`/fs/${f.type}/${f.docId}`} className="fs-link"><TypeBadge type={f.type} small /> {f.docName}</Link></td>
+                <td className="small"><ImpactCell im={f.impact} /></td>
                 <td className="muted">{f.detail}</td>
               </tr>
             ))}

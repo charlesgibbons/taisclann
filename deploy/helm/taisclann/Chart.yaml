@@ -2,8 +2,8 @@ apiVersion: v2
 name: taisclann
 description: Taisclann, an open-source IT estate repository, as one pod with its own disk.
 type: application
-version: 0.4.1
-appVersion: "0.4.1"
+version: 0.4.2
+appVersion: "0.4.2"
 home: https://github.com/charlesgibbons/taisclann
 sources:
   - https://github.com/charlesgibbons/taisclann

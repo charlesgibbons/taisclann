@@ -511,6 +511,13 @@ func (s *Server) ingestBatch(ctx context.Context, source string, req ingestReque
 		}
 	}
 	s.recordRunBatch(ctx, source, req.RunID, res, byType, req.Complete, warnings)
+	if res.New > 0 || res.Conflicts > 0 {
+		n, c := res.New, res.Conflicts
+		s.emit(ctx, "review.waiting", "", func() map[string]any {
+			return map[string]any{"source": source, "new": n, "conflicts": c,
+				"link": strings.TrimRight(s.Cfg.PublicURL, "/") + "/discovery"}
+		})
+	}
 	return res, http.StatusOK, nil
 }
 

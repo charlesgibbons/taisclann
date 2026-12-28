@@ -48,7 +48,10 @@ Programs authenticate with `Authorization: Bearer tc_…`. A token's permissions
 | GET | `/api/reports/app-org?kind=&rollup=true` | inventory:read |
 | GET | `/api/reports/roadmap?types=application,server&from=&to=` | inventory:read |
 | GET | `/api/reports/tech-risk?from=&to=` | inventory:read |
-| GET | `/api/findings` | findings:read |
+| GET | `/api/findings?impact=true` (with `impact=true`, each finding with what depends on its record and a stake score, ranked by stake) | findings:read |
+| GET | `/api/intent/{type}/{id}` (what depends on a record, up to capabilities and organisations, and what it needs: see [MCP.md](MCP.md)) | inventory:read |
+| GET, POST | `/api/webhooks`; PUT, DELETE `/api/webhooks/{id}`; POST `/api/webhooks/{id}/test`; GET `/api/webhooks/{id}/deliveries`; POST `/api/webhooks/{id}/deliveries/{delivery}/resend` ([WEBHOOKS.md](WEBHOOKS.md)) | settings:manage |
+| POST | `/api/mcp` (the MCP server, for AI assistants: API tokens only, [MCP.md](MCP.md)) | inventory:read, and each tool's own permission |
 | POST | `/api/ingest/{source}` (see docs/DISCOVERY.md) | ingest:write |
 | GET | `/api/discovery/summary` | ingest:review |
 | GET | `/api/discovery/items?view=pending\|conflicts\|missing\|approved\|rejected&source=&type=&q=` | ingest:review |

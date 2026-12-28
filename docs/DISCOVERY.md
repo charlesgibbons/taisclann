@@ -208,6 +208,10 @@ queries:
 
 Queries run in **read-only transactions** with a timeout (300 seconds by default), so a query cannot change anything even by mistake. The keys match Cartography's (`aws:ec2:<instance id>`), and matching on `cloudResourceId` links the same server whichever source reports it.
 
+### MCP servers and Steampipe (MCP)
+
+The **MCP server** connection discovers from any Model Context Protocol server, by calling the read-only tools its definition names, on a schedule, with no AI involved. **Steampipe (MCP)** is that connection set up for Turbot's Steampipe MCP server, run by a collector built from the `collector-mcp` image. Programs a collector may start are listed in its own `TAISCLANN_MCP_SERVERS` setting, never chosen in Taisclann. See [MCP.md](MCP.md#discovering-through-mcp-servers).
+
 ### ServiceNow CMDB
 
 Reads the CMDB through the Table API with a read-only integration user (the `cmdb_read` role, or `snc_read_only` with read access to the tables below), by basic authentication or OAuth client credentials.

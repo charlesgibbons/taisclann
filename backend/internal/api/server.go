@@ -45,6 +45,7 @@ type Server struct {
 	setupMu    sync.Mutex
 	deployMu   sync.Mutex
 	packMu     sync.Mutex
+	webhook    webhookState
 	// TLSPin is "sha256-" + base64url of the SHA-256 of the server
 	// certificate's public key, put into join codes so new collectors can
 	// trust a self-signed certificate. Empty when TLS ends at a proxy.
@@ -428,6 +429,7 @@ func (s *Server) audit(r *http.Request, action, collection, docID, docName strin
 	if _, err := s.Store.Create(r.Context(), model.CollAudit, "", data, actor); err != nil {
 		slog.Error("writing audit record", "err", err)
 	}
+	s.eventFromAudit(r.Context(), data)
 }
 
 // changedFields lists top-level keys whose values differ.

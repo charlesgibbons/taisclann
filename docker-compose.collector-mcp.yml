@@ -1,0 +1,28 @@
+# A collector that can also run Turbot's Steampipe MCP server, for the
+# "Steampipe (MCP)" connection. Steampipe itself runs elsewhere (its service
+# answers on port 9193); give the connection its address in the wizard, as
+# STEAMPIPE_MCP_WORKSPACE_DATABASE=postgresql://steampipe:…@host:9193/steampipe
+# Join it once with a code from Agents → Collectors:
+#   docker compose -f docker-compose.yml -f docker-compose.collector-mcp.yml run --rm collector-mcp join https://taisclann:8443
+# Then start it:
+#   docker compose -f docker-compose.yml -f docker-compose.collector-mcp.yml up -d collector-mcp
+services:
+  collector-mcp:
+    build:
+      context: .
+      target: collector-mcp
+    image: ${TAISCLANN_COLLECTOR_MCP_IMAGE:-taisclann-collector-mcp:local}
+    depends_on: [taisclann]
+    command: ["run"]
+    volumes:
+      - taisclann-collector-mcp:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+volumes:
+  taisclann-collector-mcp:

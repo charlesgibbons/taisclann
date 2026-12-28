@@ -122,9 +122,16 @@ func (s *Server) RefreshLifecycles(ctx context.Context) {
 		for _, d := range docs {
 			before := str(d.Data["lifecycle"])
 			syncLifecycle(t, d.Data)
-			if str(d.Data["lifecycle"]) != before {
+			if after := str(d.Data["lifecycle"]); after != before {
 				if _, err := s.Store.Update(ctx, t, d.ID, d.Data, d.Version, "system"); err == nil {
 					n++
+					if before != "" {
+						typ, id, name := t, d.ID, str(d.Data["name"])
+						s.emit(ctx, "lifecycle.changed", "", func() map[string]any {
+							return map[string]any{"record": map[string]any{"type": typ, "id": id, "name": name},
+								"from": before, "to": after, "link": s.link(typ, id)}
+						})
+					}
 				}
 			}
 		}

@@ -91,6 +91,46 @@ jobs:
           done
           exit $fail
 
+  steampipe-mcp:
+    # The MCP connection against Turbot's real Steampipe MCP server, reading
+    # a Postgres database shaped like Steampipe's (the lab's tables); then
+    # the collector-mcp image builds and its server answers.
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: steampipe
+          POSTGRES_PASSWORD: steampipe
+          POSTGRES_DB: steampipe
+        ports: ["9193:5432"]
+        options: --health-cmd "pg_isready -U steampipe" --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The lab's Steampipe-shaped tables
+        run: |
+          LAB_RUN_DIR=$PWD/lab/run python3 lab/world.py base
+          PGPASSWORD=steampipe psql -h 127.0.0.1 -p 9193 -U steampipe -d steampipe -q -f lab/run/steampipe.sql
+      - name: Turbot's Steampipe MCP server
+        run: npm install --prefix "$RUNNER_TEMP/spmcp" @turbot/steampipe-mcp@0.3.0
+      - name: The connection, through the real server
+        working-directory: backend
+        run: go test ./internal/adapters/ -run TestRealSteampipeMCP -v
+        env:
+          REAL_STEAMPIPE_MCP: ${{ runner.temp }}/spmcp/node_modules/.bin/mcp-server-steampipe
+          STEAMPIPE_DB: postgresql://steampipe:steampipe@127.0.0.1:9193/steampipe?sslmode=disable
+      - name: The collector-mcp image
+        run: |
+          docker build --target collector-mcp -t taisclann-collector-mcp:ci .
+          docker run --rm --entrypoint sh taisclann-collector-mcp:ci -c 'command -v mcp-server-steampipe && taisclann-collector version'
+
   image:
     # Build the real image (its build runs the tests against encrypted
     # DuckDB), then run discovery end to end against the lab.

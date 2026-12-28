@@ -623,5 +623,47 @@ func (s *Server) findings(w http.ResponseWriter, r *http.Request) {
 	if f == nil {
 		f = []analysis.Finding{}
 	}
-	writeJSON(w, http.StatusOK, f)
+	if r.URL.Query().Get("impact") != "true" {
+		writeJSON(w, http.StatusOK, f)
+		return
+	}
+	// With impact: what depends on each finding's record, ranked by stake.
+	g, err := s.loadIntentGraph(r.Context())
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	type withImpact struct {
+		analysis.Finding
+		Impact map[string]any `json:"impact,omitempty"`
+		Stake  int            `json:"stake"`
+	}
+	names := func(refs []intentRef, n int) []string {
+		out := []string{}
+		for _, r := range refs {
+			if len(out) == n {
+				break
+			}
+			out = append(out, r.Name)
+		}
+		return out
+	}
+	out := make([]withImpact, 0, len(f))
+	for _, x := range f {
+		wi := withImpact{Finding: x}
+		if im, ok := g.impactOf(x.Type, x.DocID, 8); ok {
+			wi.Stake = im.Stake
+			wi.Impact = map[string]any{"applications": names(im.Applications, 5), "applicationCount": len(im.Applications),
+				"capabilities": names(im.Capabilities, 3), "organisations": names(im.Organisations, 4), "organisationCount": len(im.Organisations),
+				"highestCriticality": im.Criticality, "specialCategoryData": im.SpecialData}
+		}
+		out = append(out, wi)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Stake != out[j].Stake {
+			return out[i].Stake > out[j].Stake
+		}
+		return severityRank[string(out[i].Severity)] > severityRank[string(out[j].Severity)]
+	})
+	writeJSON(w, http.StatusOK, out)
 }

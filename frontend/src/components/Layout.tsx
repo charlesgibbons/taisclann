@@ -133,6 +133,8 @@ export default function Layout() {
               {can('settings:manage') && <NavLink to="/admin/security-data">Security data</NavLink>}
               {can('settings:manage') && <NavLink to="/admin/starter-packs">Starter packs</NavLink>}
               {can('tokens:manage') && <NavLink to="/admin/tokens">API tokens</NavLink>}
+              {can('settings:manage') && <NavLink to="/admin/webhooks">Webhooks</NavLink>}
+              {can('settings:manage') && <NavLink to="/admin/ai-assistants">AI assistants</NavLink>}
               {can('metamodel:manage') && <NavLink to="/admin/metamodel">Metamodel</NavLink>}
               {can('audit:read') && <NavLink to="/admin/audit">Audit log</NavLink>}
               <NavLink to="/admin/settings">Settings &amp; security</NavLink>
