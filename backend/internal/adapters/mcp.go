@@ -80,9 +80,15 @@ func mcpFields(withServer bool) []adapter.Field {
 		{Key: "transport", Label: "How to reach the MCP server", Type: "select", Options: []string{"http", "stdio"}, Default: "http", Group: "Connection",
 			Help: "http: a server on the network (Streamable HTTP). stdio: a program the collector starts, from those its own settings allow"},
 		{Key: "url", Label: "MCP server address", Type: "url", ShowIf: "transport=http", Group: "Connection", Placeholder: "https://mcp.example.org/mcp"},
-		{Key: "auth", Label: "Authentication", Type: "select", Options: []string{"none", "bearer", "header"}, Default: "none", ShowIf: "transport=http", Group: "Connection"},
+		{Key: "auth", Label: "Authentication", Type: "select", Options: []string{"none", "bearer", "header", "oauth2", "google"}, Default: "none", ShowIf: "transport=http", Group: "Connection",
+			Help: "oauth2: a service account's client ID and secret (client credentials). google: a Google Cloud service-account key"},
 		{Key: "headerName", Label: "Header name", Type: "text", ShowIf: "auth=header", Group: "Connection", Placeholder: "X-API-Key"},
 		{Key: "token", Label: "Token or API key", Type: "secret", ShowIf: "auth=bearer|header", Group: "Connection"},
+		{Key: "tokenUrl", Label: "Token address", Type: "url", ShowIf: "auth=oauth2", Group: "Connection", Placeholder: "https://instance.service-now.com/oauth_token.do"},
+		{Key: "clientId", Label: "Client ID", Type: "text", ShowIf: "auth=oauth2", Group: "Connection"},
+		{Key: "clientSecret", Label: "Client secret", Type: "secret", ShowIf: "auth=oauth2", Group: "Connection"},
+		{Key: "oauthScope", Label: "Scope (if the server needs one)", Type: "text", ShowIf: "auth=oauth2", Group: "Connection"},
+		{Key: "serviceAccountKey", Label: "Service-account key (JSON)", Type: "secret", ShowIf: "auth=google", Group: "Connection"},
 	}
 	if withServer {
 		fs = append(fs, adapter.Field{Key: "server", Label: "Local server name", Type: "text", ShowIf: "transport=stdio", Group: "Connection",
@@ -112,7 +118,38 @@ type mcpCall struct {
 	Name      string         `json:"name"`
 	Tool      string         `json:"tool"`
 	Arguments map[string]any `json:"arguments"`
-	Items     string         `json:"items"`
+	// Argument fills a tool's only required argument, whatever it is
+	// called: for tools whose argument names a definition cannot know.
+	Argument string `json:"argument"`
+	Items    string `json:"items"`
+	// Page fetches every page of an answer.
+	Page *mcpPage `json:"page"`
+	// Each calls the tool once for every row of an earlier call, with
+	// {field} in arguments taken from that row; the row is {_from} in the
+	// answers' rows.
+	Each    string `json:"each"`
+	MaxEach int    `json:"maxEach"`
+	// Optional calls that fail are skipped (a table not synced, say), and
+	// the run is then not treated as complete.
+	Optional bool `json:"optional"`
+}
+
+// mcpPage says how a tool pages its answers.
+type mcpPage struct {
+	// Limit is the argument for the page size, Size its value.
+	Limit string `json:"limit"`
+	Size  int    `json:"size"`
+	// Offset is the argument for where a page starts (counted in rows, or
+	// taken from Next).
+	Offset string `json:"offset"`
+	// Token is the argument for a cursor, taken from Next.
+	Token string `json:"token"`
+	// Next is where the answer gives the next cursor or offset.
+	Next string `json:"next"`
+	// More is where the answer says whether there are more pages.
+	More string `json:"more"`
+	// Max rows from this call (default 50,000).
+	Max int `json:"max"`
 }
 
 type mcpDefinition struct {
@@ -137,6 +174,15 @@ func parseMCPDefinition(text string) (mcpDefinition, error) {
 		if c.Tool == "" {
 			return d, fmt.Errorf("call %d needs a tool", i+1)
 		}
+		if c.Each != "" && !seen[c.Each] {
+			return d, fmt.Errorf("call %d repeats for each row of %q, which must be an earlier call", i+1, c.Each)
+		}
+		if c.Argument != "" && len(c.Arguments) > 0 {
+			return d, fmt.Errorf("call %d: give argument or arguments, not both", i+1)
+		}
+		if p := c.Page; p != nil && p.Offset == "" && p.Token == "" {
+			return d, fmt.Errorf("call %d: a page needs an offset or a token argument", i+1)
+		}
 		if c.Name == "" {
 			d.Calls[i].Name = fmt.Sprintf("call%d", i+1)
 		}
@@ -160,17 +206,11 @@ func mcpConnect(ctx context.Context, cfg adapter.Config) (*mcpclient.Client, err
 		if u.Scheme != "https" && !(u.Scheme == "http" && cfg.Bool("allowHttp")) {
 			return nil, errors.New("the MCP server's address must use https:// (or turn on Allow plain http:// for a test system)")
 		}
-		headers := map[string]string{}
-		switch cfg.String("auth") {
-		case "bearer":
-			headers["Authorization"] = "Bearer " + cfg.Secrets["token"]
-		case "header":
-			if cfg.String("headerName") == "" {
-				return nil, errors.New("give the header name")
-			}
-			headers[cfg.String("headerName")] = cfg.Secrets["token"]
-		}
 		hc := &http.Client{Timeout: timeout, Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}}}
+		headers, err := mcpAuth(ctx, cfg, hc)
+		if err != nil {
+			return nil, fmt.Errorf("signing in to the MCP server: %w", err)
+		}
 		c := mcpclient.NewHTTP(u.String(), headers, hc)
 		if err := c.Initialize(ctx); err != nil {
 			return nil, err
@@ -253,7 +293,7 @@ func rowsOf(res mcpclient.Result, call mcpCall) ([]map[string]any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("call %s: %v", call.Name, err)
 	}
-	found := adapter.LookupPath(adapter.Normalise(doc), call.Items)
+	found := lookupAny(adapter.Normalise(doc), call.Items)
 	var rows []map[string]any
 	switch v := found.(type) {
 	case []any:
@@ -316,17 +356,34 @@ func mcpCheck(ctx context.Context, cfg adapter.Config) []adapter.Check {
 		return append(checks, adapter.Check{Name: "Tools", OK: false, Detail: err.Error() + ". It offers: " + strings.Join(names, ", ")})
 	}
 	checks = append(checks, adapter.Check{Name: "Tools", OK: true, Detail: "Offers " + strings.Join(names, ", ")})
+	byName := map[string]mcpclient.Tool{}
+	for _, t := range tools {
+		byName[t.Name] = t
+	}
+	got := map[string][]map[string]any{}
 	for _, call := range def.Calls {
-		res, err := c.Call(ctx, call.Tool, call.Arguments)
-		if err == nil {
-			var rows []map[string]any
-			rows, err = rowsOf(res, call)
-			if err == nil {
-				checks = append(checks, adapter.Check{Name: "Call " + call.Name, OK: true, Detail: fmt.Sprintf("%d rows", len(rows))})
-				continue
-			}
+		// A test fetches one page, and repeats a call for at most three rows.
+		test := call
+		if test.Page != nil {
+			p := *test.Page
+			p.Max = 1
+			test.Page = &p
 		}
-		checks = append(checks, adapter.Check{Name: "Call " + call.Name, OK: false, Detail: err.Error()})
+		if test.Each != "" {
+			test.MaxEach = 3
+		}
+		rows, err := runMCPCall(ctx, c, byName[call.Tool], test, got)
+		if err != nil {
+			ok := call.Optional
+			detail := err.Error()
+			if ok {
+				detail += " (optional: skipped)"
+			}
+			checks = append(checks, adapter.Check{Name: "Call " + call.Name, OK: ok, Detail: detail + ". The tool takes: " + schemaSummary(byName[call.Tool])})
+			continue
+		}
+		got[call.Name] = rows
+		checks = append(checks, adapter.Check{Name: "Call " + call.Name, OK: true, Detail: fmt.Sprintf("%d rows in a first page", len(rows))})
 	}
 	return checks
 }
@@ -341,18 +398,27 @@ func mcpCollect(ctx context.Context, cfg adapter.Config, out adapter.Emitter) (a
 		return adapter.Result{}, err
 	}
 	defer c.Close()
-	if _, err := readOnlyTools(ctx, c, def); err != nil {
+	tools, err := readOnlyTools(ctx, c, def)
+	if err != nil {
 		return adapter.Result{}, err
 	}
+	byName := map[string]mcpclient.Tool{}
+	for _, t := range tools {
+		byName[t.Name] = t
+	}
+	got := map[string][]map[string]any{}
+	merged := newItemMerger()
+	skipped := false
 	for _, call := range def.Calls {
-		res, err := c.Call(ctx, call.Tool, call.Arguments)
+		rows, err := runMCPCall(ctx, c, byName[call.Tool], call, got)
 		if err != nil {
+			if call.Optional {
+				skipped = true
+				continue
+			}
 			return adapter.Result{}, err
 		}
-		rows, err := rowsOf(res, call)
-		if err != nil {
-			return adapter.Result{}, err
-		}
+		got[call.Name] = rows
 		m := def.Mapping.For(call.Name)
 		for _, row := range rows {
 			items, err := m.Apply(row)
@@ -360,11 +426,17 @@ func mcpCollect(ctx context.Context, cfg adapter.Config, out adapter.Emitter) (a
 				return adapter.Result{}, err
 			}
 			for _, it := range items {
-				if err := out.Emit(it); err != nil {
-					return adapter.Result{}, err
-				}
+				merged.add(it)
 			}
 		}
+	}
+	for _, it := range merged.items() {
+		if err := out.Emit(it); err != nil {
+			return adapter.Result{}, err
+		}
+	}
+	if skipped {
+		return adapter.Result{Types: []string{}}, nil
 	}
 	if !def.IsComplete() {
 		return adapter.Result{Types: []string{}}, nil

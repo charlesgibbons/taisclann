@@ -210,7 +210,7 @@ Queries run in **read-only transactions** with a timeout (300 seconds by default
 
 ### MCP servers and Steampipe (MCP)
 
-The **MCP server** connection discovers from any Model Context Protocol server, by calling the read-only tools its definition names, on a schedule, with no AI involved. **Steampipe (MCP)** is that connection set up for Turbot's Steampipe MCP server, run by a collector built from the `collector-mcp` image. Programs a collector may start are listed in its own `TAISCLANN_MCP_SERVERS` setting, never chosen in Taisclann. See [MCP.md](MCP.md#discovering-through-mcp-servers).
+Ready-made MCP connections cover Google Cloud's Asset Inventory MCP server, ServiceNow's CMDB MCP server (service maps), NetBox's MCP server and CloudQuery's, beside Steampipe. The **MCP server** connection discovers from any Model Context Protocol server, by calling the read-only tools its definition names, on a schedule, with no AI involved. **Steampipe (MCP)** is that connection set up for Turbot's Steampipe MCP server, run by a collector built from the `collector-mcp` image. Programs a collector may start are listed in its own `TAISCLANN_MCP_SERVERS` setting, never chosen in Taisclann. See [MCP.md](MCP.md#discovering-through-mcp-servers).
 
 ### ServiceNow CMDB
 

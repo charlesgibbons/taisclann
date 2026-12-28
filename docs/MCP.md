@@ -95,6 +95,31 @@ The connection reaches its server in one of two ways:
 
   The program gets only `PATH`, `HOME=/tmp`, the `env` above and the connection's sealed **settings for the server program** (`NAME=value` lines), such as a database connection string.
 
+### Ready-made MCP connections
+
+| Connection | Server | What it brings | Sign-in |
+|---|---|---|---|
+| **Steampipe (MCP)** | Turbot's Steampipe MCP server, started by the `collector-mcp` image | AWS instances and RDS databases; change the SQL for any plugin | Steampipe's database, sealed to the collector |
+| **Google Cloud (Asset Inventory MCP)** | Google's hosted `https://cloudasset.googleapis.com/mcp` | Instances, Cloud SQL, GKE clusters and Cloud Run services for a project, folder or organisation | A service-account key with Cloud Asset Viewer |
+| **ServiceNow (CMDB MCP server)** | ServiceNow's CMDB MCP Server (store app `sn_cmdb_mcp_server`) | Application services, and the servers in each one's service map, as *runs on* relations | OAuth client credentials (an inbound integration) for an account with the Service Mapping MCP role |
+| **NetBox (MCP server)** | NetBox Labs' `netbox-mcp-server`, run with `TRANSPORT=http` | Devices (switches, routers, firewalls and the like become network devices, the rest servers) and virtual machines | Its `MCP_AUTH_TOKEN`, with a read-only NetBox token behind it |
+| **CloudQuery (MCP server)** | CloudQuery's `cq-platform-mcp` in PostgreSQL mode | AWS instances and RDS, Azure and Google Cloud virtual machines, from the database CloudQuery syncs into | A read-only database user, sealed to the collector |
+
+Each is the MCP connection with its address, sign-in and calls filled in; under **Advanced** you can replace the calls and mapping. **Test connection** makes one page of each call and, when a call fails, lists the arguments the tool takes.
+
+### Writing calls
+
+| In a call | Does |
+|---|---|
+| `arguments` | The tool's arguments. Names are matched to the tool's own spelling, so `page_size` works for a tool that wants `pageSize` |
+| `argument` | Fills the tool's only required argument, whatever it is called |
+| `items` | Where the rows are in the answer (`a|b` tries each); empty for a list, or an object's one list |
+| `page` | Fetches every page: `limit` and `size` set the page size; `offset` (counted, or read from `next`) or `token` (read from `next`) moves on; `more` says whether there are more; `max` caps the rows (50,000) |
+| `each` | Calls the tool once for every row of an earlier call, with `{field}` in its arguments taken from that row; the row is `{_from}` in the answers. `maxEach` caps the calls (500) |
+| `optional` | A call that fails is skipped (a table not synced, say), and the run is then not treated as complete |
+
+When several rows name the same thing (a server in several services' maps), Taisclann sends one item with all their relations.
+
 ### Steampipe
 
 **Steampipe (MCP)** (`steampipe-mcp`) is the MCP connection set up for [Turbot's Steampipe MCP server](https://steampipe.io/docs/query/mcp). Its built-in calls read AWS EC2 instances and RDS databases; change the SQL to reach any of Steampipe's plugins.

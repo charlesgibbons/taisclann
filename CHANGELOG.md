@@ -11,6 +11,11 @@ Notable changes to Taisclann. Versions follow [semantic versioning](https://semv
 - **A shared feed mirror:** instances read CISA KEV, endoflife.date and the NVD from the control plane, which fetches each once, holds the NVD API key and keeps to NVD's rate limit.
 - **Tenant identity** (`TAISCLANN_TENANT_ID`): every answer names the tenant, requests for another tenant are refused (421), API tokens start `tc_<tenant>.` and are refused elsewhere, collectors and probes stop if an instance answers as another tenant, and webhooks carry the tenant.
 
+### Discovery through vendors' MCP servers
+
+- Ready-made connections for **Google Cloud's Asset Inventory MCP server** (Google's hosted server, signed in with a service-account key), **ServiceNow's CMDB MCP server** (application services and the servers in their service maps, signed in with OAuth client credentials), **NetBox's MCP server** (devices and virtual machines) and **CloudQuery's MCP server** (AWS, Azure and Google Cloud from its database).
+- MCP calls can now page through answers, repeat for each row of an earlier call, fill a tool's one argument whatever it is called, match argument spellings to the tool's own, and be optional. MCP connections can sign in with OAuth client credentials or a Google service-account key. Test connection lists a tool's arguments when a call fails.
+
 ### Keys at a key service
 
 - `TAISCLANN_KEY_PROVIDER` = `vault` (Vault or OpenBao Transit, by token or Kubernetes sign-in) or `aws-kms` (with IAM roles for service accounts or EKS Pod Identity), or `file` for one machine: the instance is given its database key wrapped, and asks the service to unwrap it at start-up. `taisclann key create` and `taisclann key wrap` move an existing install to a key service without changing its database.
