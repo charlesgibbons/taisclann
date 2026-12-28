@@ -11,6 +11,9 @@ cd "$(dirname "$0")/../.."
 PF=""
 
 fail() { echo "FAILED: $*" >&2; kubectl get pods -n "$NS" -o wide >&2 || true; kubectl logs -n "$NS" statefulset/taisclann --tail=60 >&2 || true; exit 1; }
+# A deleted pod's replacement takes a moment to exist; kubectl wait fails
+# at once on a pod that does not exist yet.
+recreated() { for _ in $(seq 60); do kubectl get pod -n "$NS" "$1" >/dev/null 2>&1 && return; sleep 2; done; }
 forward() {
   [ -n "$PF" ] && kill "$PF" 2>/dev/null || true
   kubectl port-forward -n "$NS" svc/taisclann 18443:8443 >/tmp/port-forward.log 2>&1 &
@@ -58,11 +61,13 @@ done
 [ "$st" = online ] || fail "collector is $st"
 ok "collector joined from the secret and is online"
 kubectl delete pod -n "$NS" taisclann-collector-0 --wait
+recreated taisclann-collector-0
 kubectl wait -n "$NS" --for=condition=Ready pod/taisclann-collector-0 --timeout=3m || fail "collector after a restart"
 ok "collector restarts without joining again"
 
 echo "== persistence"
 kubectl delete pod -n "$NS" taisclann-0 --wait
+recreated taisclann-0
 kubectl wait -n "$NS" --for=condition=Ready pod/taisclann-0 --timeout=3m || fail "pod after a restart"
 forward
 needs=$(curl -fsk "$BASE/api/auth/config" | jq -r .needsSetup)
