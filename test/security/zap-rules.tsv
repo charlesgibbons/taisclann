@@ -3,7 +3,7 @@
 10038	WARN	(Content Security Policy header not set: checked on the API answers too)
 10020	FAIL	(Anti-clickjacking header)
 10021	FAIL	(X-Content-Type-Options header missing)
-10035	FAIL	(Strict-Transport-Security header not set)
+10035	IGNORE	(Strict-Transport-Security header not set: the harness uses the self-signed certificate, which sends no HSTS by design since 0.4.1; Go tests check it is sent with a real certificate)
 10010	FAIL	(Cookie no HttpOnly flag)
 10011	FAIL	(Cookie without Secure flag)
 10054	FAIL	(Cookie without SameSite attribute)
