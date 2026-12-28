@@ -529,7 +529,7 @@ func (s *Server) probeEnrol(w http.ResponseWriter, r *http.Request) {
 	_, _ = s.Store.Update(ctx, model.CollProbeKeys, k.ID, k.Data, 0, "probe")
 	s.audit(r, action, model.CollProbes, d.ID, str(d.Data["hostname"]), nil, map[string]any{"key": k.Data["name"], "hostId": b.HostID,
 		"actor": "probe:" + d.ID, "actorName": "Probe on " + str(d.Data["hostname"])})
-	writeJSON(w, http.StatusOK, map[string]any{"probeId": d.ID, "source": source, "updateKey": s.updatePublicKey(ctx)})
+	writeJSON(w, http.StatusOK, map[string]any{"probeId": d.ID, "source": source, "updateKey": s.updatePublicKey(ctx), "tenant": s.Cfg.TenantID})
 }
 
 func (s *Server) probeChallenge(w http.ResponseWriter, r *http.Request) {
@@ -741,4 +741,27 @@ func (s *Server) probePackages(w http.ResponseWriter, r *http.Request) {
 			{"name": "install-taisclann-probe.sh", "label": "Shell script for Linux and macOS", "content": InstallScript(url, curlPin(s.TLSPin), probe.CodePlaceholder)},
 		},
 	})
+}
+
+// probeRoutes are the routes of this component (see modules.go).
+func (s *Server) probeRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/probes", need(auth.PermReview, s.listProbes))
+	mux.HandleFunc("POST /api/probe-keys", need(auth.PermCollectors, s.createProbeKey))
+	mux.HandleFunc("POST /api/probe-keys/{id}/revoke", need(auth.PermCollectors, s.revokeProbeKey))
+	mux.HandleFunc("PUT /api/probes/{id}", need(auth.PermCollectors, s.updateProbe))
+	mux.HandleFunc("DELETE /api/probes/{id}", need(auth.PermCollectors, s.deleteProbe))
+	mux.HandleFunc("POST /api/probes/actions", need(auth.PermCollectors, s.probeActions))
+	mux.HandleFunc("GET /api/agent-groups", need(auth.PermReview, s.listGroups))
+	mux.HandleFunc("POST /api/agent-groups", need(auth.PermCollectors, s.saveGroup))
+	mux.HandleFunc("PUT /api/agent-groups/{id}", need(auth.PermCollectors, s.saveGroup))
+	mux.HandleFunc("DELETE /api/agent-groups/{id}", need(auth.PermCollectors, s.deleteGroup))
+	mux.HandleFunc("GET /api/probe/install.ps1", s.probeWindowsInstaller)
+	mux.HandleFunc("GET /api/probe/packages", need(auth.PermReview, s.probePackages))
+	mux.HandleFunc("GET /api/probe/config", probeOnly(s.probeConfig))
+	mux.HandleFunc("POST /api/probe/commands/{id}", probeOnly(s.probeAck))
+	mux.HandleFunc("POST /api/probe/enrol", s.probeEnrol)
+	mux.HandleFunc("POST /api/probe/challenge", s.probeChallenge)
+	mux.HandleFunc("POST /api/probe/token", s.probeTokenIssue)
+	mux.HandleFunc("GET /api/probe/download/{os}/{arch}", s.probeDownload)
+	mux.HandleFunc("GET /api/probe/install.sh", s.probeInstallScript)
 }

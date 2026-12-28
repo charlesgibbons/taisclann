@@ -5,6 +5,7 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
+	"github.com/charlesgibbons/taisclann/backend/internal/auth"
 	"net/http"
 	"strconv"
 	"strings"
@@ -306,4 +307,13 @@ func (s *Server) importData(w http.ResponseWriter, r *http.Request) {
 	s.audit(r, "import", req.Type, "", req.Format, nil, map[string]any{
 		"created": res.Created, "updated": res.Updated, "relations": res.Relations, "skipped": res.Skipped})
 	writeJSON(w, http.StatusOK, res)
+}
+
+// transferRoutes are the routes of this component (see modules.go).
+func (s *Server) transferRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/export/json", need(auth.PermExport, s.exportJSON))
+	mux.HandleFunc("GET /api/export/csv/{type}", need(auth.PermExport, s.exportCSV))
+	mux.HandleFunc("GET /api/export/servicenow", need(auth.PermExport, s.exportServiceNow))
+	mux.HandleFunc("GET /api/export/graphml", need(auth.PermExport, s.exportGraphML))
+	mux.HandleFunc("POST /api/import", need(auth.PermImport, s.importData))
 }

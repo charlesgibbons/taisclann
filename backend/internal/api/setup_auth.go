@@ -18,7 +18,11 @@ import (
 )
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "version": Version})
+	v := map[string]any{"status": "ok", "version": Version}
+	if s.Cfg.TenantID != "" {
+		v["tenant"] = s.Cfg.TenantID
+	}
+	writeJSON(w, http.StatusOK, v)
 }
 
 func (s *Server) needsSetup(ctx context.Context) (bool, error) {
@@ -57,6 +61,7 @@ func (s *Server) authConfig(w http.ResponseWriter, r *http.Request) {
 		"ssoOnly":            !needs && s.policy(r.Context()).SSOOnly,
 		"setupTokenRequired": needs && s.Cfg.SetupToken != "",
 		"version":            Version,
+		"modulesOff":         append([]string{}, s.Cfg.ModulesOff...),
 	}
 	writeJSON(w, http.StatusOK, resp)
 }

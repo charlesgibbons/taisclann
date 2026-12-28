@@ -2,6 +2,8 @@
 //
 //	taisclann                     serve (default)
 //	taisclann gen-key             print a new random database encryption key
+//	taisclann key create <name>   make a key-encryption key at the key provider
+//	taisclann key wrap <ref>      wrap the database key read from standard input
 //	taisclann install-extensions  download DuckDB extensions (container build only)
 //	taisclann healthcheck         exit 0 if the local server answers
 package main
@@ -13,6 +15,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -26,6 +29,8 @@ import (
 
 	"github.com/charlesgibbons/taisclann/backend/internal/api"
 	"github.com/charlesgibbons/taisclann/backend/internal/config"
+	"github.com/charlesgibbons/taisclann/backend/internal/intel"
+	"github.com/charlesgibbons/taisclann/backend/internal/keys"
 	"github.com/charlesgibbons/taisclann/backend/internal/store"
 	"github.com/charlesgibbons/taisclann/backend/internal/tlsutil"
 )
@@ -59,6 +64,8 @@ func main() {
 		err = allowPasswords()
 	case "healthcheck":
 		err = healthcheck()
+	case "key":
+		err = keyCommand(os.Args[2:])
 	case "version":
 		fmt.Println(api.Version)
 	default:
@@ -77,6 +84,10 @@ func main() {
 func serve() error {
 	cfg, err := config.Load()
 	if err != nil {
+		return err
+	}
+	intel.SetMirror(cfg.FeedMirror)
+	if err := api.CheckModulesOff(cfg.ModulesOff); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
@@ -208,6 +219,21 @@ func healthcheck() error {
 // openStore opens the configured store and clears the key from cfg.
 func openStore(ctx context.Context, cfg *config.Config) (store.Store, error) {
 	defer func() { cfg.DBKey = "" }() // no longer needed in memory
+	// A key service is asked even for the in-memory store, so an instance
+	// whose key was destroyed never starts.
+	if cfg.KeyProvider != "env" {
+		p, err := keys.Open(cfg.KeyProvider)
+		if err != nil {
+			return nil, err
+		}
+		key, err := p.Unwrap(ctx, cfg.KeyRef, cfg.DBKeyWrapped)
+		if err != nil {
+			return nil, fmt.Errorf("unwrapping the database key with %s: %w", p.Name(), err)
+		}
+		cfg.DBKey = string(key)
+		clear(key)
+		slog.Info("database key unwrapped", "provider", p.Name())
+	}
 	if cfg.StoreEngine == "memory" {
 		slog.Warn("IN-MEMORY STORE: data is not saved and is lost on restart. Use only for tests and demos.")
 		return store.NewMemory(), nil
@@ -304,5 +330,44 @@ func resetPassword(args []string) error {
 	fmt.Printf("New password for %s:\n\n    %s\n\n", strings.ToLower(strings.TrimSpace(args[0])), pw)
 	fmt.Println("Start Taisclann again, sign in with it, then choose your own password under your account menu.")
 	fmt.Println("The account is active, signed out everywhere, and the reset is in the audit log.")
+	return nil
+}
+
+// keyCommand manages key-encryption keys, for moving an install to a key
+// service: create a key, then wrap the existing database key with it and
+// set TAISCLANN_KEY_PROVIDER, TAISCLANN_KEY_REF and TAISCLANN_DB_KEY_WRAPPED
+// in place of TAISCLANN_DB_KEY.
+func keyCommand(args []string) error {
+	name := os.Getenv("TAISCLANN_KEY_PROVIDER")
+	if len(args) < 2 || (args[0] != "create" && args[0] != "wrap") {
+		return errors.New("usage: taisclann key create <name> | taisclann key wrap <ref> < database-key (with TAISCLANN_KEY_PROVIDER set)")
+	}
+	p, err := keys.Open(name)
+	if err != nil {
+		return err
+	}
+	ctx := context.Background()
+	switch args[0] {
+	case "create":
+		ref, err := p.CreateKey(ctx, args[1])
+		if err != nil {
+			return err
+		}
+		fmt.Println(ref)
+	case "wrap":
+		b, err := io.ReadAll(io.LimitReader(os.Stdin, 4096))
+		if err != nil {
+			return err
+		}
+		k := strings.TrimSpace(string(b))
+		if k == "" {
+			return errors.New("give the database key on standard input")
+		}
+		w, err := p.Wrap(ctx, args[1], []byte(k))
+		if err != nil {
+			return err
+		}
+		fmt.Println(w)
+	}
 	return nil
 }

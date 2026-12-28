@@ -108,6 +108,7 @@ func (s *Server) Handler() http.Handler {
 	var h http.Handler = mux
 	h = s.withAuth(h)
 	h = s.withCSRF(h)
+	h = s.withTenant(h)
 	h = withSecurityHeaders(h, s.wantHSTS())
 	h = withLogging(h)
 	h = withRecover(h)

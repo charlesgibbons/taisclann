@@ -142,3 +142,7 @@ jobs:
       - run: docker build --build-arg VERSION=${{ github.sha }} -t taisclann:local .
       - name: Discovery end to end (lab/e2e.sh)
         run: NO_BUILD=1 lab/e2e.sh   # the image was just built
+      - name: Control plane image
+        run: docker build --build-arg VERSION=${{ github.sha }} --target control -t taisclann:control .
+      - name: Taisclann as a service on Docker (test/saas/smoke.sh)
+        run: test/saas/smoke.sh

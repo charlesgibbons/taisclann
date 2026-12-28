@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -67,7 +68,27 @@ type Config struct {
 	// WebhookAllowHTTP lets webhooks use plain http:// addresses, for test
 	// systems only: events would cross the network unencrypted.
 	WebhookAllowHTTP bool
+	// TenantID names the customer this instance serves when Taisclann is run
+	// as a service, one instance per customer. Empty for a single
+	// organisation's own install.
+	TenantID string
+	// KeyProvider says where the database key comes from: "env" (the key
+	// itself, in DB_KEY) or a key service that unwraps DB_KEY_WRAPPED.
+	KeyProvider  string
+	DBKeyWrapped string
+	// KeyRef names the key-encryption key at the key service.
+	KeyRef string
+	// FeedMirror, if set, is the address the public security feeds are read
+	// from instead of their sources (the control plane's mirror).
+	FeedMirror string
+	// ModulesOff lists optional components that are turned off
+	// (api.Modules; checked by api.CheckModulesOff).
+	ModulesOff []string
 }
+
+// TenantIDPattern is what a tenant ID may look like: it appears in hostnames,
+// Kubernetes namespaces and token prefixes.
+var TenantIDPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{1,38}[a-z0-9]$`)
 
 func get(name, def string) (string, error) {
 	if path := os.Getenv("TAISCLANN_" + name + "_FILE"); path != "" {
@@ -120,6 +141,19 @@ func Load() (Config, error) {
 		SetupToken:    mustGet(&errs, "SETUP_TOKEN", ""),
 	}
 	c.WebhookAllowHTTP = mustGet(&errs, "WEBHOOK_ALLOW_HTTP", "false") == "true"
+	c.TenantID = mustGet(&errs, "TENANT_ID", "")
+	if c.TenantID != "" && !TenantIDPattern.MatchString(c.TenantID) {
+		errs = append(errs, errors.New("TAISCLANN_TENANT_ID must be 3 to 40 lower-case letters, digits and dashes, starting with a letter"))
+	}
+	c.KeyProvider = mustGet(&errs, "KEY_PROVIDER", "env")
+	c.DBKeyWrapped = mustGet(&errs, "DB_KEY_WRAPPED", "")
+	c.KeyRef = mustGet(&errs, "KEY_REF", "")
+	c.FeedMirror = strings.TrimRight(mustGet(&errs, "FEED_MIRROR", ""), "/")
+	for _, m := range strings.Split(mustGet(&errs, "MODULES_OFF", ""), ",") {
+		if m = strings.TrimSpace(m); m != "" {
+			c.ModulesOff = append(c.ModulesOff, m)
+		}
+	}
 	if v := mustGet(&errs, "TOKEN_MAX_DAYS", "365"); v != "" {
 		if _, err := fmt.Sscanf(v, "%d", &c.TokenMaxDays); err != nil || c.TokenMaxDays < 1 || c.TokenMaxDays > 3650 {
 			errs = append(errs, errors.New("TAISCLANN_TOKEN_MAX_DAYS must be between 1 and 3650"))
@@ -142,7 +176,14 @@ func Load() (Config, error) {
 
 	switch c.StoreEngine {
 	case "duckdb":
-		if c.DBKey == "" {
+		if c.KeyProvider != "env" {
+			if c.DBKeyWrapped == "" || c.KeyRef == "" {
+				errs = append(errs, fmt.Errorf("TAISCLANN_KEY_PROVIDER=%s needs TAISCLANN_DB_KEY_WRAPPED and TAISCLANN_KEY_REF", c.KeyProvider))
+			}
+			if c.DBKey != "" {
+				errs = append(errs, errors.New("set TAISCLANN_DB_KEY or a key provider, not both"))
+			}
+		} else if c.DBKey == "" {
 			errs = append(errs, errors.New("TAISCLANN_DB_KEY (or TAISCLANN_DB_KEY_FILE) is required: the database is always encrypted at rest. Generate a key with `taisclann gen-key`"))
 		}
 	case "memory":

@@ -33,6 +33,10 @@ type Identity struct {
 	SigningKey  string `json:"signingKey"` // Ed25519 seed, base64url
 	SealingKey  string `json:"sealingKey"` // P-256 private key, base64url
 	JoinedAt    string `json:"joinedAt"`
+	// Tenant is the customer the instance serves, when Taisclann runs as a
+	// service. The collector sends it on every request and refuses an
+	// instance that names another.
+	Tenant string `json:"tenant,omitempty"`
 }
 
 const identityFile = "identity.json"
@@ -113,6 +117,7 @@ func Join(ctx context.Context, baseURL, code, caFile, dir string) (Identity, err
 		CollectorID    string `json:"collectorId"`
 		Name           string `json:"name"`
 		KeyFingerprint string `json:"keyFingerprint"`
+		Tenant         string `json:"tenant"`
 	}
 	err = c.Do(ctx, http.MethodPost, "/api/collector/join", map[string]any{
 		"code": strings.TrimSpace(code), "signingKey": b64.EncodeToString(signPub), "sealingKey": seal.EncodePublic(sealPriv.PublicKey()),
@@ -123,7 +128,7 @@ func Join(ctx context.Context, baseURL, code, caFile, dir string) (Identity, err
 	}
 	id := Identity{URL: base, CollectorID: resp.CollectorID, Name: resp.Name, Pin: pin, CAFile: caFile,
 		SigningKey: b64.EncodeToString(signPriv.Seed()), SealingKey: b64.EncodeToString(sealPriv.Bytes()),
-		JoinedAt: time.Now().UTC().Format(time.RFC3339)}
+		JoinedAt: time.Now().UTC().Format(time.RFC3339), Tenant: resp.Tenant}
 	if err := SaveIdentity(dir, id); err != nil {
 		return id, fmt.Errorf("joined, but could not save the identity: %w", err)
 	}
@@ -172,7 +177,7 @@ func NewAgent(id Identity) (*Agent, error) {
 		running: map[string]bool{}, started: map[string]time.Time{}, handled: map[string]string{}, testsSeen: map[string]bool{}}
 	hc := NewHTTPClient(tlsCfg)
 	hc.Timeout = 0 // long-polls and big batches; requests use contexts instead
-	a.client = &Client{BaseURL: id.URL, HTTP: hc, BatchSize: 1000, Token: a.accessToken}
+	a.client = &Client{BaseURL: id.URL, HTTP: hc, BatchSize: 1000, Token: a.accessToken, Tenant: id.Tenant}
 	return a, nil
 }
 

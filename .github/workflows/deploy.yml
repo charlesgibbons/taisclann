@@ -36,6 +36,24 @@ jobs:
           helm template x deploy/helm/cluster-extras --set acmeEmail=it@example.org --set awsStorageClass.enabled=true \
             | ./kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.31.0 -
           if helm template t deploy/helm/taisclann >/dev/null 2>&1; then echo "publicUrl should be required"; exit 1; fi
+      - name: A customer's instance, as the control plane's Helm driver sets it (Taisclann as a service)
+        run: |
+          helm template taisclann deploy/helm/taisclann -n taisclann-acme -f deploy/helm/taisclann/ci/tenant-values.json > /tmp/tenant.yaml
+          ./kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.31.0 /tmp/tenant.yaml
+          grep -q 'name: TAISCLANN_TENANT_ID' /tmp/tenant.yaml
+          grep -q 'name: TAISCLANN_KEY_PROVIDER' /tmp/tenant.yaml
+          grep -q 'db-key-wrapped:' /tmp/tenant.yaml
+          ! grep -q 'name: TAISCLANN_DB_KEY_FILE' /tmp/tenant.yaml
+          ! grep -q ' db-key: ' /tmp/tenant.yaml
+          grep -q 'serviceAccountName: taisclann' /tmp/tenant.yaml
+          grep -q 'eks.amazonaws.com/role-arn' /tmp/tenant.yaml
+          grep -q 'Egress' /tmp/tenant.yaml
+          grep -q '10.42.0.0/16' /tmp/tenant.yaml
+          grep -q 'kubernetes.io/metadata.name: taisclann-control' /tmp/tenant.yaml
+          echo "$(grep -A2 'setup-token:' /tmp/tenant.yaml | head -1)" | grep -q "$(printf setup-token-value | base64)"
+          if helm template t deploy/helm/taisclann --set publicUrl=https://x.example.org --set keyProvider.name=vault >/dev/null 2>&1; then
+            echo "a key provider without keyRef and wrappedKey should be refused"; exit 1
+          fi
       - name: The VM bootstrap script renders and is valid shell
         run: python3 deploy/test/render-bootstrap.py
 

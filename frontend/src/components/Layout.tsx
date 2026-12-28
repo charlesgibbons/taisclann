@@ -62,7 +62,7 @@ function Search() {
 }
 
 export default function Layout() {
-  const { me, can, types, refresh } = useApp()
+  const { me, can, on, types, refresh } = useApp()
   const nav = useNavigate()
   const loc = useLocation()
   const [pending, setPending] = useState(0)
@@ -76,9 +76,9 @@ export default function Layout() {
     return () => window.removeEventListener('keydown', onKey)
   }, [menuOpen])
   useEffect(() => {
-    if (!can('ingest:review')) return
+    if (!can('ingest:review') || !on('discovery')) return
     get<Record<string, number>>('/api/discovery/summary').then((s) => setPending((s.pending ?? 0) + (s.conflicts ?? 0))).catch(() => {})
-  }, [can, loc.pathname, loc.search])
+  }, [can, on, loc.pathname, loc.search])
   const groups = [...new Set(types.map((t) => t.group))]
 
   async function logout() {
@@ -119,10 +119,10 @@ export default function Layout() {
           ))}
           <div className="nav-group">
             <span>Data</span>
-            {can('export:run') && <NavLink to="/export">Export</NavLink>}
-            {(can('import:run') || can('ingest:review')) && <NavLink to="/import">Import</NavLink>}
-            {can('ingest:review') && <NavLink to="/discovery">Discovery{pending > 0 && <span className="nav-count">{pending}</span>}</NavLink>}
-            {can('ingest:review') && <NavLink to="/agents">Agents</NavLink>}
+            {can('export:run') && on('transfer') && <NavLink to="/export">Export</NavLink>}
+            {((can('import:run') && on('transfer')) || (can('ingest:review') && on('connections'))) && <NavLink to="/import">Import</NavLink>}
+            {can('ingest:review') && on('discovery') && <NavLink to="/discovery">Discovery{pending > 0 && <span className="nav-count">{pending}</span>}</NavLink>}
+            {can('ingest:review') && (on('agents') || on('collectors')) && <NavLink to="/agents">Agents</NavLink>}
           </div>
           {(can('users:manage') || can('audit:read') || can('metamodel:manage') || can('settings:manage') || can('tokens:manage') || can('collectors:manage')) && (
             <div className="nav-group">
@@ -130,11 +130,11 @@ export default function Layout() {
               {can('users:manage') && <NavLink to="/admin/users">Users</NavLink>}
               {can('users:manage') && <NavLink to="/admin/roles">Roles &amp; permissions</NavLink>}
               {can('settings:manage') && <NavLink to="/admin/sign-in">Sign-in &amp; identity</NavLink>}
-              {can('settings:manage') && <NavLink to="/admin/security-data">Security data</NavLink>}
-              {can('settings:manage') && <NavLink to="/admin/starter-packs">Starter packs</NavLink>}
+              {can('settings:manage') && on('intel') && <NavLink to="/admin/security-data">Security data</NavLink>}
+              {can('settings:manage') && on('packs') && <NavLink to="/admin/starter-packs">Starter packs</NavLink>}
               {can('tokens:manage') && <NavLink to="/admin/tokens">API tokens</NavLink>}
-              {can('settings:manage') && <NavLink to="/admin/webhooks">Webhooks</NavLink>}
-              {can('settings:manage') && <NavLink to="/admin/ai-assistants">AI assistants</NavLink>}
+              {can('settings:manage') && on('webhooks') && <NavLink to="/admin/webhooks">Webhooks</NavLink>}
+              {can('settings:manage') && on('mcp') && <NavLink to="/admin/ai-assistants">AI assistants</NavLink>}
               {can('metamodel:manage') && <NavLink to="/admin/metamodel">Metamodel</NavLink>}
               {can('audit:read') && <NavLink to="/admin/audit">Audit log</NavLink>}
               <NavLink to="/admin/settings">Settings &amp; security</NavLink>

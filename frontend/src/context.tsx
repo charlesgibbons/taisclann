@@ -10,6 +10,8 @@ export interface AuthConfig {
   ssoOnly?: boolean
   version: string
   setupTokenRequired?: boolean
+  // Optional parts of Taisclann that are turned off on this server.
+  modulesOff?: string[]
 }
 
 export interface Me {
@@ -29,6 +31,8 @@ interface AppState {
   loading: boolean
   refresh: () => Promise<void>
   can: (perm: string) => boolean
+  // Whether an optional part of Taisclann is turned on.
+  on: (module: string) => boolean
   types: FactSheetType[]
   relationTypes: RelationType[]
   typeOf: (key: string) => FactSheetType | undefined
@@ -85,6 +89,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       loading,
       refresh,
       can: (p) => !!me?.permissions.includes(p),
+      on: (m) => !config?.modulesOff?.includes(m),
       types,
       relationTypes,
       typeOf: (k) => types.find((t) => t.key === k),

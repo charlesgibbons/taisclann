@@ -399,7 +399,7 @@ func (s *Server) agentJoin(w http.ResponseWriter, r *http.Request) {
 	s.agents.revoke(d.ID) // tokens from any earlier key
 	s.audit(r, "collector.join", model.CollCollectors, d.ID, str(d.Data["name"]), nil,
 		map[string]any{"keyFingerprint": d.Data["keyFingerprint"], "hostname": d.Data["hostname"]})
-	writeJSON(w, http.StatusOK, map[string]any{"collectorId": d.ID, "name": d.Data["name"], "keyFingerprint": d.Data["keyFingerprint"]})
+	writeJSON(w, http.StatusOK, map[string]any{"collectorId": d.ID, "name": d.Data["name"], "keyFingerprint": d.Data["keyFingerprint"], "tenant": s.Cfg.TenantID})
 }
 
 func truncate(s string, n int) string {
@@ -509,4 +509,19 @@ func (s *Server) touchCollector(ctx context.Context, id string, extra map[string
 	}
 	d.Data["lastSeen"] = time.Now().UTC().Format(time.RFC3339)
 	_, _ = s.Store.Update(ctx, model.CollCollectors, id, d.Data, 0, "collector:"+id)
+}
+
+// collectorRoutes are the routes of this component (see modules.go).
+func (s *Server) collectorRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/collectors", need(auth.PermReview, s.listCollectors))
+	mux.HandleFunc("POST /api/collectors", need(auth.PermCollectors, s.createCollector))
+	mux.HandleFunc("PUT /api/collectors/{id}", need(auth.PermCollectors, s.updateCollector))
+	mux.HandleFunc("DELETE /api/collectors/{id}", need(auth.PermCollectors, s.deleteCollector))
+	mux.HandleFunc("POST /api/collectors/{id}/join-code", need(auth.PermCollectors, s.rejoinCollector))
+	mux.HandleFunc("POST /api/collector/join", s.agentJoin)
+	mux.HandleFunc("POST /api/collector/challenge", s.agentChallenge)
+	mux.HandleFunc("POST /api/collector/token", s.agentToken)
+	mux.HandleFunc("GET /api/collector/config", agentOnly(s.agentConfig))
+	mux.HandleFunc("POST /api/collector/runs", agentOnly(s.agentReportRun))
+	mux.HandleFunc("POST /api/collector/tests/{id}", agentOnly(s.agentTestResult))
 }

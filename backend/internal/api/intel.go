@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"github.com/charlesgibbons/taisclann/backend/internal/auth"
 	"io"
 	"log/slog"
 	"net/http"
@@ -47,6 +48,9 @@ func (s *Server) refreshIntel(ctx context.Context) bool {
 
 // RunIntel refreshes the feeds once a day while the server runs.
 func (s *Server) RunIntel(ctx context.Context) {
+	if !s.ModuleOn("intel") {
+		return
+	}
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()
 	for {
@@ -223,4 +227,14 @@ func (s *Server) getIntelProducts(w http.ResponseWriter, r *http.Request) {
 		out = []map[string]any{}
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// intelRoutes are the routes of this component (see modules.go).
+func (s *Server) intelRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/intel", need(auth.PermSettings, s.getIntel))
+	mux.HandleFunc("PUT /api/intel/settings", need(auth.PermSettings, s.putIntelSettings))
+	mux.HandleFunc("POST /api/intel/refresh", need(auth.PermSettings, s.postIntelRefresh))
+	mux.HandleFunc("POST /api/intel/import", need(auth.PermSettings, s.postIntelImport))
+	mux.HandleFunc("GET /api/intel/products", need(auth.PermInventoryWrite, s.getIntelProducts))
+	mux.HandleFunc("GET /api/intel/cpe", need(auth.PermInventoryWrite, s.getCPE))
 }

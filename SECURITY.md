@@ -17,6 +17,14 @@ Please **do not open a public issue**. Use GitHub's private vulnerability report
 
 **Caveat:** DuckDB's own documentation notes that its encryption has not yet been validated against NIST requirements. If you need FIPS 140-3 validated encryption at rest, also place the data volume on validated, encrypted storage (for example LUKS with a validated module, or an encrypted cloud volume).
 
+## Keys held by a key service
+
+Instead of the database key itself, an instance can be given the key wrapped by Vault Transit or AWS KMS, and asks the service to unwrap it at start-up (`TAISCLANN_KEY_PROVIDER`). The key then never sits in configuration or on disk unwrapped, access to it can be revoked at the service, and destroying the key-encryption key makes the database and its backups unreadable for good. With AWS KMS the key is bound to the encryption context `taisclann=database`.
+
+## Many customers
+
+Run as a service, every customer has an instance of their own, with its own database, key-encryption key, network and (on Kubernetes) namespace, and the network policy keeps instances from reaching each other. Tokens, collectors and probes are bound to their customer's tenant ID and refused by any other instance. See [docs/SAAS.md](docs/SAAS.md).
+
 ## Data in transit
 
 - Taisclann serves HTTPS only: TLS 1.2 or later, forward-secret AEAD cipher suites, and hybrid post-quantum key exchange (X25519MLKEM768) where the client supports it.

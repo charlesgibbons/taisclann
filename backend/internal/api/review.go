@@ -1,6 +1,7 @@
 package api
 
 import (
+	"github.com/charlesgibbons/taisclann/backend/internal/auth"
 	"net/http"
 	"slices"
 	"strings"
@@ -403,4 +404,22 @@ func (s *Server) putSource(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, "update", model.CollSources, name, name, []string{"autoApprove", "authoritativeFields"}, nil)
 	writeJSON(w, http.StatusOK, d.Data)
+}
+
+// discoveryRoutes are the routes of this component (see modules.go).
+func (s *Server) discoveryRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/ingest/{source}", need(auth.PermIngest, s.ingest))
+	mux.HandleFunc("GET /api/discovery/summary", need(auth.PermReview, s.discoverySummary))
+	mux.HandleFunc("GET /api/discovery/setup", need(auth.PermReview, s.getJourney))
+	mux.HandleFunc("PUT /api/discovery/setup", need(auth.PermCollectors, s.putJourney))
+	mux.HandleFunc("GET /api/discovery/items", need(auth.PermReview, s.listDiscovered))
+	mux.HandleFunc("GET /api/discovery/items/{id}", need(auth.PermReview, s.getDiscovered))
+	mux.HandleFunc("POST /api/discovery/items/{id}/approve", need(auth.PermReview, s.approveDiscovered))
+	mux.HandleFunc("POST /api/discovery/items/{id}/reject", need(auth.PermReview, s.setDiscoveredStatus("rejected")))
+	mux.HandleFunc("POST /api/discovery/items/{id}/reopen", need(auth.PermReview, s.setDiscoveredStatus("pending")))
+	mux.HandleFunc("POST /api/discovery/items/{id}/changes", need(auth.PermReview, s.resolveChanges))
+	mux.HandleFunc("POST /api/discovery/bulk", need(auth.PermReview, s.bulkDiscovered))
+	mux.HandleFunc("GET /api/discovery/sources", need(auth.PermReview, s.listSources))
+	mux.HandleFunc("PUT /api/discovery/sources/{name}", need(auth.PermReview, s.putSource))
+	mux.HandleFunc("GET /api/discovery/items/{id}/profile", need(auth.PermReview, s.discoveredProfile))
 }

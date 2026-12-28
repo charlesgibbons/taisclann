@@ -1,0 +1,11 @@
+{
+  "publicUrl": "https://acme.taisclann.example.org",
+  "image": {"repository": "ghcr.io/charlesgibbons/taisclann", "tag": "0.5.0"},
+  "tenant": {"id": "acme"},
+  "keyProvider": {"name": "aws-kms", "keyRef": "arn:aws:kms:eu-west-2:111122223333:key/abc", "wrappedKey": "aws-kms:v1:AAAA"},
+  "setupToken": {"enabled": true, "value": "setup-token-value"},
+  "serviceAccount": {"create": true, "annotations": {"eks.amazonaws.com/role-arn": "arn:aws:iam::111122223333:role/taisclann-acme"}},
+  "networkPolicy": {"enabled": true, "ingressNamespace": "traefik", "controlNamespace": "taisclann-control",
+    "egress": {"enabled": true, "clusterCIDRs": ["10.42.0.0/16", "10.43.0.0/16"]}},
+  "extraEnv": [{"name": "TAISCLANN_FEED_MIRROR", "value": "http://taisclann-control.taisclann-control.svc:9080"}, {"name": "AWS_REGION", "value": "eu-west-2"}]
+}

@@ -11,6 +11,12 @@
                             └─ Memory   (tests and demos only)
 ```
 
+## Components
+
+The API is built from components (`backend/internal/api/modules.go`). The core (sign-in, the register, reports, administration) is always there; each optional module (discovery, connections, collectors, agents, deployments, intel, transfer, packs, webhooks, mcp) declares its routes in its own file, can be turned off with `TAISCLANN_MODULES_OFF`, and reaches others only through the store and the server's shared helpers.
+
+Around the server: `internal/keys` (key services for envelope encryption), `internal/awssig` (AWS request signing, shared by the AWS adapter and KMS), and `internal/control` with `cmd/taisclann-control`, the control plane that runs one instance per customer ([SAAS.md](SAAS.md)).
+
 ## Document model
 
 Everything, including users, roles, sessions, the audit log and the metamodel, is a **document** in one table:

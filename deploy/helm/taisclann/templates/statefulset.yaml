@@ -21,7 +21,13 @@ spec:
       annotations:
         {{- with .Values.podAnnotations }}{{ toYaml . | nindent 8 }}{{ end }}
     spec:
+      {{- if .Values.serviceAccount.create }}
+      # The key service signs the instance in with its service-account token.
+      serviceAccountName: {{ include "taisclann.serviceAccount" . }}
+      automountServiceAccountToken: true
+      {{- else }}
       automountServiceAccountToken: false
+      {{- end }}
       enableServiceLinks: false
       terminationGracePeriodSeconds: 30
       securityContext:
@@ -47,8 +53,21 @@ spec:
               value: self-signed
             - name: TAISCLANN_TRUST_PROXY_HEADERS
               value: {{ .Values.ingress.enabled | quote }}
+            {{- if eq .Values.keyProvider.name "env" }}
             - name: TAISCLANN_DB_KEY_FILE
               value: /run/secrets/taisclann/db-key
+            {{- else }}
+            - name: TAISCLANN_KEY_PROVIDER
+              value: {{ .Values.keyProvider.name | quote }}
+            - name: TAISCLANN_KEY_REF
+              value: {{ required "keyProvider.keyRef is needed with a key provider" .Values.keyProvider.keyRef | quote }}
+            - name: TAISCLANN_DB_KEY_WRAPPED_FILE
+              value: /run/secrets/taisclann/db-key-wrapped
+            {{- end }}
+            {{- with .Values.tenant.id }}
+            - name: TAISCLANN_TENANT_ID
+              value: {{ . | quote }}
+            {{- end }}
             {{- if .Values.setupToken.enabled }}
             - name: TAISCLANN_SETUP_TOKEN_FILE
               value: /run/secrets/taisclann-setup/setup-token
@@ -100,7 +119,7 @@ spec:
           emptyDir: {sizeLimit: 256Mi}
         - name: db-key
           secret:
-            secretName: {{ include "taisclann.dbKeySecret" . }}
+            secretName: {{ include "taisclann.keySecret" . }}
             defaultMode: 0400
         {{- if .Values.setupToken.enabled }}
         - name: setup-token

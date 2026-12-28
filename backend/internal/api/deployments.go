@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/charlesgibbons/taisclann/backend/internal/auth"
 	"net"
 	"net/http"
 	"regexp"
@@ -484,4 +485,15 @@ func (s *Server) agentDeploymentReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"cancel": cancelled})
+}
+
+// deploymentRoutes are the routes of this component (see modules.go).
+func (s *Server) deploymentRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/deployments", need(auth.PermReview, s.listDeployments))
+	mux.HandleFunc("GET /api/deployments/{id}", need(auth.PermReview, s.getDeployment))
+	mux.HandleFunc("POST /api/deployments", need(auth.PermCollectors, s.createDeployment))
+	mux.HandleFunc("POST /api/deployments/{id}/start", need(auth.PermCollectors, s.startDeployment))
+	mux.HandleFunc("POST /api/deployments/{id}/cancel", need(auth.PermCollectors, s.cancelDeployment))
+	mux.HandleFunc("POST /api/host-keys/forget", need(auth.PermCollectors, s.forgetHostKey))
+	mux.HandleFunc("POST /api/collector/deployments/{id}", agentOnly(s.agentDeploymentReport))
 }

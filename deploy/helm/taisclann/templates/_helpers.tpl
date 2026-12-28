@@ -42,6 +42,26 @@ app.kubernetes.io/component: server
 {{- .Values.dbKey.existingSecret | default (printf "%s-db-key" (include "taisclann.fullname" .)) -}}
 {{- end -}}
 
+{{- define "taisclann.wrappedKeySecret" -}}
+{{- .Values.keyProvider.existingSecret | default (printf "%s-db-key-wrapped" (include "taisclann.fullname" .)) -}}
+{{- end -}}
+
+{{- define "taisclann.keySecret" -}}
+{{- if eq .Values.keyProvider.name "env" -}}
+{{- include "taisclann.dbKeySecret" . -}}
+{{- else -}}
+{{- include "taisclann.wrappedKeySecret" . -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "taisclann.serviceAccount" -}}
+{{- if .Values.serviceAccount.create -}}
+{{- .Values.serviceAccount.name | default (include "taisclann.fullname" .) -}}
+{{- else -}}
+{{- .Values.serviceAccount.name | default "default" -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "taisclann.setupTokenSecret" -}}
 {{- .Values.setupToken.existingSecret | default (printf "%s-setup-token" (include "taisclann.fullname" .)) -}}
 {{- end -}}

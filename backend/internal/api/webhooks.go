@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/charlesgibbons/taisclann/backend/internal/auth"
 	"io"
 	"log/slog"
 	"net"
@@ -373,6 +374,9 @@ func eventMatches(patterns []string, typ string) bool {
 // working out impact reads the whole graph. severity is "" for events that
 // have none.
 func (s *Server) emit(ctx context.Context, typ, severity string, build func() map[string]any) {
+	if !s.ModuleOn("webhooks") {
+		return
+	}
 	hooks, err := store.ListAll(ctx, s.Store, model.CollWebhooks, store.ListOptions{})
 	if err != nil || len(hooks) == 0 {
 		return
@@ -447,11 +451,20 @@ func (s *Server) payloadFor(h store.Doc, ev event) map[string]any {
 	}
 	var out map[string]any
 	_ = remarshal(map[string]any{"data": data}, &out) // plain JSON values, so it stores and signs the same
+	var p map[string]any
 	if str(h.Data["format"]) == "cloudevents" {
-		return map[string]any{"specversion": "1.0", "id": ev.ID, "source": strings.TrimRight(s.Cfg.PublicURL, "/"),
+		p = map[string]any{"specversion": "1.0", "id": ev.ID, "source": strings.TrimRight(s.Cfg.PublicURL, "/"),
 			"type": "org.taisclann." + ev.Type, "time": ev.Time, "datacontenttype": "application/json", "data": out["data"]}
+		if s.Cfg.TenantID != "" {
+			p["tenant"] = s.Cfg.TenantID // a CloudEvents extension attribute
+		}
+		return p
 	}
-	return map[string]any{"id": ev.ID, "type": ev.Type, "time": ev.Time, "source": strings.TrimRight(s.Cfg.PublicURL, "/"), "data": out["data"]}
+	p = map[string]any{"id": ev.ID, "type": ev.Type, "time": ev.Time, "source": strings.TrimRight(s.Cfg.PublicURL, "/"), "data": out["data"]}
+	if s.Cfg.TenantID != "" {
+		p["tenant"] = s.Cfg.TenantID
+	}
+	return p
 }
 
 // Sign returns the Taisclann-Signature header for a body: the time, and an
@@ -581,6 +594,9 @@ func (s *Server) pruneDeliveries(ctx context.Context) {
 // RunWebhooks delivers events, and watches findings for changes, while the
 // server runs.
 func (s *Server) RunWebhooks(ctx context.Context) {
+	if !s.ModuleOn("webhooks") {
+		return
+	}
 	tick := time.NewTicker(15 * time.Second)
 	defer tick.Stop()
 	lastFindings, lastPrune := time.Time{}, time.Time{}
@@ -772,4 +788,15 @@ func (s *Server) signinBurst(account string) bool {
 		return true
 	}
 	return false
+}
+
+// webhookRoutes are the routes of this component (see modules.go).
+func (s *Server) webhookRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/webhooks", need(auth.PermSettings, s.listWebhooks))
+	mux.HandleFunc("POST /api/webhooks", need(auth.PermSettings, s.createWebhook))
+	mux.HandleFunc("PUT /api/webhooks/{id}", need(auth.PermSettings, s.updateWebhook))
+	mux.HandleFunc("DELETE /api/webhooks/{id}", need(auth.PermSettings, s.deleteWebhook))
+	mux.HandleFunc("POST /api/webhooks/{id}/test", need(auth.PermSettings, s.testWebhook))
+	mux.HandleFunc("GET /api/webhooks/{id}/deliveries", need(auth.PermSettings, s.listDeliveries))
+	mux.HandleFunc("POST /api/webhooks/{id}/deliveries/{delivery}/resend", need(auth.PermSettings, s.resendDelivery))
 }

@@ -72,6 +72,19 @@ func readOnly(title string) map[string]any {
 	return map[string]any{"title": title, "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false}
 }
 
+// mcpToolsOn leaves out tools whose module is off: propose needs the review
+// queue, findings the security feeds' rules do not.
+func (s *Server) mcpToolsOn() []mcpTool {
+	var out []mcpTool
+	for _, t := range mcpTools() {
+		if t.Name == "propose" && !s.ModuleOn("discovery") {
+			continue
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
 func mcpTools() []mcpTool {
 	depth := map[string]any{"depth": map[string]any{"type": "integer", "minimum": 1, "maximum": 12, "description": "How many hops to follow (default 8)"}}
 	return []mcpTool{
@@ -209,7 +222,7 @@ func (s *Server) mcpHandler(w http.ResponseWriter, r *http.Request) {
 		rpcResult(w, msg.ID, map[string]any{})
 	case "tools/list":
 		var list []mcpTool
-		for _, t := range mcpTools() {
+		for _, t := range s.mcpToolsOn() {
 			if p.Perms.Has(t.perm) {
 				list = append(list, t)
 			}
@@ -225,7 +238,7 @@ func (s *Server) mcpHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var tool *mcpTool
-		for _, t := range mcpTools() {
+		for _, t := range s.mcpToolsOn() {
 			if t.Name == params.Name {
 				tool = &t
 				break
@@ -729,4 +742,9 @@ func mcpPropose(ctx context.Context, s *Server, p *Principal, a map[string]any) 
 	}
 	return map[string]any{"result": msg, "new": res.New, "conflicts": res.Conflicts, "updated": res.Updated, "errors": res.Errors,
 		"reviewQueue": strings.TrimRight(s.Cfg.PublicURL, "/") + "/discovery"}, nil
+}
+
+// mcpRoutes are the routes of this component (see modules.go).
+func (s *Server) mcpRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("/api/mcp", s.mcpHandler)
 }

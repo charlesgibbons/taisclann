@@ -39,6 +39,26 @@ type Identity struct {
 	// UpdateKey is Taisclann's Ed25519 key for signing probe builds, given
 	// at enrolment; updates signed with any other key are refused.
 	UpdateKey string `json:"updateKey,omitempty"`
+	// Tenant is the customer the instance serves, when Taisclann runs as a
+	// service: sent on every request, and an instance naming another refused.
+	Tenant string `json:"tenant,omitempty"`
+}
+
+// tenantTransport sends the tenant and refuses answers for another one.
+type tenantTransport struct {
+	tenant string
+	next   http.RoundTripper
+}
+
+func (t tenantTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("Taisclann-Tenant", t.tenant)
+	resp, err := t.next.RoundTrip(r)
+	if err == nil && resp.Header.Get("Taisclann-Tenant") != t.tenant {
+		resp.Body.Close()
+		return nil, fmt.Errorf("%s answers for another organisation: check the address, or enrol again", r.URL.Host)
+	}
+	return resp, err
 }
 
 // StateDir is where the identity is kept.
@@ -235,6 +255,7 @@ func Enrol(ctx context.Context, url, code, caFile, dir string, r Report) (Identi
 		ProbeID   string `json:"probeId"`
 		Source    string `json:"source"`
 		UpdateKey string `json:"updateKey"`
+		Tenant    string `json:"tenant"`
 	}
 	err = call(ctx, c, http.MethodPost, url+"/api/probe/enrol", "", map[string]any{
 		"code": strings.TrimSpace(code), "hostId": r.HostID, "hostname": r.Hostname, "os": strings.TrimSpace(r.OS + " " + r.OSVersion),
@@ -244,7 +265,7 @@ func Enrol(ctx context.Context, url, code, caFile, dir string, r Report) (Identi
 		return Identity{}, err
 	}
 	id := Identity{URL: url, ProbeID: res.ProbeID, HostID: r.HostID, Source: res.Source, Pin: pin, CAFile: caFile,
-		PrivateKey: base64.RawURLEncoding.EncodeToString(priv.Seed()), EnrolledAt: time.Now().UTC().Format(time.RFC3339), UpdateKey: res.UpdateKey}
+		PrivateKey: base64.RawURLEncoding.EncodeToString(priv.Seed()), EnrolledAt: time.Now().UTC().Format(time.RFC3339), UpdateKey: res.UpdateKey, Tenant: res.Tenant}
 	return id, SaveIdentity(dir, id)
 }
 
@@ -259,6 +280,13 @@ type Session struct {
 // SignIn signs a fresh challenge with the host's key for a 15-minute token.
 func SignIn(ctx context.Context, id Identity) (*Session, error) {
 	c, err := httpClient(id.CAFile, id.Pin)
+	if err == nil && id.Tenant != "" {
+		next := c.Transport
+		if next == nil {
+			next = http.DefaultTransport
+		}
+		c.Transport = tenantTransport{tenant: id.Tenant, next: next}
+	}
 	if err != nil {
 		return nil, err
 	}

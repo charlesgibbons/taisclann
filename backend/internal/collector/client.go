@@ -54,7 +54,13 @@ type Client struct {
 	// Token returns the bearer token for a request; refresh asks for a new
 	// one (agents' tokens expire after 15 minutes).
 	Token func(ctx context.Context, refresh bool) (string, error)
+	// Tenant, if set, is sent on every request; an answer naming another
+	// tenant is refused.
+	Tenant string
 }
+
+// tenantHeader names the customer an instance serves (api.TenantHeader).
+const tenantHeader = "Taisclann-Tenant"
 
 // HTTPError is a refusal from Taisclann.
 type HTTPError struct {
@@ -209,6 +215,9 @@ func (c *Client) Do(ctx context.Context, method, path string, body, out any) err
 			req.Header.Set("Content-Type", "application/json")
 		}
 		req.Header.Set("X-Collector-Version", Version)
+		if c.Tenant != "" {
+			req.Header.Set(tenantHeader, c.Tenant)
+		}
 		if h, err := os.Hostname(); err == nil {
 			req.Header.Set("X-Collector-Host", h)
 		}
@@ -228,6 +237,9 @@ func (c *Client) Do(ctx context.Context, method, path string, body, out any) err
 		} else {
 			data, _ := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 			resp.Body.Close()
+			if got := resp.Header.Get(tenantHeader); c.Tenant != "" && got != c.Tenant {
+				return fmt.Errorf("%s answers for another organisation (%q, not %q): check the address, or join again", c.BaseURL, got, c.Tenant)
+			}
 			switch {
 			case resp.StatusCode >= 200 && resp.StatusCode < 300:
 				if out == nil || len(data) == 0 {

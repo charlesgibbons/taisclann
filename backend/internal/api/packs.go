@@ -653,3 +653,12 @@ func (s *Server) removePackFields(ctx context.Context, ip *installedPack, restor
 	}
 	return removed, restored
 }
+
+// packRoutes are the routes of this component (see modules.go).
+func (s *Server) packRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/packs", need(auth.PermSettings, s.listPacks))
+	mux.HandleFunc("GET /api/packs/{key}", need(auth.PermSettings, s.previewPack))
+	mux.HandleFunc("POST /api/packs/{key}/install", need(auth.PermSettings, s.installPack))
+	mux.HandleFunc("GET /api/packs/{key}/removal", need(auth.PermSettings, s.previewRemoval))
+	mux.HandleFunc("POST /api/packs/{key}/remove", need(auth.PermSettings, s.removePack))
+}

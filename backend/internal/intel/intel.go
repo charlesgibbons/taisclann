@@ -52,15 +52,35 @@ type Settings struct {
 	Offline bool `json:"offline"`
 }
 
+// mirror, when set, is the control plane's feed mirror (TAISCLANN_FEED_MIRROR),
+// which stands in for the public sources: one copy of each feed serves every
+// customer's instance, with one NVD API key and one rate limit. Addresses an
+// administrator sets in Taisclann still win.
+var mirror string
+
+// SetMirror sets the feed mirror, once, at start-up.
+func SetMirror(m string) { mirror = strings.TrimRight(m, "/") }
+
+// MirrorPaths are where a mirror serves each feed, below its address.
+const (
+	MirrorKEVPath = "/kev.json"
+	MirrorEOLPath = "/eol"
+	MirrorNVDPath = "/nvd"
+)
+
 func (s Settings) withDefaults() Settings {
+	kev, eol, nvd := DefaultKEVURL, DefaultEOLURL, DefaultNVDURL
+	if mirror != "" {
+		kev, eol, nvd = mirror+MirrorKEVPath, mirror+MirrorEOLPath, mirror+MirrorNVDPath
+	}
 	if s.KEVURL == "" {
-		s.KEVURL = DefaultKEVURL
+		s.KEVURL = kev
 	}
 	if s.EOLURL == "" {
-		s.EOLURL = DefaultEOLURL
+		s.EOLURL = eol
 	}
 	if s.NVDURL == "" {
-		s.NVDURL = DefaultNVDURL
+		s.NVDURL = nvd
 	}
 	s.HasNVDKey = s.NVDAPIKey != ""
 	return s
@@ -110,6 +130,9 @@ func SaveSettings(ctx context.Context, st store.Store, s Settings, clearKey bool
 }
 
 func checkURL(raw string) error {
+	if mirror != "" && strings.HasPrefix(raw, mirror+"/") {
+		return nil // set by the operator; may be plain http inside a cluster
+	}
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {
 		return fmt.Errorf("%q is not an address", raw)

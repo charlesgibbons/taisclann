@@ -2,6 +2,31 @@
 
 Notable changes to Taisclann. Versions follow [semantic versioning](https://semver.org); until 1.0, a minor version (0.x) can include changes that need action when upgrading, and its notes say what.
 
+## [0.5.0] - 2026-12-28
+
+### Taisclann as a service
+
+- **A control plane** (`taisclann-control`, image target `control`) runs Taisclann for many customers, one isolated instance each: it creates them with their own key, database, hostname and network or namespace, suspends, resumes, upgrades and deletes them, checks their health, and keeps a history of every change. Drivers: Docker (one host) and Helm (Kubernetes, a namespace per customer), and local processes for development. See [docs/SAAS.md](docs/SAAS.md).
+- **Crypto-shredding:** deleting a customer destroys its key-encryption key first, so its database and every backup can never be read again, then removes its instance and volume.
+- **A shared feed mirror:** instances read CISA KEV, endoflife.date and the NVD from the control plane, which fetches each once, holds the NVD API key and keeps to NVD's rate limit.
+- **Tenant identity** (`TAISCLANN_TENANT_ID`): every answer names the tenant, requests for another tenant are refused (421), API tokens start `tc_<tenant>.` and are refused elsewhere, collectors and probes stop if an instance answers as another tenant, and webhooks carry the tenant.
+
+### Keys at a key service
+
+- `TAISCLANN_KEY_PROVIDER` = `vault` (Vault or OpenBao Transit, by token or Kubernetes sign-in) or `aws-kms` (with IAM roles for service accounts or EKS Pod Identity), or `file` for one machine: the instance is given its database key wrapped, and asks the service to unwrap it at start-up. `taisclann key create` and `taisclann key wrap` move an existing install to a key service without changing its database.
+
+### Components
+
+- The API is split into components, each declaring its own routes. Optional ones can be turned off with `TAISCLANN_MODULES_OFF` (discovery, connections, collectors, agents, deployments, intel, transfer, packs, webhooks, mcp): they answer 404, do no background work and are hidden in the web app.
+
+### Helm chart
+
+- New values: `tenant.id`, `keyProvider` (name, keyRef, wrappedKey or existingSecret), `setupToken.value`, `serviceAccount` (for the key service), `networkPolicy.controlNamespace` and `networkPolicy.egress` (no route to other pods or services in the cluster).
+
+### Upgrading
+
+- Nothing to do: without a tenant ID or key provider, Taisclann behaves as before. API tokens made before keep working.
+
 ## [0.4.2] - 2026-12-28
 
 ### What depends on it

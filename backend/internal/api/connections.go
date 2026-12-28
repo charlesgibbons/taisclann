@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/charlesgibbons/taisclann/backend/internal/auth"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -1289,4 +1290,21 @@ func scheduleOverdue(d store.Doc, now time.Time) bool {
 		last, _ = time.Parse(time.RFC3339, str(d.Data["createdAt"]))
 	}
 	return !last.IsZero() && now.Sub(last) > 2*sched+time.Hour
+}
+
+// connectionRoutes are the routes of this component (see modules.go).
+func (s *Server) connectionRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/adapters", need(auth.PermReview, s.listAdapters))
+	mux.HandleFunc("POST /api/imports/inspect", need(auth.PermReview, s.inspectImport))
+	mux.HandleFunc("POST /api/imports/columns", need(auth.PermReview, s.importColumns))
+	mux.HandleFunc("POST /api/imports/preview", need(auth.PermReview, s.previewImport))
+	mux.HandleFunc("GET /api/connections", need(auth.PermReview, s.listConnections))
+	mux.HandleFunc("POST /api/connections", need(auth.PermReview, s.saveConnection))
+	mux.HandleFunc("GET /api/connections/{name}", need(auth.PermReview, s.getConnection))
+	mux.HandleFunc("PUT /api/connections/{name}", need(auth.PermReview, s.saveConnection))
+	mux.HandleFunc("DELETE /api/connections/{name}", need(auth.PermReview, s.deleteConnection))
+	mux.HandleFunc("POST /api/connections/{name}/run", need(auth.PermReview, s.runConnectionNow))
+	mux.HandleFunc("POST /api/connection-tests", need(auth.PermReview, s.createTest))
+	mux.HandleFunc("GET /api/connection-tests/{id}", need(auth.PermReview, s.getTest))
+	mux.HandleFunc("POST /api/connection-tests/{id}/preview", need(auth.PermReview, s.previewTest))
 }

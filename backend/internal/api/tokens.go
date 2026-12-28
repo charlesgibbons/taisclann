@@ -38,7 +38,7 @@ var errBadToken = errors.New("invalid, expired or revoked API token")
 // tokenPrincipal authenticates a bearer token.
 func (s *Server) tokenPrincipal(r *http.Request, raw string) (*Principal, error) {
 	ctx := r.Context()
-	if !strings.HasPrefix(raw, tokenPrefix) || len(raw) < 20 || len(raw) > 100 {
+	if !strings.HasPrefix(raw, tokenPrefix) || len(raw) < 20 || len(raw) > 100 || s.tokenForAnotherTenant(raw) {
 		return nil, errBadToken
 	}
 	d, err := store.FindOne(ctx, s.Store, model.CollTokens, "hash", tokenHash(raw))
@@ -179,9 +179,10 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "tokens can last at most "+itoa(s.maxTokenDays())+" days")
 		return
 	}
-	raw := tokenPrefix + auth.RandomToken(32)
+	pre := s.newTokenPrefix()
+	raw := pre + auth.RandomToken(32)
 	data := map[string]any{
-		"name": name, "prefix": raw[:10], "hash": tokenHash(raw), "scopes": b.Scopes, "ownerId": owner.ID,
+		"name": name, "prefix": raw[:len(pre)+7], "hash": tokenHash(raw), "scopes": b.Scopes, "ownerId": owner.ID,
 		"expiresAt": time.Now().UTC().AddDate(0, 0, days).Unix(), "revoked": false, "allowedCidrs": b.AllowedCidrs,
 	}
 	d, err := s.Store.Create(ctx, model.CollTokens, "", data, principal(r).UserID)

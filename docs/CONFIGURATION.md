@@ -19,6 +19,13 @@ Taisclann is configured with environment variables. Any variable can instead be 
 | `TAISCLANN_STORE` | `duckdb` | `memory` keeps data in RAM only, for tests and demos. |
 | `TAISCLANN_STATIC_DIR` | `/opt/taisclann/web` in the image | Built web app to serve. |
 | `TAISCLANN_DUCKDB_EXTENSION_DIR` | `/opt/taisclann/duckdb-extensions` | DuckDB extensions installed at build time. |
+| `TAISCLANN_KEY_PROVIDER` | `env` | Where the database key comes from: `env` (`TAISCLANN_DB_KEY` itself), or a key service that unwraps a wrapped key: `file`, `vault` or `aws-kms`. See [SAAS.md](SAAS.md#keys-envelope-encryption-and-crypto-shredding). |
+| `TAISCLANN_KEY_REF` | | With a key service: the key-encryption key (a Vault Transit key name, a KMS key ARN). |
+| `TAISCLANN_DB_KEY_WRAPPED` / `_FILE` | | With a key service: the database key wrapped by it (`taisclann key wrap`). |
+| `TAISCLANN_TENANT_ID` | | When run as a service, one instance per customer: the customer's ID. Tokens, collectors and probes are then bound to it ([SAAS.md](SAAS.md)). |
+| `TAISCLANN_FEED_MIRROR` | | Read the public security feeds from this mirror (the control plane's) instead of their sources. |
+| `TAISCLANN_MODULES_OFF` | | Optional components to turn off, comma-separated: `discovery`, `connections`, `collectors`, `agents`, `deployments`, `intel`, `transfer`, `packs`, `webhooks`, `mcp` ([SAAS.md](SAAS.md#modules)). |
+| `TAISCLANN_WEBHOOK_ALLOW_HTTP` | `false` | Let webhooks use plain `http://` addresses, for test systems only. |
 
 ## Single sign-on (OIDC)
 

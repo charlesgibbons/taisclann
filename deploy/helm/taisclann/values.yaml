@@ -31,12 +31,41 @@ dbKey:
   # Otherwise the chart creates a random key once, keeps it when the chart
   # is upgraded or uninstalled, and NOTES.txt says how to back it up.
 
+# Instead of the key itself, the key wrapped by a key service, which the
+# instance asks to unwrap it at start-up (envelope encryption). Destroying
+# the key at the service makes the data unreadable for good. See
+# docs/SAAS.md; the control plane sets these for each customer.
+keyProvider:
+  # env: the key itself (dbKey above); or vault or aws-kms.
+  name: env
+  # The key-encryption key: a Vault Transit key name, or a KMS key ARN.
+  keyRef: ""
+  # The wrapped database key (`taisclann key wrap`), or a secret of your own
+  # with it under "db-key-wrapped".
+  wrappedKey: ""
+  existingSecret: ""
+
+# Taisclann run as a service, one instance per customer: the customer's
+# tenant ID. Set by the control plane.
+tenant:
+  id: ""
+
+# A service account of the instance's own, for signing in to the key
+# service (Vault's Kubernetes sign-in, or an IAM role for the service
+# account on EKS: put eks.amazonaws.com/role-arn in annotations).
+serviceAccount:
+  create: false
+  name: ""
+  annotations: {}
+
 # The first-run set-up wizard is open until the first administrator exists.
 # With a token, only someone who has it can complete set-up. The chart
-# makes a random one unless you give a secret with it under "setup-token".
+# makes a random one unless you give it in value, or a secret with it under
+# "setup-token".
 setupToken:
   enabled: true
   existingSecret: ""
+  value: ""
 
 # Single sign-on through one OpenID Connect provider, set by environment
 # variables. More providers can be added in the app, under Administration
@@ -91,6 +120,24 @@ networkPolicy:
   enabled: true
   # The namespace of the ingress controller.
   ingressNamespace: traefik
+  # The control plane's namespace, whose health checks may reach the
+  # instance (Taisclann as a service).
+  controlNamespace: ""
+  # Limit what the instance may reach: DNS, the control plane (its feed
+  # mirror), and anything outside the cluster's own ranges (identity
+  # providers, sources, webhooks, the key service), but no other pod or
+  # service in the cluster, so customers' instances cannot reach each other.
+  egress:
+    enabled: false
+    # The cluster's pod and service ranges, such as 10.42.0.0/16 and 10.43.0.0/16.
+    clusterCIDRs: []
+    dnsNamespace: kube-system
+    # More egress rules, for a key service inside the cluster, say.
+    extra: []
+    #  - to:
+    #      - namespaceSelector:
+    #          matchLabels: {kubernetes.io/metadata.name: vault}
+    #    ports: [{port: 8200, protocol: TCP}]
 
 # A discovery collector in the cluster, for sources it can reach (cloud APIs,
 # SaaS). Add it in Administration → Collectors, then put its join code in a

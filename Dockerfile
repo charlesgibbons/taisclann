@@ -27,7 +27,9 @@ RUN go vet ./... && go build -trimpath \
       -ldflags "-s -w -X github.com/charlesgibbons/taisclann/backend/internal/api.Version=${VERSION}" \
       -o /out/taisclann ./cmd/taisclann \
  && go build -trimpath -ldflags "-s -w -X github.com/charlesgibbons/taisclann/backend/internal/collector.Version=${VERSION}" \
-      -o /out/taisclann-collector ./cmd/taisclann-collector
+      -o /out/taisclann-collector ./cmd/taisclann-collector \
+ && go build -trimpath -ldflags "-s -w -X github.com/charlesgibbons/taisclann/backend/internal/api.Version=${VERSION}" \
+      -o /out/taisclann-control ./cmd/taisclann-control
 # The probe, for every platform it runs on, served to hosts from Taisclann.
 RUN for t in linux/amd64 linux/arm64 windows/amd64 windows/arm64 darwin/amd64 darwin/arm64; do \
       os=${t%/*}; arch=${t#*/}; ext=""; [ "$os" = windows ] && ext=.exe; \
@@ -60,6 +62,46 @@ USER 65532:65532
 VOLUME ["/data"]
 ENTRYPOINT ["taisclann-collector"]
 CMD ["run"]
+
+# ---- control plane ----
+# For running Taisclann as a service, one instance per customer
+# (docs/SAAS.md). Build it with
+#   docker build --target control -t taisclann-control .
+# It carries helm and kubectl (the Helm driver), the docker client (the
+# Docker driver) and the chart.
+FROM alpine/helm:3.16.4 AS helm
+FROM docker:27-cli AS dockercli
+FROM debian:bookworm-slim AS control
+ARG VERSION
+ARG KUBECTL_VERSION=v1.31.4
+LABEL org.opencontainers.image.title="Taisclann control plane" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.source="https://github.com/charlesgibbons/taisclann"
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates libstdc++6 curl \
+ && arch=$(dpkg --print-architecture) \
+ && curl -fsSLo /usr/local/bin/kubectl "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${arch}/kubectl" \
+ && echo "$(curl -fsSL "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${arch}/kubectl.sha256")  /usr/local/bin/kubectl" | sha256sum -c - \
+ && chmod 755 /usr/local/bin/kubectl \
+ && apt-get purge -y curl && apt-get autoremove -y \
+ && rm -rf /var/lib/apt/lists/* \
+ && mkdir -p /data /opt/taisclann \
+ && chown 65532:65532 /data && chmod 700 /data
+COPY --from=helm /usr/bin/helm /usr/local/bin/helm
+COPY --from=dockercli /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=api /out/taisclann-control /usr/local/bin/taisclann-control
+COPY --from=api /out/duckdb-extensions /opt/taisclann/duckdb-extensions
+COPY deploy/helm/taisclann /opt/taisclann/helm/taisclann
+ENV TAISCLANN_CONTROL_DATA_DIR=/data \
+    TAISCLANN_DUCKDB_EXTENSION_DIR=/opt/taisclann/duckdb-extensions \
+    TAISCLANN_CONTROL_HELM_CHART=/opt/taisclann/helm/taisclann \
+    HOME=/tmp
+USER 65532:65532
+VOLUME ["/data"]
+EXPOSE 9443 9080
+ENTRYPOINT ["taisclann-control"]
+CMD ["serve"]
 
 # ---- runtime ----
 FROM debian:bookworm-slim
