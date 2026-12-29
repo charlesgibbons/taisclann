@@ -15,8 +15,8 @@ jobs:
   chart:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: azure/setup-helm@v4
+      - uses: actions/checkout@v7
+      - uses: azure/setup-helm@v5
         with: { version: v3.16.4 }
       - name: Lint
         run: |
@@ -60,8 +60,8 @@ jobs:
   opentofu:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: opentofu/setup-opentofu@v1
+      - uses: actions/checkout@v7
+      - uses: opentofu/setup-opentofu@v2
         with: { tofu_version: 1.8.8, tofu_wrapper: false }
       - run: tofu fmt -check -recursive deploy/opentofu
       - name: Validate every set-up
@@ -81,11 +81,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: docker build --build-arg VERSION=${{ github.sha }} -t taisclann:local .
       - uses: helm/kind-action@v1
         with: { cluster_name: taisclann }
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@v5
         with: { version: v3.16.4 }
       - run: kind load docker-image taisclann:local --name taisclann
       - run: deploy/test/kind-test.sh

@@ -20,8 +20,8 @@ jobs:
     env:
       TAISCLANN_TEST_POSTGRES: 127.0.0.1:5432:steampipe:ci-only-password
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with: { go-version: stable }
       - run: if [ ! -f go.sum ]; then go mod tidy; fi
       - run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
@@ -33,8 +33,8 @@ jobs:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: frontend } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
       - run: npm ci --no-audit --no-fund
       - run: npm run build
@@ -54,8 +54,8 @@ jobs:
     timeout-minutes: 40
     defaults: { run: { working-directory: backend } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with: { go-version: stable }
       - run: go test -count=1 ./internal/probe
       - name: Read this runner with the real probe
@@ -76,8 +76,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with: { go-version: stable }
       - run: cd backend && CGO_ENABLED=0 go build -trimpath -o /tmp/probe/taisclann-probe ./cmd/taisclann-probe
       - name: Run it on each distribution
@@ -111,11 +111,11 @@ jobs:
         ports: ["9193:5432"]
         options: --health-cmd "pg_isready -U steampipe" --health-interval 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: backend/go.mod
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: The lab's Steampipe-shaped tables
@@ -142,7 +142,7 @@ jobs:
     needs: [backend, frontend]
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: docker build --build-arg VERSION=${{ github.sha }} -t taisclann:local .
       - name: Discovery end to end (lab/e2e.sh)
         run: NO_BUILD=1 lab/e2e.sh   # the image was just built
