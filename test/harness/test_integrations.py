@@ -165,3 +165,101 @@ def test_ask(admin):
 
     im = admin.post("/api/ask/impact", {"type": "server", "id": srv["id"]})
     assert im["highestCriticality"] == "C1 Business critical", im
+
+
+def wait_for(fn, seconds=40, what="it"):
+    end = time.time() + seconds
+    while time.time() < end:
+        got = fn()
+        if got:
+            return got
+        time.sleep(2)
+    raise AssertionError(f"no {what} within {seconds} seconds")
+
+
+@pytest.mark.plan("T125")
+def test_chat_and_siem_integrations(admin):
+    """Teams, Slack and Splunk HEC get a record change, each in its own form."""
+    made = [
+        admin.post("/api/webhooks", {"name": lib.unique("Teams"), "kind": "teams", "url": API + "/hooks/teams", "events": ["record.updated"]}, want=201),
+        admin.post("/api/webhooks", {"name": lib.unique("Slack"), "kind": "slack", "url": API + "/hooks/slack", "events": ["record.updated"]}, want=201),
+        admin.post("/api/webhooks", {"name": lib.unique("Splunk"), "kind": "splunk", "url": API, "events": ["record.updated"],
+                                     "secrets": {"token": "harness-hec-token"}, "settings": {"index": "itops"}}, want=201),
+    ]
+    assert "harness-hec-token" not in json.dumps(admin.get("/api/webhooks")), "an integration's secret was shown"
+    app = admin.post("/api/fs/application", {"data": {"name": lib.unique("Integration app"), "criticality": "C1 Business critical"}}, want=201)
+    data = app["data"]
+    data["description"] = "Changed for the integrations test"
+    admin.put(f"/api/fs/application/{app['id']}", {"data": data, "version": app["version"]})
+    name = data["name"]
+    teams = wait_for(lambda: [r for r in wiremock_requests("/hooks/teams") if name in r["body"]], what="Teams card")
+    card = json.loads(teams[-1]["body"])["attachments"][0]
+    assert card["contentType"] == "application/vnd.microsoft.card.adaptive", card
+    slack = wait_for(lambda: [r for r in wiremock_requests("/hooks/slack") if name in r["body"]], what="Slack message")
+    assert "blocks" in json.loads(slack[-1]["body"])
+    hec = wait_for(lambda: [r for r in wiremock_requests("/services/collector/event") if name in r["body"]], what="Splunk HEC event")
+    assert hec[-1]["headers"]["Authorization"] == "Splunk harness-hec-token"
+    ev = json.loads(hec[-1]["body"])
+    assert ev["index"] == "itops" and ev["event"]["type"] == "record.updated", ev
+    for h in made:
+        admin.delete(f"/api/webhooks/{h['id']}")
+
+
+@pytest.mark.plan("T126")
+def test_alerts_in(admin):
+    """An alert naming a server becomes a finding on it, and goes when resolved."""
+    name = lib.unique("alerted-srv").lower()
+    srv = admin.post("/api/fs/server", {"data": {"name": name}}, want=201)
+    src = admin.post("/api/alert-sources", {"name": lib.unique("Splunk ES"), "kind": "splunk"}, want=201)
+    path = src["address"][src["address"].index("/api/alert-in/"):]
+    assert path.split("/")[-1] not in json.dumps(admin.get("/api/alert-sources")), "the address is shown once only"
+    anon = requests.Session()
+    anon.verify, anon.trust_env = False, False
+    r = anon.post(lib.BASE + path, json={"search_name": "Harness - beaconing host", "results_link": "https://splunk.example.org/r/1",
+                                        "result": {"dest": name + ".corp.example.org", "severity": "high"}}, timeout=15)
+    assert r.status_code == 202 and r.json()["matched"], r.text
+    assert anon.post(lib.BASE + "/api/alert-in/tca_not-a-real-one", json={}, timeout=15).status_code == 404
+
+    def finding():
+        return [f for f in admin.get("/api/findings?impact=true") if f["rule"] == "external-alert" and f["docId"] == srv["id"]]
+    f = wait_for(finding, what="finding from the alert")[0]
+    assert f["severity"] == "high" and "beaconing" in f["title"], f
+    hist = admin.get(f"/api/fs/server/{srv['id']}/history")
+    assert any(h.get("kind") == "event" and h.get("type") == "alert.received" for h in hist), hist
+    anon.post(lib.BASE + path, json={"search_name": "Harness - beaconing host", "result": {"dest": name, "status": "resolved"}}, timeout=15)
+    wait_for(lambda: not finding(), what="resolution")
+    admin.delete(f"/api/alert-sources/{src['id']}")
+
+    # The Splunk ES asset lookup names the server.
+    csv = admin.get("/api/export/splunk-assets.csv", raw=True)
+    assert csv.status_code == 200 and csv.text.startswith("ip,mac,nt_host"), csv.text[:200]
+    assert name in csv.text
+
+
+@pytest.mark.plan("T127")
+def test_jira_tickets(admin):
+    """A finding raises a Jira issue (WireMock answering as Jira)."""
+    hook = admin.post("/api/webhooks", {"name": lib.unique("Jira"), "kind": "jira", "url": API, "events": ["finding.*"],
+                                        "settings": {"email": "ops@example.org", "project": "OPS"}, "secrets": {"apiToken": "harness-jira"}}, want=201)
+    res = admin.post(f"/api/webhooks/{hook['id']}/test", {})
+    assert res["ok"] and "OPS" in res.get("message", ""), res
+    name = lib.unique("ticketed-srv").lower()
+    srv = admin.post("/api/fs/server", {"data": {"name": name}}, want=201)
+    src = admin.post("/api/alert-sources", {"name": lib.unique("Monitoring"), "kind": "generic"}, want=201)
+    path = src["address"][src["address"].index("/api/alert-in/"):]
+    anon = requests.Session()
+    anon.verify, anon.trust_env = False, False
+    r = anon.post(lib.BASE + path, json={"key": "disk", "title": "Disk nearly full", "severity": "high", "record": {"name": name}}, timeout=15)
+    assert r.status_code == 202, r.text
+
+    def raised():
+        return [x for x in wiremock_requests("/rest/api/2/issue") if name in x["body"]]
+    issue = json.loads(wait_for(raised, what="Jira issue")[-1]["body"])
+    assert issue["fields"]["project"]["key"] == "OPS", issue
+    f = wait_for(lambda: [f for f in admin.get("/api/findings?impact=true") if f["docId"] == srv["id"] and f.get("tickets")], what="ticket on the finding")[0]
+    assert f["tickets"][0]["number"] == "OPS-7", f
+    r = anon.post(lib.BASE + path, json={"key": "disk", "status": "resolved", "record": {"name": name}}, timeout=15)
+    assert r.status_code == 202 and r.json()["status"] == "resolved", r.text
+    wait_for(lambda: [x for x in wiremock_requests("/rest/api/2/issue/OPS-7/transitions")], what="Jira issue moved to done")
+    admin.delete(f"/api/webhooks/{hook['id']}")
+    admin.delete(f"/api/alert-sources/{src['id']}")

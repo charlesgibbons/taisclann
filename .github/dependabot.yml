@@ -1,0 +1,42 @@
+# Dependabot: weekly, grouped, so updates arrive as a few pull requests
+# rather than dozens. Security updates are raised as soon as an advisory is
+# published, whatever this schedule.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /backend
+    schedule: { interval: weekly, day: monday }
+    groups:
+      go:
+        patterns: ["*"]
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: { interval: weekly, day: monday }
+    groups:
+      frontend:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directories: ["/", "/test/harness"]
+    schedule: { interval: weekly, day: monday }
+    groups:
+      images:
+        patterns: ["*"]
+
+  - package-ecosystem: pip
+    directory: /test/harness
+    schedule: { interval: monthly }
+    groups:
+      harness:
+        patterns: ["*"]

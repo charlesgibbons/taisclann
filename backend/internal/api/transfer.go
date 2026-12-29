@@ -311,6 +311,7 @@ func (s *Server) importData(w http.ResponseWriter, r *http.Request) {
 
 // transferRoutes are the routes of this component (see modules.go).
 func (s *Server) transferRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/export/splunk-assets.csv", need(auth.PermExport, s.splunkAssets))
 	mux.HandleFunc("GET /api/export/json", need(auth.PermExport, s.exportJSON))
 	mux.HandleFunc("GET /api/export/csv/{type}", need(auth.PermExport, s.exportCSV))
 	mux.HandleFunc("GET /api/export/servicenow", need(auth.PermExport, s.exportServiceNow))

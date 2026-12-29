@@ -42,7 +42,7 @@ var Modules = []Module{
 	{Name: "intel", Description: "Public security feeds: CISA KEV, endoflife.date and the NVD", routes: (*Server).intelRoutes},
 	{Name: "transfer", Description: "Exports (JSON, CSV, ServiceNow, GraphML) and JSON import", routes: (*Server).transferRoutes},
 	{Name: "packs", Description: "Starter packs: demo estates to install and remove", routes: (*Server).packRoutes},
-	{Name: "webhooks", Description: "Calling other systems when things happen", routes: (*Server).webhookRoutes},
+	{Name: "webhooks", Description: "Integrations: webhooks, chat, on-call, SIEM and ticketing out, alerts in", routes: (*Server).webhookRoutes},
 	{Name: "mcp", Description: "The MCP server for AI assistants", routes: (*Server).mcpRoutes},
 }
 

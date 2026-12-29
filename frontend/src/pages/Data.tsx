@@ -164,7 +164,22 @@ interface FindingImpact {
   highestCriticality?: string
   specialCategoryData: boolean
 }
-type RankedFinding = Finding & { impact?: FindingImpact; stake: number }
+interface TicketRef { system: string; number?: string; url?: string; state: 'open' | 'resolved' | 'closed_unresolved'; status?: string }
+type RankedFinding = Finding & { impact?: FindingImpact; stake: number; tickets?: TicketRef[]; timesOpened?: number }
+
+function Tickets({ list }: { list?: TicketRef[] }) {
+  if (!list?.length) return null
+  return (
+    <div>
+      {list.map((t, i) => {
+        const label = `${t.number || t.system}${t.state === 'closed_unresolved' ? ': closed, not fixed' : t.state === 'resolved' ? ': resolved' : ''}`
+        return t.url
+          ? <a key={i} className={`ticket-badge ${t.state}`} href={t.url} target="_blank" rel="noreferrer" title={t.status}>{label}</a>
+          : <span key={i} className={`ticket-badge ${t.state}`} title={t.status}>{label}</span>
+      })}
+    </div>
+  )
+}
 
 function ImpactCell({ im }: { im?: FindingImpact }) {
   if (!im || (im.applicationCount === 0 && im.organisationCount === 0 && im.capabilities.length === 0)) return <span className="muted">Nothing recorded depends on it</span>
@@ -216,7 +231,7 @@ export function Findings() {
             {shown.map((f) => (
               <tr key={f.id}>
                 <td><Severity s={f.severity} /></td>
-                <td>{f.title}</td>
+                <td>{f.title}{(f.timesOpened ?? 0) > 1 && <span className="reopened" title="Opened more than once in the last 30 days">opened {f.timesOpened} times</span>}<Tickets list={f.tickets} /></td>
                 <td><Link to={`/fs/${f.type}/${f.docId}`} className="fs-link"><TypeBadge type={f.type} small /> {f.docName}</Link></td>
                 <td className="small"><ImpactCell im={f.impact} /></td>
                 <td className="muted">{f.detail}</td>

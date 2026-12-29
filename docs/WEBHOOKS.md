@@ -1,14 +1,16 @@
 # Webhooks
 
-Taisclann calls an address when something happens, so n8n, Power Automate, Teams, ticketing or security tools can act at once. Manage webhooks under **Administration → Webhooks** (settings:manage).
+Taisclann calls an address when something happens, so n8n, Power Automate, Teams, ticketing or security tools can act at once. Manage webhooks under **Administration → Integrations** (settings:manage). A webhook is one kind of integration; Teams, Slack, PagerDuty, Splunk, Sentinel, ServiceNow and Jira, and alerts coming in, are in [INTEGRATIONS.md](INTEGRATIONS.md).
 
 ## Events
 
 | Event | When |
 |---|---|
-| `finding.opened` | A new finding, checked every 15 minutes, with what depends on the record |
+| `finding.opened` | A new finding, checked every 15 minutes (at once for an alert), with what depends on the record, `recentChanges` (changes in the last 72 hours to the record and what it needs) and `timesOpened` (in 30 days) |
 | `finding.resolved` | A finding no longer applies |
 | `finding.changed` | A finding's severity changed |
+| `alert.received` | An alert came in from another system ([INTEGRATIONS.md](INTEGRATIONS.md#alerts-in)), with what depends on the record it names |
+| `ticket.closed_unresolved` | A ticket was closed in ServiceNow or Jira while its finding remains |
 | `record.created`, `record.updated`, `record.deleted` | A fact sheet was added, changed (with what depends on it) or deleted |
 | `review.waiting` | Discovery found new items or changes to review |
 | `lifecycle.changed` | A lifecycle phase began, such as phase out or end of life |
@@ -22,7 +24,7 @@ Taisclann calls an address when something happens, so n8n, Power Automate, Teams
 
 Subscribe to events one by one, by group (`finding.*`), or to everything (`*`).
 
-Contracts ending, licences over-deployed, unsupported systems, offline collectors and sources no longer seen are findings, so they arrive as `finding.opened`. The first findings check after the first webhook only records where things stand, so a new webhook isn't flooded with every finding the estate already has.
+Contracts ending, licences over-deployed, unsupported systems, offline collectors and sources no longer seen are findings, so they arrive as `finding.opened`. The first findings check after the first webhook only records where things stand, so a new installation isn't flooded with every finding the estate already has.
 
 ## Filters
 
@@ -95,8 +97,8 @@ def verify(secret, header, body: bytes):
 
 | Method | Path | |
 |---|---|---|
-| GET | `/api/webhooks` | Webhooks, and the event types |
-| POST | `/api/webhooks` | `{name, url, events, minSeverity, branch, detail, format, enabled}`; answers with the secret, once |
+| GET | `/api/webhooks` | Integrations of every kind, the event types, and the kinds with their fields |
+| POST | `/api/webhooks` | `{name, kind, url, events, minSeverity, branch, detail, format, settings, secrets, enabled}` (`kind` defaults to `webhook`); a webhook's answer has its signing secret, once |
 | PUT | `/api/webhooks/{id}` | The same; `?rotateSecret=true` makes a new secret |
 | DELETE | `/api/webhooks/{id}` | |
 | POST | `/api/webhooks/{id}/test` | Sends `webhook.test` at once and reports the answer |

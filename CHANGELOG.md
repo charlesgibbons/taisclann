@@ -2,6 +2,30 @@
 
 Notable changes to Taisclann. Versions follow [semantic versioning](https://semver.org); until 1.0, a minor version (0.x) can include changes that need action when upgrading, and its notes say what.
 
+## [0.5.2] - 2026-12-29
+
+### Integrations
+
+- **Administration → Webhooks is now Integrations**, with kinds of integration beside webhooks, each sent the same events with the same filters, retries and delivery log, in its own system's form. Secrets are kept encrypted and never shown again. See [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md).
+  - **Microsoft Teams** (an Adaptive Card through a channel's Workflows address) and **Slack** (Block Kit through an incoming webhook), with what depends on the record and a link.
+  - **PagerDuty** (Events API v2): an alert raised when a finding opens and resolved when it closes, `critical` when C1 systems or special category data are at stake.
+  - **Splunk**: every event to the HTTP Event Collector, source type `taisclann:event`.
+  - **Microsoft Sentinel**: every event to a custom table through the Logs Ingestion API, signed in as an Entra ID app.
+  - **ServiceNow and Jira tickets, both ways:** a ticket raised when a finding opens, a work note or comment when it changes, resolved when it closes; tickets closed in ServiceNow or Jira while the finding remains are noticed within five minutes, shown on the Findings page and sent as `ticket.closed_unresolved`. *Check sign-in* checks the account without raising a ticket.
+- **Alerts in:** alert sources with their own secret address take Splunk's webhook alert action or Taisclann's alert JSON (from Sentinel Logic Apps or monitoring), and `POST /api/alerts` takes them with an API token. An alert naming a record, by ID, name, short host name or IP address, becomes a finding on it, ranked by what depends on it, until it is resolved or expires, so a Splunk alert on a server can raise a ServiceNow ticket that names the clinical services at risk.
+- **The Splunk Enterprise Security asset lookup:** `GET /api/export/splunk-assets.csv`, with each asset's priority from the criticality of what depends on it.
+
+### History and correlation
+
+- Finding, alert, ticket, lifecycle and review events are kept for 180 days, and the fact sheet's **History** tab shows them with the record's changes.
+- Every finding that opens carries **the changes made in the previous 72 hours** to its record and to what the record needs, and **how often it has opened** in 30 days. The Findings page marks findings that keep coming back and shows each finding's tickets.
+
+### Housekeeping
+
+- The webhook code is split into events, integrations, senders, tickets, alerts and history.
+- CI no longer fails when GitHub cannot allocate a macOS runner; Linux and Windows must still pass.
+- Dependabot version updates, weekly and grouped (Go, npm, GitHub Actions, Docker, the harness's Python).
+
 ## [0.5.1] - 2026-12-28
 
 ### Ask

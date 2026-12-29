@@ -412,7 +412,11 @@ func (s *Server) findingsFor(ctx context.Context) ([]analysis.Finding, error) {
 	if err != nil {
 		return nil, err
 	}
-	return analysis.Hygiene{Intel: snap}.Run(ctx, s.Store)
+	f, err := analysis.Hygiene{Intel: snap}.Run(ctx, s.Store)
+	if err != nil {
+		return nil, err
+	}
+	return append(f, s.alertFindings(ctx)...), nil
 }
 
 func mcpExplain(ctx context.Context, s *Server, p *Principal, a map[string]any) (any, error) {

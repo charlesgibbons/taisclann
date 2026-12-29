@@ -22,7 +22,7 @@ import Deploy from './pages/agents/Deploy'
 import Groups from './pages/agents/Groups'
 import Tokens from './pages/admin/Tokens'
 import StarterPacks from './pages/admin/StarterPacks'
-import Webhooks from './pages/admin/Webhooks'
+import Integrations from './pages/admin/Integrations'
 import AiAssistants from './pages/admin/AiAssistants'
 import Ask from './pages/Ask'
 import Organisation from './pages/Organisation'
@@ -109,7 +109,8 @@ function App() {
           <Route path="admin/settings" element={<Settings />} />
           <Route path="admin/sign-in" element={<Need perm="settings:manage"><SignIn /></Need>} />
           <Route path="admin/starter-packs" element={<Need perm="settings:manage"><StarterPacks /></Need>} />
-          <Route path="admin/webhooks" element={<Need perm="settings:manage"><Webhooks /></Need>} />
+          <Route path="admin/integrations" element={<Need perm="settings:manage"><Integrations /></Need>} />
+          <Route path="admin/webhooks" element={<Navigate to="/admin/integrations" replace />} />
           <Route path="admin/ai-assistants" element={<Need perm="settings:manage"><AiAssistants /></Need>} />
           <Route path="admin/security-data" element={<Need perm="settings:manage"><SecurityData /></Need>} />
           <Route path="*" element={<div className="empty"><h3>Page not found</h3></div>} />

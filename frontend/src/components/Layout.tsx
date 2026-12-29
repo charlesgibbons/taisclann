@@ -134,7 +134,7 @@ export default function Layout() {
               {can('settings:manage') && on('intel') && <NavLink to="/admin/security-data">Security data</NavLink>}
               {can('settings:manage') && on('packs') && <NavLink to="/admin/starter-packs">Starter packs</NavLink>}
               {can('tokens:manage') && <NavLink to="/admin/tokens">API tokens</NavLink>}
-              {can('settings:manage') && on('webhooks') && <NavLink to="/admin/webhooks">Webhooks</NavLink>}
+              {can('settings:manage') && on('webhooks') && <NavLink to="/admin/integrations">Integrations</NavLink>}
               {can('settings:manage') && on('mcp') && <NavLink to="/admin/ai-assistants">AI assistants</NavLink>}
               {can('metamodel:manage') && <NavLink to="/admin/metamodel">Metamodel</NavLink>}
               {can('audit:read') && <NavLink to="/admin/audit">Audit log</NavLink>}

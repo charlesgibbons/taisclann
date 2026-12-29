@@ -413,6 +413,10 @@ const (
 	CollWebhooks       = "_webhook"
 	CollDeliveries     = "_webhook_delivery"
 	CollEventState     = "_event_state"
+	CollEvents         = "_event"
+	CollTickets        = "_ticket"
+	CollAlertSources   = "_alert_source"
+	CollAlerts         = "_alert"
 	// CollRelations holds the dependency edges. It is an ordinary collection.
 	CollRelations = "relation"
 )

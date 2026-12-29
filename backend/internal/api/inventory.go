@@ -13,7 +13,6 @@ import (
 	"github.com/charlesgibbons/taisclann/backend/internal/analysis"
 	"github.com/charlesgibbons/taisclann/backend/internal/auth"
 	"github.com/charlesgibbons/taisclann/backend/internal/graph"
-	"github.com/charlesgibbons/taisclann/backend/internal/intel"
 	"github.com/charlesgibbons/taisclann/backend/internal/model"
 	"github.com/charlesgibbons/taisclann/backend/internal/store"
 )
@@ -298,25 +297,6 @@ func (s *Server) deleteFactSheet(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "relationsRemoved": len(rels)})
 }
 
-func (s *Server) factSheetHistory(w http.ResponseWriter, r *http.Request) {
-	typ, ok := s.knownType(w, r)
-	if !ok {
-		return
-	}
-	docs, _, err := s.Store.List(r.Context(), model.CollAudit, store.ListOptions{
-		Filter: map[string]string{"collection": typ, "docId": r.PathValue("id")}, Limit: 200})
-	if err != nil {
-		storeErr(w, err)
-		return
-	}
-	out := make([]map[string]any, 0, len(docs))
-	for _, d := range docs {
-		delete(d.Data, "ip") // only auditors see addresses
-		out = append(out, d.Data)
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
 type relationBody struct {
 	FromType    string `json:"fromType"`
 	From        string `json:"from"`
@@ -465,6 +445,7 @@ func (s *Server) stats(w http.ResponseWriter, r *http.Request) {
 	p := principal(r)
 	if p.Perms.Has(auth.PermFindings) {
 		f, err := analysis.Hygiene{}.Run(ctx, s.Store)
+		f = append(f, s.alertFindings(ctx)...)
 		if err == nil {
 			sev := map[string]int{}
 			for _, x := range f {
@@ -610,12 +591,7 @@ func (s *Server) suggestName(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) findings(w http.ResponseWriter, r *http.Request) {
-	snap, err := intel.LoadEnabled(r.Context(), s.Store)
-	if err != nil {
-		storeErr(w, err)
-		return
-	}
-	f, err := analysis.Hygiene{Intel: snap}.Run(r.Context(), s.Store)
+	f, err := s.findingsFor(r.Context())
 	if err != nil {
 		storeErr(w, err)
 		return
@@ -635,9 +611,12 @@ func (s *Server) findings(w http.ResponseWriter, r *http.Request) {
 	}
 	type withImpact struct {
 		analysis.Finding
-		Impact map[string]any `json:"impact,omitempty"`
-		Stake  int            `json:"stake"`
+		Impact      map[string]any   `json:"impact,omitempty"`
+		Stake       int              `json:"stake"`
+		Tickets     []map[string]any `json:"tickets,omitempty"`
+		TimesOpened int              `json:"timesOpened,omitempty"`
 	}
+	tickets, opened := s.ticketsByFinding(r.Context()), s.findingHistory(r.Context())
 	names := func(refs []intentRef, n int) []string {
 		out := []string{}
 		for _, r := range refs {
@@ -650,7 +629,7 @@ func (s *Server) findings(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]withImpact, 0, len(f))
 	for _, x := range f {
-		wi := withImpact{Finding: x}
+		wi := withImpact{Finding: x, Tickets: tickets[x.ID], TimesOpened: opened[x.ID]}
 		if im, ok := g.impactOf(x.Type, x.DocID, 8); ok {
 			wi.Stake = im.Stake
 			wi.Impact = map[string]any{"applications": names(im.Applications, 5), "applicationCount": len(im.Applications),

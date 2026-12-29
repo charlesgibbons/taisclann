@@ -13,19 +13,18 @@ import (
 	"fmt"
 	"github.com/charlesgibbons/taisclann/backend/internal/auth"
 	"io"
-	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
-	"github.com/charlesgibbons/taisclann/backend/internal/analysis"
-	"github.com/charlesgibbons/taisclann/backend/internal/intel"
 	"github.com/charlesgibbons/taisclann/backend/internal/model"
 	"github.com/charlesgibbons/taisclann/backend/internal/store"
 )
@@ -34,29 +33,6 @@ import (
 // tools (n8n, Power Automate), chat, ticketing and security tools can react
 // at once. Each delivery is signed with the webhook's own secret, retried
 // with backoff when the receiver fails, and kept in a delivery log.
-
-// EventTypes lists every event a webhook can subscribe to, with what it means.
-var EventTypes = []map[string]string{
-	{"type": "finding.opened", "group": "Findings", "help": "A new finding, with what depends on the record"},
-	{"type": "finding.resolved", "group": "Findings", "help": "A finding no longer applies"},
-	{"type": "finding.changed", "group": "Findings", "help": "A finding's severity changed"},
-	{"type": "record.created", "group": "Register", "help": "A fact sheet was added"},
-	{"type": "record.updated", "group": "Register", "help": "A fact sheet changed, with what depends on it"},
-	{"type": "record.deleted", "group": "Register", "help": "A fact sheet was deleted"},
-	{"type": "review.waiting", "group": "Register", "help": "Discovery found new items or changes to review"},
-	{"type": "lifecycle.changed", "group": "Register", "help": "A lifecycle phase began, such as phase out or end of life"},
-	{"type": "pack.installed", "group": "Register", "help": "A starter pack was installed"},
-	{"type": "pack.removed", "group": "Register", "help": "A starter pack was removed"},
-	{"type": "security.signin_failures", "group": "Security", "help": "Five or more failed sign-ins to one account within ten minutes"},
-	{"type": "security.emergency_signin", "group": "Security", "help": "The emergency administrator signed in with a password"},
-	{"type": "security.roles_changed", "group": "Security", "help": "A user's roles changed, or a role's permissions"},
-	{"type": "security.token_created", "group": "Security", "help": "An API token was created"},
-	{"type": "security.token_revoked", "group": "Security", "help": "An API token was revoked"},
-	{"type": "security.webhook_changed", "group": "Security", "help": "A webhook was added, changed or deleted"},
-	{"type": "webhook.test", "group": "Webhooks", "help": "Sent by the Send test button"},
-}
-
-var severityRank = map[string]int{"info": 0, "low": 1, "medium": 2, "high": 3}
 
 // retryAfter is the wait before each retry; after the last the delivery fails.
 var retryAfter = []time.Duration{time.Minute, 5 * time.Minute, 30 * time.Minute, 2 * time.Hour, 6 * time.Hour}
@@ -68,6 +44,9 @@ type webhookState struct {
 	mu     sync.Mutex
 	fails  map[string][]time.Time // account -> recent failed sign-ins
 	warned map[string]time.Time
+	tokens map[string]cachedToken // OAuth tokens for integrations
+	// findingsDue asks the loop to look at findings now (an alert came in).
+	findingsDue atomic.Bool
 }
 
 func randomToken(prefix string, n int) string {
@@ -87,6 +66,7 @@ func (s *Server) hooks() *webhookState {
 		s.webhook.kick = make(chan struct{}, 1)
 		s.webhook.fails = map[string][]time.Time{}
 		s.webhook.warned = map[string]time.Time{}
+		s.webhook.tokens = map[string]cachedToken{}
 		dialer := &net.Dialer{Timeout: 10 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
 			host, _, err := net.SplitHostPort(address)
 			if err != nil {
@@ -127,22 +107,88 @@ func (s *Server) checkWebhookURL(raw string) error {
 }
 
 type webhookBody struct {
-	Name        string   `json:"name"`
-	URL         string   `json:"url"`
-	Enabled     *bool    `json:"enabled"`
-	Events      []string `json:"events"`
-	MinSeverity string   `json:"minSeverity"`
-	Branch      string   `json:"branch"`
-	Detail      string   `json:"detail"`
-	Format      string   `json:"format"`
+	Name string `json:"name"`
+	// Kind is webhook (the default), teams, slack, pagerduty, splunk,
+	// sentinel, servicenow or jira (senders.go).
+	Kind        string            `json:"kind"`
+	Settings    map[string]any    `json:"settings"`
+	Secrets     map[string]string `json:"secrets"` // write-only; empty keeps what is kept
+	URL         string            `json:"url"`
+	Enabled     *bool             `json:"enabled"`
+	Events      []string          `json:"events"`
+	MinSeverity string            `json:"minSeverity"`
+	Branch      string            `json:"branch"`
+	Detail      string            `json:"detail"`
+	Format      string            `json:"format"`
 }
 
 func (s *Server) webhookData(ctx context.Context, b webhookBody, cur map[string]any) (map[string]any, error) {
 	if strings.TrimSpace(b.Name) == "" {
-		return nil, errors.New("give the webhook a name")
+		return nil, errors.New("give it a name")
+	}
+	if b.Kind == "" {
+		b.Kind = str(cur["kind"])
+	}
+	kind, ok := kindByName(b.Kind)
+	if !ok {
+		return nil, fmt.Errorf("unknown kind %q", b.Kind)
+	}
+	if cur != nil && str(cur["kind"]) != "" && str(cur["kind"]) != kind.Name {
+		return nil, errors.New("the kind cannot be changed: add a new integration instead")
+	}
+	if kind.FixedURL != "" {
+		b.URL = kind.FixedURL
 	}
 	if err := s.checkWebhookURL(b.URL); err != nil {
 		return nil, err
+	}
+	settings, secrets := map[string]any{}, map[string]any{}
+	if old, ok := cur["secrets"].(map[string]any); ok {
+		for k, v := range old {
+			secrets[k] = v
+		}
+	}
+	for _, f := range kind.Fields {
+		if f.Type == "secret" {
+			if v := strings.TrimSpace(b.Secrets[f.Key]); v != "" {
+				secrets[f.Key] = v
+			}
+			continue
+		}
+		v := strings.TrimSpace(str(b.Settings[f.Key]))
+		if f.Type == "select" && v != "" && !slices.Contains(f.Options, v) {
+			return nil, fmt.Errorf("%s is one of %s", f.Label, strings.Join(f.Options, ", "))
+		}
+		if v != "" {
+			settings[f.Key] = v
+		}
+	}
+	for _, f := range kind.Fields {
+		shown := f.ShowIf == ""
+		if !shown {
+			k, want, _ := strings.Cut(f.ShowIf, "=")
+			got := str(settings[k])
+			if got == "" {
+				for _, g := range kind.Fields {
+					if g.Key == k {
+						got = g.Default
+					}
+				}
+			}
+			shown = slices.Contains(strings.Split(want, "|"), got)
+		}
+		if !shown {
+			continue
+		}
+		have := str(settings[f.Key]) != "" || (f.Type == "secret" && str(secrets[f.Key]) != "")
+		if f.Required && !have {
+			return nil, fmt.Errorf("give the %s", lowerFirst(f.Label))
+		}
+	}
+	for _, e := range b.Events {
+		if e != "*" && !kind.takes(strings.TrimSuffix(e, "*")) && !kind.takes(e) {
+			return nil, fmt.Errorf("%s does not take %s events", kind.Label, e)
+		}
 	}
 	if len(b.Events) == 0 {
 		return nil, errors.New("choose at least one event")
@@ -193,6 +239,7 @@ func (s *Server) webhookData(ctx context.Context, b webhookBody, cur map[string]
 	}
 	d["name"], d["url"], d["enabled"], d["events"] = strings.TrimSpace(b.Name), strings.TrimSpace(b.URL), enabled, b.Events
 	d["minSeverity"], d["branch"], d["detail"], d["format"] = b.MinSeverity, b.Branch, b.Detail, b.Format
+	d["kind"], d["settings"], d["secrets"] = kind.Name, settings, secrets
 	return d, nil
 }
 
@@ -202,7 +249,19 @@ func webhookView(d store.Doc) map[string]any {
 	if len(secret) > 10 {
 		hint = secret[:10] + "…"
 	}
-	return map[string]any{"id": d.ID, "name": d.Data["name"], "url": d.Data["url"], "enabled": d.Data["enabled"], "events": d.Data["events"],
+	set := []string{}
+	if sec, ok := d.Data["secrets"].(map[string]any); ok {
+		for k := range sec {
+			set = append(set, k)
+		}
+	}
+	sort.Strings(set)
+	kind := str(d.Data["kind"])
+	if kind == "" {
+		kind = "webhook"
+	}
+	return map[string]any{"id": d.ID, "name": d.Data["name"], "kind": kind, "settings": d.Data["settings"], "secretsSet": set,
+		"url": d.Data["url"], "enabled": d.Data["enabled"], "events": d.Data["events"],
 		"minSeverity": d.Data["minSeverity"], "branch": d.Data["branch"], "detail": d.Data["detail"], "format": d.Data["format"],
 		"secretHint": hint, "createdAt": d.CreatedAt, "lastDelivery": d.Data["lastDelivery"], "lastStatus": d.Data["lastStatus"]}
 }
@@ -217,7 +276,7 @@ func (s *Server) listWebhooks(w http.ResponseWriter, r *http.Request) {
 	for _, d := range docs {
 		out = append(out, webhookView(d))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"webhooks": out, "events": EventTypes, "allowHttp": s.Cfg.WebhookAllowHTTP})
+	writeJSON(w, http.StatusOK, map[string]any{"webhooks": out, "events": EventTypes, "kinds": integrationKinds, "allowHttp": s.Cfg.WebhookAllowHTTP})
 }
 
 func (s *Server) createWebhook(w http.ResponseWriter, r *http.Request) {
@@ -230,8 +289,11 @@ func (s *Server) createWebhook(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	secret := randomToken("whsec_", 32)
-	data["secret"] = secret
+	secret := ""
+	if data["kind"] == "webhook" {
+		secret = randomToken("whsec_", 32)
+		data["secret"] = secret
+	}
 	d, err := s.Store.Create(r.Context(), model.CollWebhooks, "", data, principal(r).UserID)
 	if err != nil {
 		storeErr(w, err)
@@ -239,7 +301,9 @@ func (s *Server) createWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, "create", model.CollWebhooks, d.ID, str(data["name"]), nil, map[string]any{"url": data["url"], "events": data["events"]})
 	v := webhookView(d)
-	v["secret"] = secret // shown once
+	if secret != "" {
+		v["secret"] = secret // shown once
+	}
 	writeJSON(w, http.StatusCreated, v)
 }
 
@@ -260,7 +324,7 @@ func (s *Server) updateWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var newSecret string
-	if r.URL.Query().Get("rotateSecret") == "true" {
+	if r.URL.Query().Get("rotateSecret") == "true" && data["kind"] == "webhook" {
 		newSecret = randomToken("whsec_", 32)
 		data["secret"] = newSecret
 	}
@@ -341,100 +405,29 @@ func (s *Server) testWebhook(w http.ResponseWriter, r *http.Request) {
 		storeErr(w, err)
 		return
 	}
-	ev := s.newEvent("webhook.test", map[string]any{"message": "A test from Taisclann's webhook settings", "webhook": str(hook.Data["name"])})
+	if k, _ := kindByName(str(hook.Data["kind"])); k.sender != nil {
+		if t, ok := k.sender.(tester); ok {
+			msg, err := t.test(r.Context(), s, hook)
+			if err != nil {
+				writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": err.Error()})
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": msg})
+			return
+		}
+	}
+	ev := s.newEvent("webhook.test", map[string]any{"message": "A test from Taisclann's integration settings", "webhook": str(hook.Data["name"])})
 	payload := s.payloadFor(hook, ev)
-	code, errText := s.deliver(r.Context(), hook, ev, payload, "test")
-	s.recordDelivery(r.Context(), hook, ev, payload, code, errText)
-	writeJSON(w, http.StatusOK, map[string]any{"ok": errText == "", "status": code, "error": errText})
-}
-
-// event is one thing that happened.
-type event struct {
-	ID   string         `json:"id"`
-	Type string         `json:"type"`
-	Time string         `json:"time"`
-	Data map[string]any `json:"data"`
-}
-
-func (s *Server) newEvent(typ string, data map[string]any) event {
-	return event{ID: randomToken("evt_", 12), Type: typ, Time: time.Now().UTC().Format(time.RFC3339), Data: data}
-}
-
-func eventMatches(patterns []string, typ string) bool {
-	for _, p := range patterns {
-		if p == "*" || p == typ || (strings.HasSuffix(p, ".*") && strings.HasPrefix(typ, strings.TrimSuffix(p, "*"))) {
-			return true
-		}
-	}
-	return false
-}
-
-// emit sends an event to every webhook that wants it. build makes the
-// event's data, and is called only when some webhook wants the event, as
-// working out impact reads the whole graph. severity is "" for events that
-// have none.
-func (s *Server) emit(ctx context.Context, typ, severity string, build func() map[string]any) {
-	if !s.ModuleOn("webhooks") {
-		return
-	}
-	hooks, err := store.ListAll(ctx, s.Store, model.CollWebhooks, store.ListOptions{})
-	if err != nil || len(hooks) == 0 {
-		return
-	}
-	var want []store.Doc
-	for _, h := range hooks {
-		if b, _ := h.Data["enabled"].(bool); !b {
-			continue
-		}
-		if !eventMatches(strSlice(h.Data["events"]), typ) {
-			continue
-		}
-		if severity != "" && severityRank[severity] < severityRank[str(h.Data["minSeverity"])] {
-			continue
-		}
-		want = append(want, h)
-	}
-	if len(want) == 0 {
-		return
-	}
-	ev := s.newEvent(typ, build())
-	for _, h := range want {
-		if br := str(h.Data["branch"]); br != "" && !eventInBranch(ev, br) {
-			continue
-		}
-		payload := s.payloadFor(h, ev)
-		now := time.Now().UTC().Format(time.RFC3339)
-		_, err := s.Store.Create(ctx, model.CollDeliveries, "", map[string]any{"webhookId": h.ID, "event": typ, "eventId": ev.ID,
-			"status": "pending", "attempts": 0.0, "nextAt": now, "createdAt": now, "payload": payload}, "system")
-		if err != nil {
-			slog.Error("queueing a webhook delivery", "err", err)
-		}
-	}
-	s.kickWebhooks()
-}
-
-// eventInBranch reports whether an event's impact reaches the organisation.
-func eventInBranch(ev event, branch string) bool {
-	im, ok := ev.Data["impact"].(Impact)
-	if !ok {
-		return false
-	}
-	for _, o := range im.Organisations {
-		if o.ID == branch {
-			return true
-		}
-	}
-	return im.Record.Type == "organisation" && im.Record.ID == branch
-}
-
-func (s *Server) link(typ, id string) string {
-	return strings.TrimRight(s.Cfg.PublicURL, "/") + "/fs/" + typ + "/" + id
+	res := s.deliver(r.Context(), hook, ev, payload, "test")
+	s.recordDelivery(r.Context(), hook, ev, payload, res.Code, res.Err)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": res.Err == "", "status": res.Code, "error": res.Err})
 }
 
 // payloadFor shapes an event for one webhook: its format and detail.
 func (s *Server) payloadFor(h store.Doc, ev event) map[string]any {
 	data := ev.Data
-	if str(h.Data["detail"]) == "minimal" {
+	webhook := str(h.Data["kind"]) == "" || str(h.Data["kind"]) == "webhook"
+	if webhook && str(h.Data["detail"]) == "minimal" {
 		min := map[string]any{}
 		for _, k := range []string{"record", "link", "finding", "source", "count", "pack"} {
 			if v, ok := data[k]; ok {
@@ -452,7 +445,7 @@ func (s *Server) payloadFor(h store.Doc, ev event) map[string]any {
 	var out map[string]any
 	_ = remarshal(map[string]any{"data": data}, &out) // plain JSON values, so it stores and signs the same
 	var p map[string]any
-	if str(h.Data["format"]) == "cloudevents" {
+	if webhook && str(h.Data["format"]) == "cloudevents" {
 		p = map[string]any{"specversion": "1.0", "id": ev.ID, "source": strings.TrimRight(s.Cfg.PublicURL, "/"),
 			"type": "org.taisclann." + ev.Type, "time": ev.Time, "datacontenttype": "application/json", "data": out["data"]}
 		if s.Cfg.TenantID != "" {
@@ -477,11 +470,24 @@ func Sign(secret string, at time.Time, body []byte) string {
 	return "t=" + ts + ",v1=" + hex.EncodeToString(m.Sum(nil))
 }
 
-// deliver posts one payload and returns the status code and any error text.
-func (s *Server) deliver(ctx context.Context, hook store.Doc, ev event, payload map[string]any, deliveryID string) (int, string) {
-	if err := s.checkWebhookURL(str(hook.Data["url"])); err != nil {
-		return 0, err.Error()
+type deliveryKey struct{}
+
+// deliver sends one event through its integration's kind.
+func (s *Server) deliver(ctx context.Context, hook store.Doc, ev event, payload map[string]any, deliveryID string) sendResult {
+	k, ok := kindByName(str(hook.Data["kind"]))
+	if !ok {
+		return sendResult{Err: "unknown kind of integration"}
 	}
+	if err := s.checkWebhookURL(str(hook.Data["url"])); err != nil {
+		return sendResult{Err: err.Error()}
+	}
+	return k.sender.send(context.WithValue(ctx, deliveryKey{}, deliveryID), s, hook, ev, payload)
+}
+
+// deliverWebhook posts one payload as a signed webhook and returns the
+// status code and any error text.
+func (s *Server) deliverWebhook(ctx context.Context, hook store.Doc, ev event, payload map[string]any) (int, string) {
+	deliveryID, _ := ctx.Value(deliveryKey{}).(string)
 	body, _ := json.Marshal(payload)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, str(hook.Data["url"]), bytes.NewReader(body))
 	if err != nil {
@@ -560,11 +566,14 @@ func (s *Server) DeliverDue(ctx context.Context) {
 			continue
 		}
 		payload, _ := d.Data["payload"].(map[string]any)
-		code, errText := s.deliver(ctx, hook, eventFrom(payload), payload, d.ID)
+		res := s.deliver(ctx, hook, eventFrom(payload), payload, d.ID)
+		code, errText := res.Code, res.Err
 		attempts := int(numOf(d.Data["attempts"])) + 1
 		d.Data["attempts"], d.Data["lastCode"], d.Data["lastError"] = float64(attempts), float64(code), errText
 		at := time.Now().UTC().Format(time.RFC3339)
 		switch {
+		case res.Skipped != "":
+			d.Data["status"], d.Data["lastError"] = "skipped", res.Skipped
 		case errText == "":
 			d.Data["status"], d.Data["deliveredAt"] = "delivered", at
 		case attempts > len(retryAfter):
@@ -594,20 +603,28 @@ func (s *Server) pruneDeliveries(ctx context.Context) {
 // RunWebhooks delivers events, and watches findings for changes, while the
 // server runs.
 func (s *Server) RunWebhooks(ctx context.Context) {
-	if !s.ModuleOn("webhooks") {
-		return
-	}
 	tick := time.NewTicker(15 * time.Second)
 	defer tick.Stop()
-	lastFindings, lastPrune := time.Time{}, time.Time{}
+	on := s.ModuleOn("webhooks")
+	lastFindings, lastPrune, lastTickets := time.Time{}, time.Time{}, time.Time{}
 	for {
-		s.DeliverDue(ctx)
-		if time.Since(lastFindings) > 15*time.Minute {
+		if on {
+			s.DeliverDue(ctx)
+		}
+		// Findings are watched whether or not anything is subscribed: the
+		// event log keeps their history.
+		if time.Since(lastFindings) > 15*time.Minute || s.hooks().findingsDue.Swap(false) {
 			s.CheckFindings(ctx)
 			lastFindings = time.Now()
 		}
+		if on && time.Since(lastTickets) > 5*time.Minute {
+			s.SyncTickets(ctx)
+			lastTickets = time.Now()
+		}
 		if time.Since(lastPrune) > time.Hour {
 			s.pruneDeliveries(ctx)
+			s.pruneEvents(ctx)
+			s.pruneAlerts(ctx)
 			lastPrune = time.Now()
 		}
 		select {
@@ -619,177 +636,6 @@ func (s *Server) RunWebhooks(ctx context.Context) {
 	}
 }
 
-// CheckFindings compares the findings with the last check and emits
-// finding.opened, finding.resolved and finding.changed. The first check
-// after any webhook exists only records where things stand, so a new
-// webhook isn't flooded with every finding the estate already has.
-func (s *Server) CheckFindings(ctx context.Context) {
-	hooks, err := store.ListAll(ctx, s.Store, model.CollWebhooks, store.ListOptions{})
-	if err != nil || len(hooks) == 0 {
-		return
-	}
-	snap, err := intel.LoadEnabled(ctx, s.Store)
-	if err != nil {
-		return
-	}
-	found, err := analysis.Hygiene{Intel: snap}.Run(ctx, s.Store)
-	if err != nil {
-		return
-	}
-	now := map[string]analysis.Finding{}
-	for _, f := range found {
-		now[f.ID] = f
-	}
-	state, err := s.Store.Get(ctx, model.CollEventState, "findings")
-	baseline := errors.Is(err, store.ErrNotFound)
-	before := map[string]any{}
-	if err == nil {
-		before, _ = state.Data["findings"].(map[string]any)
-	}
-	stored := map[string]any{}
-	for id, f := range now {
-		stored[id] = map[string]any{"severity": string(f.Severity), "title": f.Title, "rule": f.Rule, "type": f.Type, "docId": f.DocID, "docName": f.DocName}
-	}
-	if baseline {
-		_, _ = s.Store.Create(ctx, model.CollEventState, "findings", map[string]any{"findings": stored}, "system")
-		return
-	}
-	var graph *intentGraph
-	impactFor := func(f analysis.Finding) any {
-		if graph == nil {
-			if graph, err = s.loadIntentGraph(ctx); err != nil {
-				return nil
-			}
-		}
-		if im, ok := graph.impactOf(f.Type, f.DocID, 8); ok {
-			return im
-		}
-		return nil
-	}
-	findingData := func(f analysis.Finding, extra map[string]any) map[string]any {
-		d := map[string]any{"finding": map[string]any{"id": f.ID, "rule": f.Rule, "severity": string(f.Severity), "title": f.Title, "detail": f.Detail},
-			"record": map[string]any{"type": f.Type, "id": f.DocID, "name": f.DocName}}
-		if _, err := s.Store.Get(ctx, model.CollFactSheetTypes, f.Type); err == nil {
-			d["link"] = s.link(f.Type, f.DocID)
-			if im := impactFor(f); im != nil {
-				d["impact"] = im
-			}
-		}
-		for k, v := range extra {
-			d[k] = v
-		}
-		return d
-	}
-	for id, f := range now {
-		prev, seen := before[id].(map[string]any)
-		switch {
-		case !seen:
-			s.emit(ctx, "finding.opened", string(f.Severity), func() map[string]any { return findingData(f, nil) })
-		case str(prev["severity"]) != string(f.Severity):
-			s.emit(ctx, "finding.changed", string(f.Severity), func() map[string]any {
-				return findingData(f, map[string]any{"previousSeverity": str(prev["severity"])})
-			})
-		}
-	}
-	for id, v := range before {
-		if _, still := now[id]; still {
-			continue
-		}
-		p, _ := v.(map[string]any)
-		f := analysis.Finding{ID: id, Rule: str(p["rule"]), Severity: analysis.Severity(str(p["severity"])), Title: str(p["title"]),
-			Type: str(p["type"]), DocID: str(p["docId"]), DocName: str(p["docName"])}
-		s.emit(ctx, "finding.resolved", string(f.Severity), func() map[string]any { return findingData(f, nil) })
-	}
-	state.Data["findings"] = stored
-	_, _ = s.Store.Update(ctx, model.CollEventState, "findings", state.Data, 0, "system")
-}
-
-// eventFromAudit turns audited actions into events.
-func (s *Server) eventFromAudit(ctx context.Context, data map[string]any) {
-	action, coll, id, name := str(data["action"]), str(data["collection"]), str(data["docId"]), str(data["docName"])
-	actor := str(data["actorName"])
-	switch coll {
-	case model.CollUsers:
-		switch {
-		case action == "login" && str(data["via"]) == "emergency":
-			s.emit(ctx, "security.emergency_signin", "high", func() map[string]any {
-				return map[string]any{"account": name, "ip": data["ip"]}
-			})
-		case action == "login_failed":
-			if s.signinBurst(name) {
-				s.emit(ctx, "security.signin_failures", "medium", func() map[string]any {
-					return map[string]any{"account": name, "ip": data["ip"], "window": "10 minutes", "count": 5}
-				})
-			}
-		case (action == "create" || action == "update") && slices.Contains(strSlice(data["fields"]), "roles"):
-			s.emit(ctx, "security.roles_changed", "medium", func() map[string]any {
-				return map[string]any{"user": name, "roles": data["roles"], "by": actor}
-			})
-		}
-	case model.CollRoles:
-		s.emit(ctx, "security.roles_changed", "medium", func() map[string]any {
-			return map[string]any{"role": name, "action": action, "permissions": data["permissions"], "by": actor}
-		})
-	case model.CollTokens:
-		typ := map[string]string{"create": "security.token_created", "revoke": "security.token_revoked"}[action]
-		if typ != "" {
-			s.emit(ctx, typ, "low", func() map[string]any { return map[string]any{"token": name, "by": actor} })
-		}
-	case model.CollWebhooks:
-		s.emit(ctx, "security.webhook_changed", "low", func() map[string]any {
-			return map[string]any{"webhook": name, "action": action, "url": data["url"], "by": actor}
-		})
-	case model.CollPacks:
-		typ := map[string]string{"install": "pack.installed", "remove": "pack.removed"}[action]
-		if typ != "" {
-			s.emit(ctx, typ, "", func() map[string]any {
-				return map[string]any{"pack": map[string]any{"key": id, "name": name}, "records": data["records"], "by": actor}
-			})
-		}
-	default:
-		if strings.HasPrefix(coll, "_") || (action != "create" && action != "update" && action != "delete") {
-			return
-		}
-		if _, err := s.Store.Get(ctx, model.CollFactSheetTypes, coll); err != nil {
-			return
-		}
-		s.emit(ctx, "record."+map[string]string{"create": "created", "update": "updated", "delete": "deleted"}[action], "", func() map[string]any {
-			d := map[string]any{"record": map[string]any{"type": coll, "id": id, "name": name}, "fields": data["fields"], "by": actor}
-			if action != "delete" {
-				d["link"] = s.link(coll, id)
-				if g, err := s.loadIntentGraph(ctx); err == nil {
-					if im, ok := g.impactOf(coll, id, 8); ok {
-						d["impact"] = im
-					}
-				}
-			}
-			return d
-		})
-	}
-}
-
-// signinBurst counts failed sign-ins to an account and reports the fifth
-// within ten minutes, once a window.
-func (s *Server) signinBurst(account string) bool {
-	h := s.hooks()
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	now := time.Now()
-	var keep []time.Time
-	for _, t := range h.fails[account] {
-		if now.Sub(t) < 10*time.Minute {
-			keep = append(keep, t)
-		}
-	}
-	keep = append(keep, now)
-	h.fails[account] = keep
-	if len(keep) >= 5 && now.Sub(h.warned[account]) > 10*time.Minute {
-		h.warned[account] = now
-		return true
-	}
-	return false
-}
-
 // webhookRoutes are the routes of this component (see modules.go).
 func (s *Server) webhookRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/webhooks", need(auth.PermSettings, s.listWebhooks))
@@ -799,4 +645,14 @@ func (s *Server) webhookRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/webhooks/{id}/test", need(auth.PermSettings, s.testWebhook))
 	mux.HandleFunc("GET /api/webhooks/{id}/deliveries", need(auth.PermSettings, s.listDeliveries))
 	mux.HandleFunc("POST /api/webhooks/{id}/deliveries/{delivery}/resend", need(auth.PermSettings, s.resendDelivery))
+	s.alertRoutes(mux)
+}
+
+// lowerFirst lowers a label's first letter unless it starts an acronym
+// ("HEC token" stays as it is).
+func lowerFirst(s string) string {
+	if len(s) > 1 && s[1] >= 'A' && s[1] <= 'Z' {
+		return s
+	}
+	return strings.ToLower(s[:1]) + s[1:]
 }

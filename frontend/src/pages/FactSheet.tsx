@@ -357,9 +357,16 @@ export default function FactSheet() {
       {tab === 'history' && (
         <section className="card">
           <table className="table">
-            <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Fields changed</th></tr></thead>
+            <thead><tr><th>When</th><th>Who</th><th>What</th><th>Detail</th></tr></thead>
             <tbody>
-              {history.map((h, i) => (
+              {history.map((h, i) => h.kind === 'event' ? (
+                <tr key={i}>
+                  <td className="nowrap">{new Date(h.at).toLocaleString('en-GB')}</td>
+                  <td>{h.alert?.source ?? h.ticket?.system ?? 'Taisclann'}</td>
+                  <td className="hist-event">{eventLabel(h.type)}</td>
+                  <td>{h.severity && <span className={`sev sev-${h.severity}`}>{h.severity}</span>} {h.title ?? h.alert?.title ?? ''}{h.ticket?.number ? ` (${h.ticket.number})` : ''}</td>
+                </tr>
+              ) : (
                 <tr key={i}>
                   <td className="nowrap">{new Date(h.at).toLocaleString('en-GB')}</td>
                   <td>{h.actorName ?? '—'}</td>
@@ -375,4 +382,13 @@ export default function FactSheet() {
       {adding && <AddRelation type={typeKey} id={id} onClose={() => setAdding(false)} onAdded={() => { setAdding(false); void load() }} />}
     </div>
   )
+}
+
+const EVENT_LABELS: Record<string, string> = {
+  'finding.opened': 'Finding opened', 'finding.changed': 'Finding changed', 'finding.resolved': 'Finding resolved',
+  'alert.received': 'Alert received', 'ticket.created': 'Ticket raised', 'ticket.closed_unresolved': 'Ticket closed, finding remains',
+  'lifecycle.changed': 'Lifecycle changed', 'review.waiting': 'Waiting for review',
+}
+function eventLabel(t: string) {
+  return EVENT_LABELS[t] ?? t
 }

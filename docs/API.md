@@ -50,7 +50,12 @@ Programs authenticate with `Authorization: Bearer tc_…`. A token's permissions
 | GET | `/api/reports/tech-risk?from=&to=` | inventory:read |
 | GET | `/api/findings?impact=true` (with `impact=true`, each finding with what depends on its record and a stake score, ranked by stake) | findings:read |
 | GET | `/api/intent/{type}/{id}` (what depends on a record, up to capabilities and organisations, and what it needs: see [MCP.md](MCP.md)) | inventory:read |
-| GET, POST | `/api/webhooks`; PUT, DELETE `/api/webhooks/{id}`; POST `/api/webhooks/{id}/test`; GET `/api/webhooks/{id}/deliveries`; POST `/api/webhooks/{id}/deliveries/{delivery}/resend` ([WEBHOOKS.md](WEBHOOKS.md)) | settings:manage |
+| GET, POST | `/api/webhooks`; PUT, DELETE `/api/webhooks/{id}`; POST `/api/webhooks/{id}/test`; GET `/api/webhooks/{id}/deliveries`; POST `/api/webhooks/{id}/deliveries/{delivery}/resend` ([WEBHOOKS.md](WEBHOOKS.md), [INTEGRATIONS.md](INTEGRATIONS.md)) | settings:manage |
+| GET, POST | `/api/alert-sources`; PUT, DELETE `/api/alert-sources/{id}`; POST `/api/alerts/{id}/resolve` ([INTEGRATIONS.md](INTEGRATIONS.md#alerts-in)) | settings:manage |
+| POST | `/api/alert-in/{secret}`: an alert from an alert source (its secret address is its authority) | none |
+| POST | `/api/alerts`: an alert, matched to a record and kept as a finding | ingest:write |
+| GET | `/api/alerts`: recent alerts, matched or not | findings:read |
+| GET | `/api/export/splunk-assets.csv`: the Splunk Enterprise Security asset lookup | export:read |
 | GET | `/api/ask` (the questions this user may ask, and the finding rules) | inventory:read |
 | POST | `/api/ask/{question}` (impact, depends_on, explain, who_owns, findings, organisation, estate_query: the MCP tools' arguments and answers, [MCP.md](MCP.md)) | inventory:read, and findings:read for findings |
 | POST | `/api/mcp` (the MCP server, for AI assistants: API tokens only, [MCP.md](MCP.md)) | inventory:read, and each tool's own permission |

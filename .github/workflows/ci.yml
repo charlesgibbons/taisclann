@@ -47,6 +47,10 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    # GitHub's macOS runners are sometimes not allocated ("capacity
+    # constraints"): that is reported, but does not fail the run. Linux and
+    # Windows still must pass.
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     timeout-minutes: 40
     defaults: { run: { working-directory: backend } }
     steps:
