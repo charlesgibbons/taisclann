@@ -7,7 +7,7 @@ ARG VERSION=dev
 # ---- web front end ----
 # The built front end is the same on every architecture, so build it once,
 # natively, rather than under emulation.
-FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS web
+FROM --platform=$BUILDPLATFORM node:26-bookworm-slim AS web
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -47,7 +47,7 @@ RUN TAISCLANN_DUCKDB_EXTENSION_DIR=/out/duckdb-extensions go test -count=1 ./...
 # For the "Steampipe (MCP)" connection: a collector that may start Turbot's
 # Steampipe MCP server, and no other program. Build it with
 #   docker build --target collector-mcp -t taisclann-collector-mcp .
-FROM node:22-bookworm-slim AS collector-mcp
+FROM node:26-bookworm-slim AS collector-mcp
 ARG STEAMPIPE_MCP_VERSION=0.3.0
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates \
@@ -69,8 +69,8 @@ CMD ["run"]
 #   docker build --target control -t taisclann-control .
 # It carries helm and kubectl (the Helm driver), the docker client (the
 # Docker driver) and the chart.
-FROM alpine/helm:3.16.4 AS helm
-FROM docker:27-cli AS dockercli
+FROM alpine/helm:4.3.3 AS helm
+FROM docker:29-cli AS dockercli
 FROM debian:bookworm-slim AS control
 ARG VERSION
 ARG KUBECTL_VERSION=v1.31.4
