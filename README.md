@@ -22,7 +22,7 @@ It takes its approach from enterprise architecture tools such as LeanIX (fact sh
 - **Set up & add.** A guided hub for adding anything, bulk import (CSV and JSON), metamodel changes and inviting people.
 - **Import your own spreadsheets.** An Excel workbook or CSV in any layout: map each column onto existing fields, new fields or relationships, translate values, preview, and send the rows to the review queue. Next month's file is recognised and reuses the mapping ([docs/IMPORT.md](docs/IMPORT.md)).
 - **Users, roles and permissions.** Built-in roles (Administrator, Architect, Editor, Auditor, Viewer), custom roles from 15 permissions, and a full audit log.
-- **Sign-in.** Local accounts, plus OpenID Connect single sign-on with any number of identity providers (Microsoft Entra ID, Okta, Keycloak, Google and others), their groups mapped to roles, multi-factor sign-in required where the provider reports it, and passwords turned off apart from an emergency administrator. SCIM 2.0 provisioning is next on the roadmap.
+- **Sign-in.** Local accounts, plus OpenID Connect single sign-on with any number of identity providers (Microsoft Entra ID, Okta, Keycloak, Google and others), their groups mapped to roles, multi-factor sign-in required where the provider reports it, and passwords turned off apart from an emergency administrator ([docs/SSO.md](docs/SSO.md)). SCIM 2.0 provisioning per provider creates, updates and removes accounts and keeps groups, so disabling someone at the provider signs them out and revokes their API tokens at once ([docs/SCIM.md](docs/SCIM.md)).
 - **Exports for service management tools.** A ServiceNow CMDB pack (CSV per CMDB class plus `cmdb_rel_ci`), CSV per type (for Jira Service Management Assets, TOPdesk, iTop and so on), GraphML, and a full JSON bundle that Taisclann can import again.
 - **What depends on it.** Every relation knows which way trouble travels, so Taisclann follows a record up to the applications, business capabilities and divisions that rely on it. A finding about an unpatched server says which capability and division are exposed, whether special category data is involved and whom to involve, and findings are ranked by what is at stake. Each fact sheet has a **What depends on it** tab. See [docs/INTENT_GRAPH.md](docs/INTENT_GRAPH.md).
 - **Ask.** Questions about the estate, answered from what depends on what: what is affected if something fails, what it needs, why it exists, who to call, which risks reach a division, what a division uses, and across the whole estate questions such as "which C1 applications depend on a server running Windows Server 2012?", each answer with the path that explains it. No AI model is involved and nothing leaves Taisclann; AI assistants can ask the same questions through the MCP server.
@@ -123,7 +123,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/API.md](docs/API.md).
 
 ## Roadmap
 
-SCIM 2.0 provisioning, more discovery connectors (GLPI, NetBox), continuous security analysis of listed systems, MFA for local accounts, key rotation and outbound sync to service management tools. See [docs/ROADMAP.md](docs/ROADMAP.md).
+More discovery connectors (GLPI, NetBox), continuous security analysis of listed systems, MFA for local accounts, key rotation and outbound sync to service management tools. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Contributing
 

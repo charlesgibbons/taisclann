@@ -513,6 +513,7 @@ func (s *Server) deleteIdP(w http.ResponseWriter, r *http.Request) {
 		storeErr(w, err)
 		return
 	}
+	s.forgetSCIM(ctx, id)
 	s.audit(r, "delete", model.CollIdPs, id, p.Name, nil, nil)
 	w.WriteHeader(http.StatusNoContent)
 }

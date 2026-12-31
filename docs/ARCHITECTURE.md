@@ -4,7 +4,7 @@
  Browser (React SPA) ──HTTPS──▶ taisclann (Go, net/http)
                                   │  middleware: recover → log → security headers → origin check → session + CSRF
                                   │  handlers:  setup · auth/OIDC · fact sheets · relations · graph · naming
-                                  │             findings · import/export · users/roles/audit · settings · /scim/v2 (reserved)
+                                  │             findings · import/export · users/roles/audit · settings · /scim/v2         
                                   ▼
                            store.Store interface
                             ├─ DuckDB   (encrypted file, AES-256-GCM)  ← production

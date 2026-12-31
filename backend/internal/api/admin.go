@@ -20,8 +20,9 @@ func userView(d store.Doc) map[string]any {
 		"id": d.ID, "email": d.Data["email"], "displayName": d.Data["displayName"],
 		"roles": strSlice(d.Data["roles"]), "status": d.Data["status"], "authSource": d.Data["authSource"],
 		"lastLoginAt": d.Data["lastLoginAt"], "externalId": d.Data["externalId"], "oidcProvider": d.Data["oidcProvider"],
-		"linked":      str(d.Data["oidcSubject"]) != "",
-		"hasPassword": str(d.Data["passwordHash"]) != "", "createdAt": d.CreatedAt, "version": d.Version,
+		"scimProvider": d.Data["scimProvider"],
+		"linked":       str(d.Data["oidcSubject"]) != "",
+		"hasPassword":  str(d.Data["passwordHash"]) != "", "createdAt": d.CreatedAt, "version": d.Version,
 	}
 }
 
@@ -384,7 +385,7 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
 		"organisationName": s.setting(r.Context(), "organisationName"),
 		"version":          Version,
 		"oidcEnabled":      len(s.enabledProviders(r.Context())) > 0,
-		"scim":             "planned",
+		"scim":             "available",
 	}
 	if principal(r).Perms.Has(auth.PermSettings) {
 		info := s.Store.Info()

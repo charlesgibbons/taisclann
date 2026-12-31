@@ -158,4 +158,4 @@ See [PROBE.md](PROBE.md).
 
 ## SCIM
 
-`/scim/v2/*` is reserved for SCIM 2.0 provisioning (RFC 7643/7644) and currently returns `501 Not Implemented`. User documents already carry `externalId`, `status` (active/disabled) and `email`, ready for it.
+`/scim/v2/*` is SCIM 2.0 provisioning (RFC 7643/7644) for identity providers: `Users`, `Groups`, `ServiceProviderConfig`, `ResourceTypes` and `Schemas`, authenticated with a per-provider bearer token (`tcscim_…`), not a session or API token. `GET /api/identity-providers/{id}/scim`, `POST /api/identity-providers/{id}/scim/token` and `DELETE /api/identity-providers/{id}/scim` (settings:manage) turn it on and off. See [SCIM.md](SCIM.md).

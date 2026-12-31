@@ -60,6 +60,9 @@ func (s *Server) coreRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/identity-providers/test", need(auth.PermSettings, s.testIdP))
 	mux.HandleFunc("PUT /api/identity-providers/{id}", need(auth.PermSettings, s.updateIdP))
 	mux.HandleFunc("DELETE /api/identity-providers/{id}", need(auth.PermSettings, s.deleteIdP))
+	mux.HandleFunc("GET /api/identity-providers/{id}/scim", need(auth.PermSettings, s.getSCIM))
+	mux.HandleFunc("POST /api/identity-providers/{id}/scim/token", need(auth.PermSettings, s.newSCIMToken))
+	mux.HandleFunc("DELETE /api/identity-providers/{id}/scim", need(auth.PermSettings, s.deleteSCIM))
 	mux.HandleFunc("GET /api/sign-in-policy", need(auth.PermSettings, s.getPolicy))
 	mux.HandleFunc("PUT /api/sign-in-policy", need(auth.PermSettings, s.putPolicy))
 	mux.HandleFunc("GET /api/users", need(auth.PermUsers, s.listUsers))
@@ -84,5 +87,5 @@ func (s *Server) coreRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/service-accounts", need(auth.PermTokens, s.createServiceAccount))
 
 	// SCIM 2.0 (RFC 7643/7644): reserved for the identity-management integration.
-	mux.HandleFunc("/scim/v2/", s.scimNotYet)
+	mux.HandleFunc("/scim/v2/", s.scim)
 }

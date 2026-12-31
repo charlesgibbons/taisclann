@@ -417,6 +417,8 @@ const (
 	CollTickets        = "_ticket"
 	CollAlertSources   = "_alert_source"
 	CollAlerts         = "_alert"
+	CollSCIM           = "_scim_config"
+	CollSCIMGroups     = "_scim_group"
 	// CollRelations holds the dependency edges. It is an ordinary collection.
 	CollRelations = "relation"
 )
