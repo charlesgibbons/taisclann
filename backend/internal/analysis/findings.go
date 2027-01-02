@@ -79,6 +79,22 @@ func date(v any) (time.Time, bool) {
 	return t, err == nil
 }
 
+// live reports whether a record is in use: its lifecycle is Active or Phase
+// out, or its Active date has passed and no end of life has.
+func live(d store.Doc, now time.Time) bool {
+	switch str(d.Data["lifecycle"]) {
+	case "Active", "Phase out":
+		return true
+	case "Plan", "Phase in", "End of life":
+		return false
+	}
+	if end, ok := date(d.Data["lifecycleEndOfLife"]); ok && !end.After(now) {
+		return false
+	}
+	a, ok := date(d.Data["lifecycleActive"])
+	return ok && !a.After(now)
+}
+
 func (h Hygiene) Run(ctx context.Context, s store.Store) ([]Finding, error) {
 	now := time.Now().UTC()
 	if h.Now != nil {
@@ -135,6 +151,30 @@ func (h Hygiene) Run(ctx context.Context, s store.Store) ([]Finding, error) {
 		if important(d) && !hasOrg[d.ID] {
 			add("app-no-organisation", Low, "application", d, "No organisation recorded",
 				"Record which business unit uses or owns this application, so impact and accountability are clear.")
+		}
+		if strings.HasPrefix(str(d.Data["criticality"]), "C2") && (str(d.Data["businessOwner"]) == "" || str(d.Data["technicalOwner"]) == "") {
+			var missing []string
+			if str(d.Data["businessOwner"]) == "" {
+				missing = append(missing, "business owner")
+			}
+			if str(d.Data["technicalOwner"]) == "" {
+				missing = append(missing, "technical owner")
+			}
+			add("app-important-no-owner", Medium, "application", d, "Important application without an owner",
+				"This C2 application has no "+strings.Join(missing, " and no ")+", so no one answers for it.")
+		}
+		// A clinical system in use needs an approved clinical safety case
+		// (DCB0129 and DCB0160 in the NHS). The field exists where a pack or
+		// an administrator adds it.
+		if cs, ok := d.Data["clinicalSafetyCase"]; ok && live(d, now) {
+			switch str(cs) {
+			case "Not started", "":
+				add("app-clinical-safety-case", High, "application", d, "Clinical system live without a clinical safety case",
+					"This system is in use but its clinical safety case has not been started. DCB0160 requires one before a clinical system goes live.")
+			case "In progress":
+				add("app-clinical-safety-case", Medium, "application", d, "Clinical safety case not yet approved",
+					"This system is in use while its clinical safety case is still in progress.")
+			}
 		}
 		if !related[d.ID] {
 			add("app-no-relations", Info, "application", d, "No dependencies recorded",

@@ -123,7 +123,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/API.md](docs/API.md).
 
 ## Roadmap
 
-More discovery connectors (GLPI, NetBox), continuous security analysis of listed systems, MFA for local accounts, key rotation and outbound sync to service management tools. See [docs/ROADMAP.md](docs/ROADMAP.md).
+Towards a trial launch at 0.6.5: DuckDB 2.0, key rotation and encrypted backups (0.5.5); multi-factor sign-in for password accounts, an OpenAPI specification and two-way ServiceNow and Jira Assets sync (0.5.6); redundancy in the intent graph, OpenTelemetry, Terraform, Active Directory, Axonius and Flexera discovery, and continuous security checks (0.5.7); surveys, comments and a control plane front end (0.5.8). See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Contributing
 

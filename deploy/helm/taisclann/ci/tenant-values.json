@@ -1,6 +1,6 @@
 {
   "publicUrl": "https://acme.taisclann.example.org",
-  "image": {"repository": "ghcr.io/charlesgibbons/taisclann", "tag": "0.5.3"},
+  "image": {"repository": "ghcr.io/charlesgibbons/taisclann", "tag": "0.5.4"},
   "tenant": {"id": "acme"},
   "keyProvider": {"name": "aws-kms", "keyRef": "arn:aws:kms:eu-west-2:111122223333:key/abc", "wrappedKey": "aws-kms:v1:AAAA"},
   "setupToken": {"enabled": true, "value": "setup-token-value"},

@@ -96,10 +96,10 @@ The estate has deliberate problems, of the kinds every trust has. Most become **
 | The dictation server's Windows Server 2016 reaches the end of extended support on 12 January 2027 | Findings (support ending) |
 | The EPR's clinical database, holding special category data, is not encrypted at rest | Findings (sensitive data not encrypted) |
 | The pharmacy stock database is not encrypted either | Findings |
-| The Patient Portal has no technical owner | Its fact sheet (and its completeness score); *who owns it* on the Ask page comes back without a technical owner |
+| The Patient Portal has no technical owner | Findings (important application without an owner) |
 | Bed Management is business critical with no recovery time or recovery point | Findings (no recovery time objective) |
 | The Legacy PAS reaches end of life in six months, and Outpatients still uses it | The lifecycle roadmap report; its impact shows Outpatients |
-| The maternity system is live with its clinical safety case not started | Its fact sheet's clinical safety case (DCB0160) field |
+| The maternity system is live with its clinical safety case not started | Findings (clinical system live without a clinical safety case), high |
 | 4,200 people use the EPR on 4,000 licences | Findings (licence over-deployed) |
 | The payroll bureau's contract ends in 45 days | Findings (contract ending) |
 | Two SaaS tools nobody approved, one with no owner | Findings (unsanctioned SaaS, not behind single sign-on) |

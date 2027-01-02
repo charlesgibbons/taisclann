@@ -19,7 +19,7 @@ description: >-
   Example NHS Trust (ODS code RZZ) runs Example General Hospital and Example
   Community Hospital. Its clinical services sit in four divisions under the
   Chief Operating Officer, and its corporate directorates under the Chief
-  Executive. The estate holds 24 applications and SaaS services, 24 servers,
+  Executive. The estate holds 25 applications and SaaS services, 24 servers,
   the interfaces between the clinical systems, and the NHS governance roles
   (Information Asset Owners, the SIRO, clinical safety officers) that the Data
   Security and Protection Toolkit asks for.

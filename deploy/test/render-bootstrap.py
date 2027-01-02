@@ -10,7 +10,7 @@ import sys
 src = pathlib.Path(__file__).resolve().parent.parent / "vm" / "bootstrap.sh.tftpl"
 text = src.read_text()
 values = {"domain": "taisclann.example.org", "acme_email": "it@example.org",
-          "image": "ghcr.io/charlesgibbons/taisclann:0.5.3", "registry_username": "", "registry_password": ""}
+          "image": "ghcr.io/charlesgibbons/taisclann:0.5.4", "registry_username": "", "registry_password": ""}
 used = set(re.findall(r"(?<!\$)\$\{(\w+)\}", text))
 if used != set(values):
     sys.exit(f"template variables {sorted(used)} differ from the modules' {sorted(values)}")

@@ -2,6 +2,22 @@
 
 Notable changes to Taisclann. Versions follow [semantic versioning](https://semver.org); until 1.0, a minor version (0.x) can include changes that need action when upgrading, and its notes say what.
 
+## [0.5.4] - 2027-01-02
+
+### Findings
+
+- **Clinical system live without a clinical safety case** (high), or with its case still in progress (medium): for applications with a clinical safety case field (the Example Acute Trust adds one) that are in use by their lifecycle.
+- **Important application without an owner** (medium): C2 applications with no business or technical owner. C1 applications were already covered.
+
+### Example Acute Trust
+
+- Its description counts 25 applications and SaaS services (it said 24). The Patient Portal's missing owner and the maternity system's missing safety case now show as findings.
+
+### Housekeeping
+
+- [docs/ROADMAP.md](docs/ROADMAP.md) rewritten: the plan to a trial launch at 0.6.5, and a summary of what is done.
+- Harness dependencies updated (pytest, Playwright, cryptography).
+
 ## [0.5.3] - 2026-12-31
 
 ### SCIM provisioning
