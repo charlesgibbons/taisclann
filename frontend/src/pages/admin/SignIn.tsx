@@ -127,6 +127,7 @@ export function SignIn() {
               </table>
             </div>
           )}
+          <Provisioning provider={p} onError={setError} />
         </section>
       ))}
 
@@ -297,5 +298,77 @@ function ProviderForm({ provider, roles, onClose, onSaved }: { provider: Provide
         </div>
       </form>
     </Modal>
+  )
+}
+
+interface ScimState { enabled: boolean; baseUrl: string; tokenCreatedAt?: string; lastUsedAt?: string; users: number; groups: number }
+
+// Provisioning: SCIM 2.0 for one identity provider. The provider creates,
+// updates and removes accounts and keeps groups; the token is shown once.
+function Provisioning({ provider, onError }: { provider: Provider; onError: (e: string | null) => void }) {
+  const [st, setSt] = useState<ScimState | null>(null)
+  const [token, setToken] = useState<string | null>(null)
+  const [copied, setCopied] = useState('')
+  const load = useCallback(() => {
+    get<ScimState>(`/api/identity-providers/${provider.id}/scim`).then(setSt).catch((e) => onError(e.message))
+  }, [provider.id, onError])
+  useEffect(load, [load])
+  if (!st) return null
+  const day = (s?: string) => (s ? new Date(s).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '')
+
+  async function makeToken() {
+    if (st?.enabled && !confirm(`Make a new SCIM token for ${provider.name}? The current one stops working at once, so update it at the provider straight away.`)) return
+    try {
+      const r = await post<{ token: string }>(`/api/identity-providers/${provider.id}/scim/token`)
+      setToken(r.token)
+      load()
+    } catch (e: any) { onError(e.message) }
+  }
+  async function turnOff() {
+    if (!confirm(`Turn SCIM off for ${provider.name}? Its token stops working. Accounts it provisioned stay as they are.`)) return
+    try { await del(`/api/identity-providers/${provider.id}/scim`); load() } catch (e: any) { onError(e.message) }
+  }
+  const copy = (what: string, v: string) => { navigator.clipboard?.writeText(v); setCopied(what) }
+
+  return (
+    <div className="provisioning">
+      <h3>Provisioning (SCIM)</h3>
+      {st.enabled ? (
+        <>
+          <p className="small">
+            {provider.name} creates, updates and removes accounts here, and keeps its groups{provider.roleMappings.length > 0 ? ', which give roles through the mapping above' : ''}.
+            Disabling someone at the provider signs them out of Taisclann and revokes their API tokens at once.
+          </p>
+          <dl className="facts">
+            <div><dt>SCIM address</dt><dd><code>{st.baseUrl}</code> <button className="btn small ghost" onClick={() => copy('url', st.baseUrl)}>{copied === 'url' ? 'Copied' : 'Copy'}</button></dd></div>
+            <div><dt>Token</dt><dd>Made {day(st.tokenCreatedAt)}</dd></div>
+            <div><dt>Last used</dt><dd>{st.lastUsedAt ? day(st.lastUsedAt) : 'Not yet'}</dd></div>
+            <div><dt>Provisioned</dt><dd>{st.users} {st.users === 1 ? 'account' : 'accounts'}, {st.groups} {st.groups === 1 ? 'group' : 'groups'}</dd></div>
+          </dl>
+          <div className="row" style={{ marginTop: 8 }}>
+            <button className="btn small" onClick={makeToken}>New token</button>
+            <button className="btn small ghost danger" onClick={turnOff}>Turn off</button>
+          </div>
+        </>
+      ) : (
+        <div className="row" style={{ alignItems: 'center', gap: 12 }}>
+          <p className="small muted" style={{ margin: 0, flex: 1 }}>
+            Let {provider.name} create and remove accounts and keep groups, so leavers lose access as soon as they are disabled there.
+          </p>
+          <button className="btn small" onClick={makeToken}>Turn on SCIM</button>
+        </div>
+      )}
+      {token && (
+        <Modal title={`SCIM for ${provider.name}`} onClose={() => { setToken(null); setCopied('') }}>
+          <p>Give {provider.name} these two values. The token is shown only now.</p>
+          <label>Tenant URL (SCIM address)<pre className="code" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>{st.baseUrl}</pre></label>
+          <label>Secret token<pre className="code" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>{token}</pre></label>
+          <div className="modal-foot">
+            <button className="btn" onClick={() => copy('token', token)}>{copied === 'token' ? 'Copied' : 'Copy token'}</button>
+            <button className="btn primary" onClick={() => { setToken(null); setCopied('') }}>Done</button>
+          </div>
+        </Modal>
+      )}
+    </div>
   )
 }

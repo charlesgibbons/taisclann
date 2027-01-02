@@ -29,6 +29,8 @@ Taisclann is configured with environment variables. Any variable can instead be 
 
 ## Single sign-on (OIDC)
 
+The full guide, with set-up for Entra ID, Okta, Google and Keycloak, group mapping, multi-factor sign-in and turning passwords off, is [SSO.md](SSO.md). SCIM provisioning is in [SCIM.md](SCIM.md).
+
 Since 0.2.2, identity providers are added and managed in the app, under **Administration → Sign-in & identity**: any number of OpenID Connect providers (Entra ID, Okta, Google, Keycloak and others), each with a mapping of its groups to roles, an optional multi-factor requirement, and whether accounts are created at first sign-in. The same page turns passwords off. The redirect URI to register with each provider is `<PUBLIC_URL>/api/auth/oidc/callback`.
 
 The environment variables below still work: they set up one provider (shown as "from environment"), whose issuer and client stay here while its mapping and rules are set in the app.

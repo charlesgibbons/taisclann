@@ -13,6 +13,7 @@ interface User {
   lastLoginAt?: string
   hasPassword: boolean
   oidcProvider?: string
+  scimProvider?: string
   linked?: boolean
 }
 interface Role {
@@ -74,7 +75,7 @@ export function Users() {
                 <td>{u.email || <span className="muted">—</span>}</td>
                 <td>{u.roles.map(roleName).join(', ')}</td>
                 <td>{u.authSource === 'oidc'
-                  ? <>{config?.providers?.find((p) => p.id === (u.oidcProvider || (u.linked ? 'env' : '')))?.name ?? 'Single sign-on'}{!u.linked && <span className="muted small"> (not signed in yet)</span>}</>
+                  ? <>{config?.providers?.find((p) => p.id === (u.oidcProvider || (u.linked ? 'env' : '')))?.name ?? 'Single sign-on'}{u.scimProvider && <span className="pill" title="Created and kept up to date by the identity provider (SCIM)">provisioned</span>}{!u.linked && <span className="muted small"> (not signed in yet)</span>}</>
                   : u.authSource === 'service' ? 'Service account (API tokens)' : 'Password'}</td>
                 <td><span className={'status ' + u.status}>{u.status}</span></td>
                 <td className="muted">{u.lastLoginAt ? timeAgo(u.lastLoginAt) : 'never'}</td>

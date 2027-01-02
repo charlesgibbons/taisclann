@@ -214,6 +214,11 @@ func (s *Server) clientIP(r *http.Request) string {
 // withAuth attaches the signed-in user, if any, and enforces the CSRF token.
 func (s *Server) withAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// SCIM authenticates with its own per-provider tokens (scim.go).
+		if strings.HasPrefix(r.URL.Path, "/scim/") {
+			next.ServeHTTP(w, r)
+			return
+		}
 		if h := r.Header.Get("Authorization"); h != "" {
 			if !strings.HasPrefix(h, "Bearer ") {
 				writeErr(w, http.StatusUnauthorized, "use Authorization: Bearer <token>")

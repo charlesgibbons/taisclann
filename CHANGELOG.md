@@ -2,6 +2,23 @@
 
 Notable changes to Taisclann. Versions follow [semantic versioning](https://semver.org); until 1.0, a minor version (0.x) can include changes that need action when upgrading, and its notes say what.
 
+## [0.5.3] - 2026-12-31
+
+### SCIM provisioning
+
+- **SCIM 2.0** (RFC 7643/7644) at `/scim/v2`, turned on per identity provider under **Administration → Sign-in & identity**, with a bearer token of its own (shown once, kept as a hash). Users, Groups, ServiceProviderConfig, ResourceTypes and Schemas, with the filters, PATCH forms and string booleans that Microsoft Entra ID, Okta and others send. See [docs/SCIM.md](docs/SCIM.md).
+- **Groups give roles** through the provider's existing group mapping, matched by display name or external ID, as soon as membership changes. Signing in leaves those roles alone. The last administrator always keeps their role and cannot be disabled or deleted by SCIM.
+- **Deprovisioning is immediate:** disabling someone at the provider disables their account, ends their sessions and revokes their API tokens; deleting them deletes the account.
+- A provider sees only its own single sign-on accounts, adopts accounts made for "any provider" rather than duplicating them, and can never take over a password account.
+- Users show which accounts a provider provisions.
+
+### Documentation
+
+- **[docs/SSO.md](docs/SSO.md):** single sign-on in full: adding providers, who can sign in, roles from groups, multi-factor sign-in, turning passwords off, set-up for Entra ID, Okta, Google Workspace and Keycloak, leavers and troubleshooting.
+- **[docs/INTENT_GRAPH.md](docs/INTENT_GRAPH.md):** how the intent graph works and the impact questions it answers, with a worked example.
+- **[docs/NHS_ACUTE_TRUST_EXAMPLE.md](docs/NHS_ACUTE_TRUST_EXAMPLE.md):** the Example Acute Trust starter pack, what is in it and things to try.
+- [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) now covers sources too: AWS, Azure, Google Cloud, Steampipe and Cartography.
+
 ## [0.5.2] - 2026-12-29
 
 ### Integrations
