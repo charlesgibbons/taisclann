@@ -20,6 +20,7 @@ Notable changes to Taisclann. Versions follow [semantic versioning](https://semv
 
 ### Fixes
 
+- **Settings no longer goes blank** when backups are configured but none has been made yet (0.5.5).
 - The connections list links each connection's waiting items to its own items in discovery, underlined as links in text should be.
 - A collector test no longer fails now and then on a slow machine.
 

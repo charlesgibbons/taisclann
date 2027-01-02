@@ -234,7 +234,7 @@ func (s *Server) getBackups(w http.ResponseWriter, r *http.Request) {
 	s.backups.mu.Unlock()
 	out := map[string]any{"configured": s.Cfg.BackupDir != "", "folder": s.Cfg.BackupDir,
 		"everyHours": int(s.Cfg.BackupEvery.Hours()), "keepDays": s.Cfg.BackupKeepDays,
-		"running": running, "backups": s.listBackups()}
+		"running": running, "backups": append([]backupInfo{}, s.listBackups()...)}
 	if lastErr != "" {
 		out["lastError"], out["lastErrorAt"] = lastErr, lastAt
 	}

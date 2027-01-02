@@ -576,7 +576,7 @@ function Backups() {
           <p className="muted small">Every {st.everyHours} hours to <code>{st.folder}</code>, kept {st.keepDays} days, encrypted with the backup key and checked by opening each copy after it is written.</p>
           {st.lastError && <div className="note error">The last backup failed{st.lastErrorAt ? ` (${timeAgo(st.lastErrorAt)})` : ''}: {st.lastError}</div>}
           {st.unavailable && <div className="note error">{st.unavailable}</div>}
-          {st.backups.length === 0 ? <p className="muted">No backups yet.</p> : (
+          {!st.backups?.length ? <p className="muted">No backups yet.</p> : (
             <div className="table-wrap">
               <table className="table compact">
                 <thead><tr><th>When</th><th>File</th><th>Size</th><th>Records</th><th>Checked</th></tr></thead>
