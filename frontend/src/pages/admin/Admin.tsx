@@ -15,6 +15,7 @@ interface User {
   oidcProvider?: string
   scimProvider?: string
   linked?: boolean
+  mfa?: boolean
 }
 interface Role {
   key: string
@@ -76,12 +77,18 @@ export function Users() {
                 <td>{u.roles.map(roleName).join(', ')}</td>
                 <td>{u.authSource === 'oidc'
                   ? <>{config?.providers?.find((p) => p.id === (u.oidcProvider || (u.linked ? 'env' : '')))?.name ?? 'Single sign-on'}{u.scimProvider && <span className="pill" title="Created and kept up to date by the identity provider (SCIM)">provisioned</span>}{!u.linked && <span className="muted small"> (not signed in yet)</span>}</>
-                  : u.authSource === 'service' ? 'Service account (API tokens)' : 'Password'}</td>
+                  : u.authSource === 'service' ? 'Service account (API tokens)' : <>Password{u.mfa && <span className="pill good" title="Signs in with a second step: an authenticator app or a passkey">two-step</span>}</>}</td>
                 <td><span className={'status ' + u.status}>{u.status}</span></td>
                 <td className="muted">{u.lastLoginAt ? timeAgo(u.lastLoginAt) : 'never'}</td>
                 <td className="nowrap right">
                   <button className="btn small ghost" onClick={() => setEditing(u)}>Edit</button>
                   {u.authSource !== 'service' && <button className="btn small ghost" onClick={() => setResetting(u)}>Set password</button>}
+                  {u.mfa && u.id !== me?.id && (
+                    <button className="btn small ghost" title="For a lost phone or key: they set up two-step sign-in again at their next sign-in" onClick={async () => {
+                      if (!confirm(`Clear two-step sign-in for ${u.email}? Their authenticator app, passkeys and recovery codes stop working, and their sessions end.`)) return
+                      try { await post(`/api/users/${u.id}/mfa/reset`); load() } catch (e: any) { setError(e.message) }
+                    }}>Reset two-step</button>
+                  )}
                   {u.id !== me?.id && (
                     <button className="btn small ghost danger" onClick={async () => {
                       if (!confirm(`Delete ${u.email}? Their sessions end immediately.`)) return

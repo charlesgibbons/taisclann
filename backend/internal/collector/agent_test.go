@@ -165,7 +165,10 @@ func TestAgentEndToEnd(t *testing.T) {
 		"collectorId": collID, "config": config, "secrets": map[string]any{"token": token}, "schedule": "24h", "environmentRule": envRule, "run": true})
 	waitFor(t, "the first run", func() bool {
 		c := h.Call("GET", "/api/connections/assets", nil)
-		return c["lastRunStatus"] == "ok"
+		// The run record gets its trigger when the agent reports the finish,
+		// a moment after the collection itself is marked complete.
+		runs, _ := c["runs"].([]any)
+		return c["lastRunStatus"] == "ok" && len(runs) == 1 && runs[0].(map[string]any)["trigger"] != nil
 	})
 	pending := h.Records("pending", "assets")
 	if len(pending) != 3 || pending["lon-prd-web-01"]["environmentName"] != "Production" || pending["mystery-box"]["environmentUnknown"] != true {

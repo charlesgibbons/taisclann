@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { post } from '../api'
 import { useApp } from '../context'
 import { ErrorNote } from '../components/ui'
+import { getPasskey, passkeysSupported } from '../components/TwoStep'
 
 function Brand() {
   return (
@@ -34,18 +35,52 @@ export function Login() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(ssoErrors[params.get('error') ?? ''] ?? null)
   const [busy, setBusy] = useState(false)
+  // The second step, once the password was right.
+  const [step2, setStep2] = useState<{ challenge: string; methods: string[] } | null>(null)
+  const [code, setCode] = useState('')
+  const [useRecovery, setUseRecovery] = useState(false)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
     setBusy(true)
     setError(null)
     try {
-      await post('/api/auth/login', { email, password })
+      const res = await post<{ mfaRequired?: boolean; challenge?: string; methods?: string[] }>('/api/auth/login', { email, password })
+      if (res.mfaRequired && res.challenge) {
+        setPassword('')
+        setStep2({ challenge: res.challenge, methods: res.methods ?? [] })
+        setUseRecovery(!(res.methods ?? []).includes('totp') && !(res.methods ?? []).includes('passkey'))
+        return
+      }
       await refresh() // the router then returns to ?next= if present
     } catch (err: any) {
       setError(err.message)
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function second(body: Record<string, unknown>) {
+    setBusy(true)
+    setError(null)
+    try {
+      await post('/api/auth/login/mfa', { challenge: step2?.challenge, ...body })
+      await refresh()
+    } catch (err: any) {
+      setError(err.message)
+      if (/expired/.test(err.message)) setStep2(null)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function passkey() {
+    setError(null)
+    try {
+      const { options } = await post<{ options: any }>('/api/auth/login/passkey', { challenge: step2?.challenge })
+      await second({ passkey: await getPasskey(options) })
+    } catch (err: any) {
+      setError(err?.name === 'NotAllowedError' ? 'The passkey request was cancelled or timed out.' : err.message)
     }
   }
 
@@ -57,6 +92,39 @@ export function Login() {
       Sign in with {p.name}
     </a>
   ))
+
+  if (step2) {
+    const hasApp = step2.methods.includes('totp')
+    const hasKey = step2.methods.includes('passkey') && passkeysSupported()
+    return (
+      <div className="auth-page">
+        <form className="auth-card" onSubmit={(e) => { e.preventDefault(); second(useRecovery ? { recoveryCode: code } : { code }) }}>
+          <Brand />
+          <h2 className="center">Two-step sign-in</h2>
+          <ErrorNote error={error} />
+          {hasKey && !useRecovery && (
+            <button type="button" className={'btn wide' + (hasApp ? '' : ' primary')} disabled={busy} onClick={passkey}>Use a passkey or security key</button>
+          )}
+          {(hasApp || useRecovery) && (
+            <>
+              {hasKey && !useRecovery && <div className="or"><span>or</span></div>}
+              <label>
+                {useRecovery ? 'Recovery code' : 'Code from your authenticator app'}
+                <input key={useRecovery ? 'r' : 'c'} inputMode={useRecovery ? 'text' : 'numeric'} autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} required autoFocus />
+              </label>
+              <button className="btn wide primary" disabled={busy || !code.trim()}>{busy ? 'Checking…' : 'Sign in'}</button>
+            </>
+          )}
+          {step2.methods.includes('recovery') && (
+            <button type="button" className="link-btn center" onClick={() => { setUseRecovery(!useRecovery); setCode(''); setError(null) }}>
+              {useRecovery ? 'Back' : 'Lost your phone or key? Use a recovery code'}
+            </button>
+          )}
+          <button type="button" className="link-btn center" onClick={() => { setStep2(null); setCode(''); setError(null) }}>Start again</button>
+        </form>
+      </div>
+    )
+  }
 
   return (
     <div className="auth-page">

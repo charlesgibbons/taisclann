@@ -212,11 +212,19 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 			_, _ = s.Store.Update(r.Context(), model.CollUsers, u.ID, u.Data, 0, u.ID)
 		}
 	}
+	// With a second factor set up, the password only earns a challenge.
+	if s.beginMFA(w, r, u, via) {
+		return
+	}
 	s.limiter.Reset("acct:" + email)
+	mfa := ""
+	if s.mfaRequiredFor(r.Context(), u) {
+		mfa = "setup"
+	}
 	r = r.WithContext(context.WithValue(r.Context(), ctxKey{}, &Principal{UserID: u.ID, Name: str(u.Data["displayName"])}))
 	s.audit(r, "login", model.CollUsers, u.ID, email, nil, map[string]any{"via": via})
-	s.startSession(w, r, u.ID, via)
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	s.startSessionMFA(w, r, u.ID, via, mfa)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "mfaSetupRequired": mfa == "setup"})
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
@@ -243,7 +251,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"id": p.UserID, "email": p.Email, "displayName": p.Name, "roles": p.Roles,
 		"permissions": perms, "csrfToken": p.Session.CSRF, "authVia": p.Session.AuthVia,
-		"sessionExpiresAt": p.Session.ExpiresAt,
+		"sessionExpiresAt": p.Session.ExpiresAt, "mfa": p.Session.MFA, "mfaSetupRequired": p.Session.MFA == "setup",
 		"organisationName": s.setting(r.Context(), "organisationName"),
 	})
 }

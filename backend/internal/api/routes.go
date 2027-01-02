@@ -12,6 +12,7 @@ func (s *Server) coreRoutes(mux *http.ServeMux) {
 	// Public
 	mux.HandleFunc("GET /api/health", s.health)
 	mux.HandleFunc("GET /api/auth/config", s.authConfig)
+	mux.HandleFunc("GET /api/openapi.yaml", s.openAPI)
 	mux.HandleFunc("POST /api/setup", s.setup)
 	mux.HandleFunc("POST /api/auth/login", s.login)
 	mux.HandleFunc("GET /api/auth/oidc/login", s.oidcLogin)
@@ -26,6 +27,7 @@ func (s *Server) coreRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/intent/{type}/{id}", need(auth.PermInventoryRead, s.intentOf))
 	s.askRoutes(mux)
 	s.backupRoutes(mux)
+	mfaRoutes(s, mux)
 
 	// The organisation tree
 	mux.HandleFunc("GET /api/organisation/tree", need(auth.PermInventoryRead, s.organisationTree))

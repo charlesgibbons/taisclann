@@ -184,6 +184,9 @@ def test_single_sign_on_only_with_an_emergency_administrator(provider, context_f
         emergency = lib.Client()
         emergency.login(lib.ADMIN_EMAIL, lib.ADMIN_PASSWORD)
         assert emergency.get("/api/auth/me")["authVia"] == "emergency"
+        # The emergency administrator must set up a second step first (0.5.6).
+        assert emergency.get("/api/auth/me")["mfaSetupRequired"] is True
+        emergency.get("/api/users", want=403)
         # The page offers single sign-on first, with the emergency route behind a link.
         ctx.clear_cookies()
         page = lib.open_page(ctx, lib.BASE + "/login")
@@ -195,6 +198,7 @@ def test_single_sign_on_only_with_an_emergency_administrator(provider, context_f
         page.get_by_role("button", name="Sign in", exact=True).click()
         page.wait_for_url(lambda u: "/login" not in u)
         assert me(page)["authVia"] == "emergency"
+        expect(page.get_by_role("heading", name="Set up two-step sign-in")).to_be_visible()
     finally:
         admin.put("/api/sign-in-policy", {"ssoOnly": False, "emergencyUserId": ""})
     lib.Client().login(other, "harness user passphrase 1")

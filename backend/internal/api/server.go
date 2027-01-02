@@ -64,6 +64,9 @@ type Server struct {
 	sens      map[string]map[string]bool
 	sensUntil time.Time
 	backups   backupState
+	mfa       mfaState
+	// assetsAPI replaces https://api.atlassian.com for Jira Assets (tests).
+	assetsAPI string
 }
 
 func New(cfg config.Config, s store.Store) *Server {
@@ -271,6 +274,12 @@ func (s *Server) withAuth(next http.Handler) http.Handler {
 				if !safeMethod(r.Method) && strings.HasPrefix(r.URL.Path, "/api/") &&
 					r.Header.Get("X-CSRF-Token") != p.Session.CSRF {
 					writeErr(w, http.StatusForbidden, "missing or invalid CSRF token")
+					return
+				}
+				// An administrator who must set up two-step sign-in can only
+				// reach their own account endpoints until they have.
+				if p.Session.MFA == "setup" && strings.HasPrefix(r.URL.Path, "/api/") && !strings.HasPrefix(r.URL.Path, "/api/auth/") {
+					writeJSON(w, http.StatusForbidden, map[string]any{"error": "set up two-step sign-in first: administrators need it", "mfaSetupRequired": true})
 					return
 				}
 				r = r.WithContext(context.WithValue(r.Context(), ctxKey{}, p))

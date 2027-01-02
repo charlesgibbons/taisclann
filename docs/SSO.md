@@ -70,6 +70,7 @@ Under **Passwords**, **Turn passwords off** makes single sign-on the only way in
 - Everyone else signed in with a password is signed out when you save.
 - Taisclann will not turn passwords off until an administrator has signed in through an enabled provider, and will not let you remove or turn off the last provider administrators sign in with.
 - API tokens are not affected.
+- Password accounts, and the emergency administrator, use two-step sign-in instead ([TWO_STEP_SIGN_IN.md](TWO_STEP_SIGN_IN.md)). When passwords are off, the emergency administrator must set it up.
 - If no one can sign in at all, run `taisclann allow-passwords` on the server (with Docker Compose: `docker compose run --rm taisclann allow-passwords`; it is audited) to turn passwords back on.
 
 ## Setting up each provider

@@ -2,6 +2,8 @@
 
 The JSON API is what the web app uses. All endpoints except the public ones need a session cookie. State-changing requests also need the `X-CSRF-Token` header, whose value comes from `GET /api/auth/me`. The permission each endpoint needs is shown in brackets.
 
+The whole API is described in OpenAPI 3.1 at **`/api/openapi.yaml`** (no sign-in needed; the file is [backend/internal/api/openapi.yaml](../backend/internal/api/openapi.yaml)). Each operation's `x-permission` names the permission it needs. CI checks that it describes every route the server has, and that it is valid OpenAPI. Point a client generator, Postman or an API gateway at it. The tables below are a shorter guide.
+
 ## Public
 
 | Method | Path | |
@@ -9,7 +11,10 @@ The JSON API is what the web app uses. All endpoints except the public ones need
 | GET | `/api/health` | Liveness |
 | GET | `/api/auth/config` | Whether setup is needed, organisation name, whether OIDC is enabled |
 | POST | `/api/setup` | First administrator and organisation (only while no users exist) |
-| POST | `/api/auth/login` | `{email, password}` |
+| POST | `/api/auth/login` | `{email, password}`. With two-step sign-in set up, answers `{mfaRequired, challenge, methods}` instead of a session |
+| POST | `/api/auth/login/mfa` | `{challenge, code}`, `{challenge, recoveryCode}` or `{challenge, passkey}` |
+| POST | `/api/auth/login/passkey` | `{challenge}`: WebAuthn options for signing in with a passkey |
+| GET | `/api/openapi.yaml` | This API, in OpenAPI 3.1 |
 | GET | `/api/auth/oidc/login?provider={id}`, `/api/auth/oidc/callback` | OIDC sign-in with one identity provider (`/api/auth/config` lists them) |
 
 ## API tokens
@@ -23,6 +28,11 @@ Programs authenticate with `Authorization: Bearer tc_…`. A token's permissions
 | GET | `/api/auth/me` | Current user, permissions, CSRF token |
 | POST | `/api/auth/logout` | |
 | POST | `/api/auth/password` | `{currentPassword, newPassword}` |
+| GET | `/api/auth/mfa` | Your two-step sign-in ([TWO_STEP_SIGN_IN.md](TWO_STEP_SIGN_IN.md)) |
+| POST | `/api/auth/mfa/totp`, `/api/auth/mfa/totp/confirm` `{code}`, `/api/auth/mfa/totp/remove` `{password}` | Authenticator app |
+| POST | `/api/auth/mfa/passkeys`, `/api/auth/mfa/passkeys/finish` `{name, credential}`, `/api/auth/mfa/passkeys/{id}/remove` `{password}` | Passkeys |
+| POST | `/api/auth/mfa/recovery-codes` `{password}` | New recovery codes |
+| POST | `/api/users/{id}/mfa/reset` | users:manage |
 | GET | `/api/metamodel` | inventory:read |
 | PUT/DELETE | `/api/metamodel/types/{key}` | metamodel:manage |
 | PUT | `/api/metamodel/relations/{key}` | metamodel:manage |
@@ -85,7 +95,7 @@ Programs authenticate with `Authorization: Bearer tc_…`. A token's permissions
 | GET/POST | `/api/identity-providers` | settings:manage (client secrets are never returned) |
 | PUT/DELETE | `/api/identity-providers/{id}` | settings:manage (`env`: mapping and rules only) |
 | POST | `/api/identity-providers/test` | settings:manage: reads an issuer's discovery document |
-| GET/PUT | `/api/sign-in-policy` | settings:manage: `ssoOnly`, `emergencyUserId` |
+| GET/PUT | `/api/sign-in-policy` | settings:manage: `ssoOnly`, `emergencyUserId`, `mfaForAdmins` |
 | GET | `/api/intel` | settings:manage: security data feed settings and status |
 | PUT | `/api/intel/settings` | settings:manage (the NVD API key is never returned) |
 | POST | `/api/intel/refresh` | settings:manage: starts a refresh in the background |

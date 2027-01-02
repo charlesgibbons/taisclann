@@ -19,6 +19,9 @@ import (
 // sensitiveFields names a fact sheet type's sensitive fields, from the
 // metamodel, cached for a short while.
 func (s *Server) sensitiveFields(collection string) map[string]bool {
+	if collection == model.CollUsers {
+		return userSensitive
+	}
 	if strings.HasPrefix(collection, "_") {
 		return nil
 	}

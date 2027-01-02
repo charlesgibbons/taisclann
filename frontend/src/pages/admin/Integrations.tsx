@@ -5,8 +5,8 @@ import { ErrorNote, Modal } from '../../components/ui'
 import AlertSources from './AlertSources'
 
 interface EventType { type: string; group: string; help: string }
-interface KindField { key: string; label: string; type: 'text' | 'url' | 'secret' | 'select'; required?: boolean; default?: string; options?: string[]; help?: string; showIf?: string }
-export interface Kind { name: string; label: string; group: string; help: string; urlLabel?: string; urlHelp?: string; fixedUrl?: string; fields: KindField[]; events?: string[]; tickets?: boolean }
+interface KindField { key: string; label: string; type: 'text' | 'url' | 'secret' | 'select' | 'textarea'; required?: boolean; default?: string; options?: string[]; help?: string; showIf?: string }
+export interface Kind { name: string; label: string; group: string; help: string; urlLabel?: string; urlHelp?: string; fixedUrl?: string; fields: KindField[]; events?: string[]; tickets?: boolean; sync?: boolean }
 interface Hook {
   id: string
   name: string
@@ -24,6 +24,8 @@ interface Hook {
   lastDelivery?: string
   lastStatus?: string
   secret?: string
+  lastPull?: { at: string; ok: boolean; error?: string; received?: number; new?: number; updated?: number; conflicts?: number; missing?: number }
+  source?: string
 }
 interface Delivery { id: string; event: string; status: string; attempts: number; lastCode?: number; lastError?: string; createdAt: string; deliveredAt?: string; nextAt?: string; payload: any }
 interface Org { id: string; name: string; level?: string }
@@ -82,7 +84,7 @@ export default function Integrations() {
     setChoosing(false)
     const settings: Record<string, string> = {}
     for (const f of k.fields) if (f.default && f.type !== 'secret') settings[f.key] = f.default
-    const evs = k.tickets ? ['finding.opened', 'finding.changed', 'finding.resolved'] : blank.events
+    const evs = k.tickets ? ['finding.opened', 'finding.changed', 'finding.resolved'] : k.sync ? ['record.created', 'record.updated'] : blank.events
     setEditing({ ...blank, name: k.name === 'webhook' ? '' : k.label, url: k.fixedUrl ?? '', kind: k.name, settings, secrets: {}, events: evs })
   }
   const edit = (h: Hook) => setEditing({ ...blank, ...h, kind: h.kind || 'webhook', settings: { ...(h.settings ?? {}) }, secrets: {} })
@@ -114,6 +116,16 @@ export default function Integrations() {
     try {
       const r = await post<{ ok: boolean; status?: number; error?: string; message?: string }>(`/api/webhooks/${h.id}/test`)
       setTestResult((t) => ({ ...t, [h.id]: r.ok ? (r.message ?? `Delivered (${r.status})`) : `Failed: ${r.error}` }))
+      load()
+    } catch (err: any) {
+      setTestResult((t) => ({ ...t, [h.id]: `Failed: ${err.message}` }))
+    }
+  }
+  const pull = async (h: Hook) => {
+    setTestResult((t) => ({ ...t, [h.id]: 'Reading…' }))
+    try {
+      const r = await post<{ received: number; new: number; updated: number; conflicts: number }>(`/api/webhooks/${h.id}/pull`)
+      setTestResult((t) => ({ ...t, [h.id]: `Read ${r.received}: ${r.new} new to review, ${r.updated} updated, ${r.conflicts} changes to review` }))
       load()
     } catch (err: any) {
       setTestResult((t) => ({ ...t, [h.id]: `Failed: ${err.message}` }))
@@ -175,13 +187,17 @@ export default function Integrations() {
                   <td><strong>{h.name}</strong><div className="muted small">{kindOf(h)?.label ?? h.kind}</div>{h.kind === 'webhook' && h.format === 'cloudevents' && <div className="muted small">CloudEvents</div>}{h.detail === 'minimal' && <div className="muted small">IDs and links only</div>}</td>
                   <td className="small break">{h.url}</td>
                   <td className="small">{h.events.join(', ')}{h.minSeverity !== 'info' && <div className="muted">findings at {h.minSeverity} or above</div>}{h.branch && <div className="muted">reaching {orgs.find((o) => o.id === h.branch)?.name ?? 'one branch'}</div>}</td>
-                  <td className="small">{h.lastDelivery ? <>{h.lastStatus} {timeAgo(h.lastDelivery)}</> : <span className="muted">None yet</span>}{testResult[h.id] && <div>{testResult[h.id]}</div>}</td>
+                  <td className="small">{h.lastDelivery ? <>{h.lastStatus} {timeAgo(h.lastDelivery)}</> : <span className="muted">None yet</span>}
+                    {h.lastPull && <div className={h.lastPull.ok ? 'muted' : 'bad-text'}>{h.lastPull.ok ? `read ${h.lastPull.received} ${timeAgo(h.lastPull.at)}` : `reading failed ${timeAgo(h.lastPull.at)}: ${h.lastPull.error}`}</div>}
+                    {testResult[h.id] && <div>{testResult[h.id]}</div>}</td>
                   <td><input type="checkbox" checked={h.enabled} onChange={(e) => setEnabled(h, e.target.checked)} aria-label={`${h.name} on`} /></td>
                   <td className="nowrap">
                     <button className="btn small" onClick={() => setOpen(open === h.id ? null : h.id)} aria-expanded={open === h.id}>Actions</button>
                     {open === h.id && (
                       <div className="menu-row">
-                        <button className="btn small" onClick={() => test(h)}>{kindOf(h)?.tickets ? 'Check sign-in' : 'Send test'}</button>
+                        <button className="btn small" onClick={() => test(h)}>{kindOf(h)?.tickets || kindOf(h)?.sync ? 'Check sign-in' : 'Send test'}</button>
+                        {kindOf(h)?.sync && <button className="btn small" onClick={() => pull(h)}>Read now</button>}
+                        {h.source && <a className="btn small" href={`/discovery?source=${encodeURIComponent(h.source)}`}>In discovery</a>}
                         <button className="btn small" onClick={() => showLog(h)}>Deliveries</button>
                         <button className="btn small" onClick={() => edit(h)}>Edit</button>
                         {(h.kind || 'webhook') === 'webhook' && <button className="btn small" onClick={() => rotate(h)}>New secret</button>}
@@ -243,6 +259,9 @@ export default function Integrations() {
                   <select value={editing.settings[f.key] ?? f.default ?? ''} onChange={(e) => setEditing({ ...editing, settings: { ...editing.settings, [f.key]: e.target.value } })}>
                     {f.options!.map((o) => <option key={o}>{o}</option>)}
                   </select>
+                ) : f.type === 'textarea' ? (
+                  <textarea rows={5} className="mono" value={editing.settings[f.key] ?? ''} required={f.required}
+                    onChange={(e) => setEditing({ ...editing, settings: { ...editing.settings, [f.key]: e.target.value } })} />
                 ) : f.type === 'secret' ? (
                   <input type="password" autoComplete="new-password" value={editing.secrets[f.key] ?? ''}
                     placeholder={editing.secretsSet?.includes(f.key) ? 'Kept; type to replace' : ''}

@@ -60,7 +60,7 @@ export function ConnectionTable({ items }: { items: Connection[] }) {
               <td><RunStatus s={c.lastRunStatus ?? (c.lastRunAt ? 'ok' : undefined)} />{c.lastRunAt && <div className="muted small">{timeAgo(c.lastRunAt)}</div>}</td>
               <td className="small">
                 {c.records?.approved ?? 0} approved
-                {c.records?.pending ? <> · <Link to={`/discovery?view=pending`}>{c.records.pending} to review</Link></> : null}
+                {c.records?.pending ? <> · <Link className="in-text" to={`/discovery?view=pending&source=${encodeURIComponent(c.name)}`}>{c.records.pending} to review</Link></> : null}
                 {c.records?.missing ? <> · {c.records.missing} no longer seen</> : null}
               </td>
             </tr>

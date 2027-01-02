@@ -3,7 +3,7 @@
 Taisclann works with other systems in three directions:
 
 1. **Sources: reading the estate in.** Connections read servers, databases, applications, accounts and usage from the tools that already know about them: public cloud (AWS, Microsoft Azure, Google Cloud), Steampipe, CMDBs, device management, identity and more. What they find waits for review before it joins the register. See [Sources](#sources-reading-the-estate-in) below.
-2. **Telling other systems what happens.** Chat, on-call, SIEM and ticketing tools are sent events about findings and changes, each with what depends on the record. See [Sending events out](#sending-events-out).
+2. **Telling other systems what happens.** Chat, on-call, SIEM and ticketing tools are sent events about findings and changes, each with what depends on the record, and ServiceNow and Jira Assets CMDBs are kept in step both ways. See [Sending events out](#sending-events-out) and [CMDB, both ways](#cmdb-both-ways-servicenow-and-jira-assets).
 3. **Alerts coming back in.** Splunk, Sentinel or monitoring report a problem on a server, and it becomes a finding ranked by what depends on that server. See [Alerts in](#alerts-in).
 
 ## Sources: reading the estate in
@@ -209,6 +209,34 @@ Each finding's tickets show on the **Findings** page, linked to the ticket.
 
 **Jira.** Give the site address (`https://example.atlassian.net`, or Jira Data Center's) and either an account's email and API token (Cloud) or a personal access token (Data Center), the project key and the issue type (default *Task*).
 
+### CMDB, both ways: ServiceNow and Jira Assets
+
+*ServiceNow CMDB (two-way)* and *Jira Service Management Assets (two-way)* keep one fact sheet type (applications by default) in step with a CMDB table or an Assets object type.
+
+| Direction | What happens |
+| --- | --- |
+| Out | When someone creates or changes a fact sheet of that type, the fields it sends are written to its CI or object: only the fields that changed. It is found by an earlier link, by the discovered item it was approved from, or by its name. If none matches it is left alone, unless **Create CIs for new fact sheets** is on. Taisclann never deletes in the CMDB |
+| In | Every 1, 6 or 24 hours (or on **Read now**), the table or object type is read and goes through discovery as a source of its own (`servicenow-cmdb-…` or `jira-assets-…`). Reviewers, auto-approval and source trust then decide what reaches the register, and which side wins on each field ([DISCOVERY.md](DISCOVERY.md)) |
+
+Changes that discovery makes are not sent back out, so a value never goes round in circles.
+
+**The field map** has one line per field: the Taisclann field, the direction, and the CMDB's field (ServiceNow) or attribute name (Assets).
+
+```
+name <-> name
+description <-> short_description
+version <- version
+owner -> u_business_owner
+```
+
+`<->` both ways, `->` out only, `<-` in only. A line for `name` is needed. Fields marked sensitive in the metamodel are never sent. The default maps name, description and version (ServiceNow) or name and description (Assets).
+
+**ServiceNow.** The instance address, a service account that can read and write the table (or an OAuth client with the client credentials grant), the table (`cmdb_ci_appl` by default) and, if you want, an encoded query to read only some records (such as `operational_status=1`).
+
+**Jira Assets.** The site address and either an account's email and API token (Cloud; the workspace is found for you) or a personal access token (Data Center), and the object type ID. An AQL filter reads only some objects (such as `Status = Live`). **Check sign-in** reads the object type's attributes and says if the field map names one it lacks.
+
+Each integration's last read shows on the Integrations page, with a link to its items in discovery.
+
 ## Alerts in
 
 Other systems can tell Taisclann that something is wrong with a server, application or other record. An alert naming a record becomes a finding on it (rule `external-alert`), ranked by what depends on the record like any other finding, until it is resolved or expires (72 hours by default, renewed by each repeat). Other integrations hear of it as `alert.received`, then as `finding.opened`, so a Splunk alert on a server can raise a ServiceNow ticket that names the clinical services at risk.
@@ -255,7 +283,7 @@ Taisclann keeps a log of finding, alert, ticket, lifecycle and review events for
 
 | Method | Path | Permission |
 | --- | --- | --- |
-| GET, POST | `/api/webhooks` (all kinds; the list includes `kinds`, each with its fields); PUT, DELETE `/api/webhooks/{id}`; POST `/api/webhooks/{id}/test` | settings:manage |
+| GET, POST | `/api/webhooks` (all kinds; the list includes `kinds`, each with its fields); PUT, DELETE `/api/webhooks/{id}`; POST `/api/webhooks/{id}/test`; POST `/api/webhooks/{id}/pull` (CMDB kinds: read now) | settings:manage |
 | GET, POST | `/api/alert-sources`; PUT (`?rotate=true` for a new address), DELETE `/api/alert-sources/{id}` | settings:manage |
 | POST | `/api/alert-in/{secret}` | the secret address |
 | POST | `/api/alerts` | ingest:write |

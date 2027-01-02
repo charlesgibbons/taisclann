@@ -41,6 +41,7 @@ Run as a service, every customer has an instance of their own, with its own data
 - Several identity providers can be used at once (**Administration → Sign-in & identity**), each with its own sign-in button. A sign-in started with one provider can only be finished with it: the provider is recorded with the `state` and checked at the callback. An account is linked to one provider's subject, so the same subject at another provider is a different person. Client secrets are stored in the encrypted database and never returned by the API.
 - OIDC users must already exist, unless a provider is set to create accounts at first sign-in. Only accounts an administrator pre-created for single sign-on (for that provider, or for any) are linked by email on first sign-in, and only if the email is verified. Password accounts are never linked by email, which blocks "nOAuth"-style takeovers where a provider lets users assert an email they do not own. Use a tenant-specific issuer.
 - **Multi-factor sign-in** can be required per provider: Taisclann then refuses a sign-in unless the ID token's `amr` claim has an accepted value (`mfa` by default) or its `acr` matches one of the provider's ACR values, which are also requested with `acr_values`. Microsoft Entra ID v2.0 tokens carry no `amr`, so there, require MFA with Conditional Access instead.
+- **Two-step sign-in for password accounts:** an authenticator app (TOTP, RFC 6238), passkeys and security keys (WebAuthn), and one-use recovery codes kept as hashes. The app's secret is encrypted again with the field key. Administrators can be made to use it, and the emergency administrator always does when passwords are off. A second step is checked against a five-minute challenge; no session exists until both steps are done ([docs/TWO_STEP_SIGN_IN.md](docs/TWO_STEP_SIGN_IN.md)).
 - **Roles from groups**: a provider's groups (or app roles) can be mapped to Taisclann roles, at account creation or at every sign-in; people in no mapped group get the default role or are refused. Role changes made this way are audited, and never remove the last active administrator's role.
 - **Passwords can be turned off** (single sign-on only), except for one emergency administrator with a password. Turning them off needs an administrator who has already signed in with an enabled provider, signs out everyone else who signed in with a password, and stops the last such provider being removed or turned off. Emergency sign-ins are marked in the session and the audit log. If no one can sign in, `taisclann allow-passwords` on the host turns passwords back on, audited.
 - The first-run set-up wizard is open until the first administrator exists. Complete it straight away, keep the port on loopback (the default) until then, or set `TAISCLANN_SETUP_TOKEN`.
@@ -89,13 +90,13 @@ Account recovery has no email or web route, so it cannot be abused remotely. An 
 - The data layer never runs user-supplied SQL. Values are bound parameters, and collection and field names are checked against strict patterns. DuckDB extension auto-install and auto-load are switched off after start-up.
 - Request bodies are size-limited, and JSON with trailing data is rejected.
 - The container runs as a non-root user with a read-only root filesystem, no Linux capabilities and `no-new-privileges`. The default compose file publishes the port on loopback only.
-- Dependencies are kept minimal: the Go API uses only the standard library plus the DuckDB driver. CI runs `govulncheck` and `npm audit`.
+- Dependencies are kept few: besides the standard library, the Go API uses the DuckDB driver, a YAML parser, `go-webauthn` for passkeys and `rsc.io/qr` for the authenticator app's QR code. CI runs `govulncheck` and `npm audit`.
 
 ## Operator responsibilities
 
 1. **Protect and back up the encryption key** separately from data backups. Losing it means losing the data.
 2. Use a trusted TLS certificate and set `TAISCLANN_PUBLIC_URL` correctly.
-3. Prefer single sign-on, with multi-factor sign-in required at the provider and, where its tokens say so, by Taisclann too; then turn passwords off, keeping the emergency administrator's password somewhere safe. Local accounts do not yet support MFA.
+3. Prefer single sign-on, with multi-factor sign-in required at the provider and, where its tokens say so, by Taisclann too; then turn passwords off, keeping the emergency administrator's password somewhere safe. Where people sign in with passwords, require two-step sign-in for administrators ([docs/TWO_STEP_SIGN_IN.md](docs/TWO_STEP_SIGN_IN.md)).
 4. Restrict network access to the service (VPN, private network or zero-trust proxy).
 5. Review the audit log, and remove access for leavers. Single sign-on stops a leaver signing in once the provider disables them, but without SCIM their Taisclann account and any API tokens they made remain until removed. Turn on SCIM provisioning for the provider ([docs/SCIM.md](docs/SCIM.md)) so that disabling someone there disables their account, ends their sessions and revokes their tokens at once.
 6. Keep the image up to date.
@@ -106,7 +107,5 @@ The security data feeds (endoflife.date, CISA KEV and the NVD) are off until an 
 
 ## Known limitations (tracked on the roadmap)
 
-- No MFA for local accounts yet (planned: TOTP and WebAuthn).
-- No built-in key rotation yet. To rotate today, export a JSON bundle and import it into a new instance created with a new key.
 - Single node. DuckDB allows one writing process, so run one container per database.
 - Collector keys are kept in the collector's data volume, not in a hardware module. Protect that volume, or re-join the collector if a host is compromised.

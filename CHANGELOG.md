@@ -2,6 +2,27 @@
 
 Notable changes to Taisclann. Versions follow [semantic versioning](https://semver.org); until 1.0, a minor version (0.x) can include changes that need action when upgrading, and its notes say what.
 
+## [0.5.6] - 2027-01-02
+
+### Two-step sign-in for password accounts
+
+- **An authenticator app** (TOTP), **passkeys and security keys** (WebAuthn), and ten one-use **recovery codes**, set up under **Your account**. After the password, the sign-in page asks for a code or a passkey; each code works once. See [docs/TWO_STEP_SIGN_IN.md](docs/TWO_STEP_SIGN_IN.md).
+- **Administrators must use two-step sign-in**, a new choice under Sign-in & identity: an administrator without it is taken to set it up and can do nothing else until they have. **The emergency administrator always needs it when passwords are off.** *Action when upgrading:* if passwords are off, the emergency administrator is asked to set up a second step at their next sign-in.
+- **Reset two-step** on the Users page for a lost phone, and `taisclann reset-mfa <email>` when no administrator can sign in. Users show *two-step* when they have it.
+
+### OpenAPI
+
+- The whole API described in **OpenAPI 3.1**, served at `/api/openapi.yaml`. A Go test fails when a route is added or removed without it, and the test harness checks it is valid.
+
+### Two-way CMDB sync
+
+- **ServiceNow CMDB (two-way)** and **Jira Service Management Assets (two-way)** integrations: changes people make to fact sheets of one type are written to the CI or object (found by link, by the discovered item, or by name; created only if asked), and the table or object type is read back into discovery every few hours or on **Read now**. A field map sets each field's direction. Discovery's changes are not sent back, so nothing loops. See [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md#cmdb-both-ways-servicenow-and-jira-assets).
+
+### Fixes
+
+- The connections list links each connection's waiting items to its own items in discovery, underlined as links in text should be.
+- A collector test no longer fails now and then on a slow machine.
+
 ## [0.5.5] - 2027-01-02
 
 ### DuckDB 2.0

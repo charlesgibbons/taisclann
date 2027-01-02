@@ -26,7 +26,7 @@ h3 { font-size: 13px; margin: 14px 0 8px; font-weight: 650; color: var(--muted);
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 /* Links inside running text are underlined, not told apart by colour alone. */
-p a, li a, .note a, td p a { text-decoration: underline; text-underline-offset: 2px; }
+p a, li a, .note a, td p a, a.in-text { text-decoration: underline; text-underline-offset: 2px; }
 code { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 12px; background: #eef1f7; padding: 1px 5px; border-radius: 4px; }
 input, select, textarea { font: inherit; color: inherit; border: 1px solid #cfd5e1; border-radius: 6px; padding: 7px 9px; background: #fff; width: 100%; }
 input:focus, select:focus, textarea:focus { outline: 2px solid #b9cdf5; border-color: var(--accent); }
@@ -64,6 +64,7 @@ legend { font-weight: 600; font-size: 12px; color: var(--muted); padding: 0 4px;
 button.link { border: none; background: none; color: var(--accent); cursor: pointer; padding: 0 4px; font: inherit; }
 .row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
 .row.end { justify-content: flex-end; }
+.row.between { justify-content: space-between; align-items: center; }
 .row > label { flex: 1; min-width: 160px; }
 .grow { flex: 1; }
 
@@ -616,3 +617,15 @@ details.card > summary { cursor: pointer; }
 .provisioning { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border, #dde2ea); }
 .provisioning h3 { margin: 0 0 6px; font-size: 15px; }
 .lbl .sens { font-style: normal; font-size: 11px; color: var(--muted); }
+
+/* Two-step sign-in (components/TwoStep.tsx) */
+.pill.good { background: #e3f1ea; color: #1e5e3d; }
+.two-step h3 { margin: 14px 0 6px; font-size: 14px; }
+.two-step .qr { display: block; image-rendering: pixelated; border: 1px solid var(--border, #dde2ea); border-radius: 6px; background: #fff; }
+.two-step .secret { letter-spacing: 1px; user-select: all; }
+.two-step ul.keys { list-style: none; padding: 0; margin: 0 0 8px; }
+.two-step ul.keys li { padding: 6px 0; border-bottom: 1px solid #eef1f5; }
+.two-step .grow { flex: 1; min-width: 0; }
+.recovery ul.codes { columns: 2; list-style: none; padding: 0; margin: 8px 0; }
+.recovery ul.codes li { padding: 2px 0; }
+.auth-card .two-step { box-shadow: none; padding: 0; border: 0; }

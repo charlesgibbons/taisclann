@@ -546,6 +546,9 @@ func (s *Server) testIdP(w http.ResponseWriter, r *http.Request) {
 type signInPolicy struct {
 	SSOOnly         bool   `json:"ssoOnly"`
 	EmergencyUserID string `json:"emergencyUserId"`
+	// MFAForAdmins makes administrators who sign in with a password set
+	// up a second factor (mfa.go).
+	MFAForAdmins bool `json:"mfaForAdmins"`
 }
 
 func (s *Server) policy(ctx context.Context) signInPolicy {
@@ -553,7 +556,7 @@ func (s *Server) policy(ctx context.Context) signInPolicy {
 	if err != nil {
 		return signInPolicy{}
 	}
-	return signInPolicy{SSOOnly: d.Data["ssoOnly"] == true, EmergencyUserID: str(d.Data["emergencyUserId"])}
+	return signInPolicy{SSOOnly: d.Data["ssoOnly"] == true, EmergencyUserID: str(d.Data["emergencyUserId"]), MFAForAdmins: d.Data["mfaForAdmins"] == true}
 }
 
 func (s *Server) getPolicy(w http.ResponseWriter, r *http.Request) {
@@ -639,6 +642,7 @@ func (s *Server) putPolicy(w http.ResponseWriter, r *http.Request) {
 	before := s.policy(ctx)
 	g.Data["ssoOnly"] = b.SSOOnly
 	g.Data["emergencyUserId"] = b.EmergencyUserID
+	g.Data["mfaForAdmins"] = b.MFAForAdmins
 	if _, err := s.Store.Update(ctx, model.CollSettings, "global", g.Data, 0, principal(r).UserID); err != nil {
 		storeErr(w, err)
 		return

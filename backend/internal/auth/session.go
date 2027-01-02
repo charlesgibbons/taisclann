@@ -24,6 +24,10 @@ type Session struct {
 	ExpiresAt time.Time
 	LastSeen  time.Time
 	AuthVia   string
+	// MFA is how the second factor was given ("totp", "passkey",
+	// "recovery"), "setup" while an administrator must still set one up,
+	// or empty.
+	MFA string
 }
 
 type Sessions struct {
@@ -41,16 +45,21 @@ func hashToken(token string) string {
 
 // Create starts a session and returns the token to put in the cookie.
 func (s *Sessions) Create(ctx context.Context, userID, ip, userAgent, via string) (string, Session, error) {
+	return s.CreateWithMFA(ctx, userID, ip, userAgent, via, "")
+}
+
+// CreateWithMFA starts a session recording how the second factor was given.
+func (s *Sessions) CreateWithMFA(ctx context.Context, userID, ip, userAgent, via, mfa string) (string, Session, error) {
 	token := RandomToken(32)
 	now := time.Now().UTC()
 	sess := Session{ID: hashToken(token), UserID: userID, CSRF: RandomToken(24),
-		ExpiresAt: now.Add(s.TTL), LastSeen: now, AuthVia: via}
+		ExpiresAt: now.Add(s.TTL), LastSeen: now, AuthVia: via, MFA: mfa}
 	if len(userAgent) > 200 {
 		userAgent = userAgent[:200]
 	}
 	_, err := s.Store.Create(ctx, model.CollSessions, sess.ID, map[string]any{
 		"userId": userID, "csrf": sess.CSRF, "expiresAt": sess.ExpiresAt.Unix(),
-		"lastSeen": now.Unix(), "ip": ip, "userAgent": userAgent, "authVia": via,
+		"lastSeen": now.Unix(), "ip": ip, "userAgent": userAgent, "authVia": via, "mfa": mfa,
 	}, userID)
 	return token, sess, err
 }
@@ -72,7 +81,7 @@ func (s *Sessions) Lookup(ctx context.Context, token string) (Session, error) {
 	}
 	now := time.Now().UTC()
 	sess := Session{ID: id, UserID: str(doc.Data["userId"]), CSRF: str(doc.Data["csrf"]),
-		ExpiresAt: unix(doc.Data["expiresAt"]), LastSeen: unix(doc.Data["lastSeen"]), AuthVia: str(doc.Data["authVia"])}
+		ExpiresAt: unix(doc.Data["expiresAt"]), LastSeen: unix(doc.Data["lastSeen"]), AuthVia: str(doc.Data["authVia"]), MFA: str(doc.Data["mfa"])}
 	if now.After(sess.ExpiresAt) || now.Sub(sess.LastSeen) > s.Idle {
 		_ = s.Store.Delete(ctx, model.CollSessions, id)
 		return Session{}, ErrNoSession
@@ -86,6 +95,18 @@ func (s *Sessions) Lookup(ctx context.Context, token string) (Session, error) {
 		sess.LastSeen = now
 	}
 	return sess, nil
+}
+
+// SetMFA records a second factor on a session (after an administrator who
+// had to set one up has done so).
+func (s *Sessions) SetMFA(ctx context.Context, id, mfa string) error {
+	doc, err := s.Store.Get(ctx, model.CollSessions, id)
+	if err != nil {
+		return err
+	}
+	doc.Data["mfa"] = mfa
+	_, err = s.Store.Update(ctx, model.CollSessions, id, doc.Data, 0, str(doc.Data["userId"]))
+	return err
 }
 
 // Delete ends one session.

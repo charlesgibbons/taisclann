@@ -1,0 +1,3875 @@
+# The Taisclann API (OpenAPI 3.1). Kept in step with the routes by TestOpenAPIMatchesRoutes.
+openapi: 3.1.0
+info:
+  title: Taisclann API
+  version: 0.5.6
+  license:
+    name: Apache-2.0
+    identifier: Apache-2.0
+  description: 'The HTTP API of Taisclann, the repository for your IT estate. Every operation the web app uses is here.
+
+
+    Sign in with a session cookie (POST /api/auth/login; send the CSRF token from GET /api/auth/me as X-CSRF-Token on changes) or an API token (Authorization: Bearer). x-permission on each operation names
+    the permission it needs. Errors are JSON: {"error": "..."}. This file is checked against the server''s routes in CI, and served at /api/openapi.yaml.'
+servers:
+- url: /
+security:
+- session: []
+- token: []
+tags:
+- name: Adapters
+- name: Agent groups
+- name: Alert in
+- name: Alert sources
+- name: Alerts
+- name: Ask
+- name: Audit
+- name: Backups
+- name: Collector
+- name: Collectors
+- name: Connection tests
+- name: Connections
+- name: Deployments
+- name: Discovery
+- name: Export
+- name: Fact sheets
+- name: Findings
+- name: Graph
+- name: Health
+- name: Host keys
+- name: Identity providers
+- name: Import
+- name: Imports
+- name: Ingest
+- name: Intel
+- name: Intent
+- name: Mcp
+- name: Metamodel
+- name: Naming
+- name: Openapi.yaml
+- name: Organisation
+- name: Packs
+- name: Permissions
+- name: Probe
+- name: Probe keys
+- name: Probes
+- name: Reports
+- name: Roles
+- name: SCIM
+- name: Search
+- name: Service accounts
+- name: Settings
+- name: Setup
+- name: Sign in policy
+- name: Sign-in
+- name: Stats
+- name: Tokens
+- name: Two-step sign-in
+- name: Users
+- name: Webhooks
+paths:
+  /api/adapters:
+    get:
+      operationId: listAdapters
+      summary: Discovery adapters and what each needs
+      tags:
+      - Adapters
+      x-permission: ingest:review
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/agent-groups:
+    get:
+      operationId: listGroups
+      summary: List collector and probe groups
+      tags:
+      - Agent groups
+      x-permission: ingest:review
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: saveGroup
+      summary: Create or change a group
+      tags:
+      - Agent groups
+      x-permission: collectors:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/agent-groups/{id}:
+    put:
+      operationId: saveGroupPut
+      summary: Create or change a group
+      tags:
+      - Agent groups
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: collectors:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteGroup
+      summary: Delete a group
+      tags:
+      - Agent groups
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: collectors:manage
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/alert-in/{secret}:
+    post:
+      operationId: alertIn
+      summary: Receive an alert from a monitoring system (the secret in the address is the credential)
+      tags:
+      - Alert in
+      parameters:
+      - name: secret
+        in: path
+        required: true
+        schema:
+          type: string
+      security: []
+      x-permission: none (or its own token)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/alert-sources:
+    get:
+      operationId: listAlertSources
+      summary: List alert sources (monitoring systems that send alerts)
+      tags:
+      - Alert sources
+      x-permission: settings:manage
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: saveAlertSource
+      summary: Create or change an alert source
+      tags:
+      - Alert sources
+      x-permission: settings:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/alert-sources/{id}:
+    put:
+      operationId: saveAlertSourcePut
+      summary: Create or change an alert source
+      tags:
+      - Alert sources
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: settings:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteAlertSource
+      summary: Delete an alert source
+      tags:
+      - Alert sources
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: settings:manage
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/alerts:
+    post:
+      operationId: alertAPI
+      summary: Raise or clear an alert (API token)
+      tags:
+      - Alerts
+      x-permission: ingest:write
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: listAlerts
+      summary: List open alerts
+      tags:
+      - Alerts
+      x-permission: findings:read
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/alerts/{id}/resolve:
+    post:
+      operationId: resolveAlert
+      summary: Resolve an alert
+      tags:
+      - Alerts
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: settings:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/ask:
+    get:
+      operationId: askMeta
+      summary: The questions (tools) that can be asked of the estate
+      tags:
+      - Ask
+      x-permission: inventory:read
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/ask/{tool}:
+    post:
+      operationId: askOne
+      summary: Ask one question (run one tool) about the estate
+      tags:
+      - Ask
+      parameters:
+      - name: tool
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: inventory:read
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/audit:
+    get:
+      operationId: listAudit
+      summary: Search the audit log
+      tags:
+      - Audit
+      x-permission: audit:read
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/auth/config:
+    get:
+      operationId: authConfig
+      summary: What the sign-in page needs (no sign-in)
+      tags:
+      - Sign-in
+      security: []
+      x-permission: none (or its own token)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/auth/login:
+    post:
+      operationId: login
+      summary: Sign in with an email and password
+      tags:
+      - Two-step sign-in
+      security: []
+      x-permission: none (or its own token)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - email
+              - password
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  format: password
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    description: 'Signed in: the session cookie is set'
+                  mfaRequired:
+                    type: boolean
+                    description: The password was right; give the second step to /api/auth/login/mfa
+                  challenge:
+                    type: string
+                  methods:
+                    type: array
+                    items:
+                      type: string
+                      enum:
+                      - totp
+                      - passkey
+                      - recovery
+                  mfaSetupRequired:
+                    type: boolean
+                    description: 'An administrator who must set up two-step sign-in: until they do, only /api/auth/* answers'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/auth/login/mfa:
+    post:
+      operationId: finishLoginMFA
+      summary: Give the second step of a sign-in (authenticator code, recovery code or passkey)
+      tags:
+      - Two-step sign-in
+      security: []
+      x-permission: none (or its own token)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - challenge
+              properties:
+                challenge:
+                  type: string
+                code:
+                  type: string
+                  description: Six digits from the authenticator app
+                recoveryCode:
+                  type: string
+                passkey:
+                  type: object
+                  description: The browser's PublicKeyCredential as JSON
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/auth/login/passkey:
+    post:
+      operationId: passkeyOptions
+      summary: Options for signing in with a passkey
+      tags:
+      - Two-step sign-in
+      security: []
+      x-permission: none (or its own token)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/auth/logout:
+    post:
+      operationId: logout
+      summary: Sign out
+      tags:
+      - Sign-in
+      x-permission: signed in
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/auth/me:
+    get:
+      operationId: me
+      summary: The signed-in user, their permissions and CSRF token
+      tags:
+      - Sign-in
+      x-permission: signed in
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/auth/mfa:
+    get:
+      operationId: getMFA
+      summary: 'Your two-step sign-in: what is set up'
+      tags:
+      - Two-step sign-in
+      x-permission: signed in
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/auth/mfa/passkeys:
+    post:
+      operationId: startPasskey
+      summary: Start adding a passkey (returns WebAuthn options)
+      tags:
+      - Two-step sign-in
+      x-permission: signed in
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/auth/mfa/passkeys/finish:
+    post:
+      operationId: finishPasskey
+      summary: Finish adding a passkey
+      tags:
+      - Two-step sign-in
+      x-permission: signed in
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/auth/mfa/passkeys/{id}/remove:
+    post:
+      operationId: removePasskey
+      summary: Remove a passkey (password needed)
+      tags:
+      - Two-step sign-in
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: signed in
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/auth/mfa/recovery-codes:
+    post:
+      operationId: newRecoveryCodes
+      summary: Replace your recovery codes (password needed)
+      tags:
+      - Two-step sign-in
+      x-permission: signed in
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/auth/mfa/totp:
+    post:
+      operationId: startTOTP
+      summary: Start setting up an authenticator app (secret, otpauth address and QR code)
+      tags:
+      - Two-step sign-in
+      x-permission: signed in
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/auth/mfa/totp/confirm:
+    post:
+      operationId: confirmTOTP
+      summary: Turn the authenticator app on with a code from it
+      tags:
+      - Two-step sign-in
+      x-permission: signed in
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/auth/mfa/totp/remove:
+    post:
+      operationId: removeTOTP
+      summary: Remove the authenticator app (password needed)
+      tags:
+      - Two-step sign-in
+      x-permission: signed in
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/auth/oidc/callback:
+    get:
+      operationId: oidcCallback
+      summary: 'Single sign-on: where the identity provider returns'
+      tags:
+      - Sign-in
+      security: []
+      x-permission: none (or its own token)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/auth/oidc/login:
+    get:
+      operationId: oidcLogin
+      summary: 'Single sign-on: start signing in'
+      tags:
+      - Sign-in
+      security: []
+      x-permission: none (or its own token)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/auth/password:
+    post:
+      operationId: changeOwnPassword
+      summary: Change your own password
+      tags:
+      - Sign-in
+      x-permission: signed in
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/backups:
+    get:
+      operationId: getBackups
+      summary: List backups and the backup schedule
+      tags:
+      - Backups
+      x-permission: settings:manage
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: postBackup
+      summary: Make a backup now
+      tags:
+      - Backups
+      x-permission: settings:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/collector/challenge:
+    post:
+      operationId: agentChallenge
+      summary: 'Collector: ask for a sign-in challenge'
+      tags:
+      - Collector
+      security: []
+      x-permission: none (or its own token)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/collector/config:
+    get:
+      operationId: agentConfig
+      summary: 'Collector: its connections, schedules and sealed secrets'
+      tags:
+      - Collector
+      security: []
+      x-permission: none (or its own token)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/collector/deployments/{id}:
+    post:
+      operationId: agentDeploymentReport
+      summary: 'Collector: report progress of a probe deployment'
+      tags:
+      - Collector
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      security: []
+      x-permission: none (or its own token)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/collector/join:
+    post:
+      operationId: agentJoin
+      summary: 'Collector: join with a join code'
+      tags:
+      - Collector
+      security: []
+      x-permission: none (or its own token)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/collector/runs:
+    post:
+      operationId: agentReportRun
+      summary: 'Collector: report a finished run'
+      tags:
+      - Collector
+      security: []
+      x-permission: none (or its own token)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/collector/tests/{id}:
+    post:
+      operationId: agentTestResult
+      summary: 'Collector: report a connection test'
+      tags:
+      - Collector
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      security: []
+      x-permission: none (or its own token)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/collector/token:
+    post:
+      operationId: agentToken
+      summary: 'Collector: exchange a signed challenge for a token'
+      tags:
+      - Collector
+      security: []
+      x-permission: none (or its own token)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/collectors:
+    get:
+      operationId: listCollectors
+      summary: List collectors
+      tags:
+      - Collectors
+      x-permission: ingest:review
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createCollector
+      summary: Create collector
+      tags:
+      - Collectors
+      x-permission: collectors:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/collectors/{id}:
+    put:
+      operationId: updateCollector
+      summary: Update collector
+      tags:
+      - Collectors
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: collectors:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteCollector
+      summary: Delete collector
+      tags:
+      - Collectors
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: collectors:manage
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/collectors/{id}/join-code:
+    post:
+      operationId: rejoinCollector
+      summary: New join code for a collector
+      tags:
+      - Collectors
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: collectors:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/connection-tests:
+    post:
+      operationId: createTest
+      summary: Test a connection's settings before saving
+      tags:
+      - Connection tests
+      x-permission: ingest:review
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/connection-tests/{id}:
+    get:
+      operationId: getTest
+      summary: A connection test's result
+      tags:
+      - Connection tests
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: ingest:review
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/connection-tests/{id}/preview:
+    post:
+      operationId: previewTest
+      summary: Preview what a tested connection would bring in
+      tags:
+      - Connection tests
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: ingest:review
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/connections:
+    get:
+      operationId: listConnections
+      summary: List connections
+      tags:
+      - Connections
+      x-permission: ingest:review
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: saveConnection
+      summary: Save connection
+      tags:
+      - Connections
+      x-permission: ingest:review
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/connections/{name}:
+    get:
+      operationId: getConnection
+      summary: Get connection
+      tags:
+      - Connections
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: ingest:review
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: saveConnectionPut
+      summary: Save connection
+      tags:
+      - Connections
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: ingest:review
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteConnection
+      summary: Delete connection
+      tags:
+      - Connections
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: ingest:review
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/connections/{name}/run:
+    post:
+      operationId: runConnectionNow
+      summary: Run a connection now
+      tags:
+      - Connections
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: ingest:review
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/deployments:
+    get:
+      operationId: listDeployments
+      summary: List deployments
+      tags:
+      - Deployments
+      x-permission: ingest:review
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createDeployment
+      summary: Create deployment
+      tags:
+      - Deployments
+      x-permission: collectors:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/deployments/{id}:
+    get:
+      operationId: getDeployment
+      summary: Get deployment
+      tags:
+      - Deployments
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: ingest:review
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/deployments/{id}/cancel:
+    post:
+      operationId: cancelDeployment
+      summary: Cancel deployment
+      tags:
+      - Deployments
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: collectors:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/deployments/{id}/start:
+    post:
+      operationId: startDeployment
+      summary: Start deployment
+      tags:
+      - Deployments
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: collectors:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/discovery/bulk:
+    post:
+      operationId: bulkDiscovered
+      summary: Approve or reject many discovered items
+      tags:
+      - Discovery
+      x-permission: ingest:review
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/discovery/items:
+    get:
+      operationId: listDiscovered
+      summary: 'The review queue: discovered items'
+      tags:
+      - Discovery
+      x-permission: ingest:review
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/discovery/items/{id}:
+    get:
+      operationId: getDiscovered
+      summary: A discovered item with its matches
+      tags:
+      - Discovery
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: ingest:review
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/discovery/items/{id}/approve:
+    post:
+      operationId: approveDiscovered
+      summary: Approve a discovered item (create or update a fact sheet)
+      tags:
+      - Discovery
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: ingest:review
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/discovery/items/{id}/changes:
+    post:
+      operationId: resolveChanges
+      summary: Accept or refuse proposed changes to a fact sheet
+      tags:
+      - Discovery
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: ingest:review
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/discovery/items/{id}/profile:
+    get:
+      operationId: discoveredProfile
+      summary: Where a discovered item's values came from
+      tags:
+      - Discovery
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: ingest:review
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/discovery/items/{id}/reject:
+    post:
+      operationId: setDiscoveredStatus
+      summary: Reject or reopen a discovered item
+      tags:
+      - Discovery
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: ingest:review
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/discovery/items/{id}/reopen:
+    post:
+      operationId: setDiscoveredStatusPost
+      summary: Reject or reopen a discovered item
+      tags:
+      - Discovery
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: ingest:review
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/discovery/setup:
+    get:
+      operationId: getJourney
+      summary: The discovery set-up checklist
+      tags:
+      - Discovery
+      x-permission: ingest:review
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putJourney
+      summary: Save the discovery set-up checklist
+      tags:
+      - Discovery
+      x-permission: collectors:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/discovery/sources:
+    get:
+      operationId: listSources
+      summary: Discovery sources and their trust
+      tags:
+      - Discovery
+      x-permission: ingest:review
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/discovery/sources/{name}:
+    put:
+      operationId: putSource
+      summary: Change a discovery source
+      tags:
+      - Discovery
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: ingest:review
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/discovery/summary:
+    get:
+      operationId: discoverySummary
+      summary: Counts for the review queue
+      tags:
+      - Discovery
+      x-permission: ingest:review
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/export/csv/{type}:
+    get:
+      operationId: exportCSV
+      summary: Export one type as CSV
+      tags:
+      - Export
+      parameters:
+      - name: type
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: export:run
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/export/graphml:
+    get:
+      operationId: exportGraphML
+      summary: Export the graph as GraphML
+      tags:
+      - Export
+      x-permission: export:run
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/export/json:
+    get:
+      operationId: exportJSON
+      summary: Export everything as JSON
+      tags:
+      - Export
+      x-permission: export:run
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/export/servicenow:
+    get:
+      operationId: exportServiceNow
+      summary: Export in ServiceNow's import format
+      tags:
+      - Export
+      x-permission: export:run
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/export/splunk-assets.csv:
+    get:
+      operationId: splunkAssets
+      summary: Asset lookup table for Splunk (CSV)
+      tags:
+      - Export
+      x-permission: export:run
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/findings:
+    get:
+      operationId: findings
+      summary: 'Findings: risks and gaps in the estate'
+      tags:
+      - Findings
+      x-permission: findings:read
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/fs/{type}:
+    get:
+      operationId: listFactSheets
+      summary: List fact sheets of a type
+      tags:
+      - Fact sheets
+      parameters:
+      - name: type
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: q
+        in: query
+        schema:
+          type: string
+        description: Search text
+      - name: sort
+        in: query
+        schema:
+          type: string
+        description: Field to sort by; - in front for descending
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          default: 100
+          maximum: 1000
+      - name: offset
+        in: query
+        schema:
+          type: integer
+      x-permission: inventory:read
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FactSheet'
+                  total:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createFactSheet
+      summary: Create a fact sheet
+      tags:
+      - Fact sheets
+      parameters:
+      - name: type
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: inventory:write
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: '#/components/schemas/FactSheetData'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FactSheet'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/fs/{type}/{id}:
+    get:
+      operationId: getFactSheet
+      summary: Get a fact sheet with its relations
+      tags:
+      - Fact sheets
+      parameters:
+      - name: type
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: inventory:read
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: updateFactSheet
+      summary: Update a fact sheet (send the version you read)
+      tags:
+      - Fact sheets
+      parameters:
+      - name: type
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: inventory:write
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              - version
+              properties:
+                data:
+                  $ref: '#/components/schemas/FactSheetData'
+                version:
+                  type: integer
+                  description: The version you read; 409 if someone changed it since
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FactSheet'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteFactSheet
+      summary: Delete a fact sheet and its relations
+      tags:
+      - Fact sheets
+      parameters:
+      - name: type
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: inventory:delete
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/fs/{type}/{id}/history:
+    get:
+      operationId: factSheetHistory
+      summary: A fact sheet's change history
+      tags:
+      - Fact sheets
+      parameters:
+      - name: type
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: inventory:read
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/fs/{type}/{id}/profile:
+    get:
+      operationId: factSheetProfile
+      summary: Where each field's value came from
+      tags:
+      - Fact sheets
+      parameters:
+      - name: type
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: inventory:read
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/graph:
+    get:
+      operationId: getGraph
+      summary: The estate as a graph (nodes and edges)
+      tags:
+      - Graph
+      x-permission: inventory:read
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/health:
+    get:
+      operationId: health
+      summary: Health check
+      tags:
+      - Health
+      security: []
+      x-permission: none (or its own token)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/host-keys/forget:
+    post:
+      operationId: forgetHostKey
+      summary: Forget a remembered SSH host key
+      tags:
+      - Host keys
+      x-permission: collectors:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/identity-providers:
+    get:
+      operationId: listIdPs
+      summary: List identity providers
+      tags:
+      - Identity providers
+      x-permission: settings:manage
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createIdP
+      summary: Add an identity provider
+      tags:
+      - Identity providers
+      x-permission: settings:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/identity-providers/test:
+    post:
+      operationId: testIdP
+      summary: Test an identity provider's settings
+      tags:
+      - Identity providers
+      x-permission: settings:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/identity-providers/{id}:
+    put:
+      operationId: updateIdP
+      summary: Change an identity provider
+      tags:
+      - Identity providers
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: settings:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteIdP
+      summary: Remove an identity provider
+      tags:
+      - Identity providers
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: settings:manage
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/identity-providers/{id}/scim:
+    get:
+      operationId: getSCIM
+      summary: SCIM provisioning for a provider
+      tags:
+      - Identity providers
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: settings:manage
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteSCIM
+      summary: Turn SCIM provisioning off for a provider
+      tags:
+      - Identity providers
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: settings:manage
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/identity-providers/{id}/scim/token:
+    post:
+      operationId: newSCIMToken
+      summary: New SCIM token for a provider (shown once)
+      tags:
+      - Identity providers
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: settings:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/import:
+    post:
+      operationId: importData
+      summary: Import a JSON export
+      tags:
+      - Import
+      x-permission: import:run
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/imports/columns:
+    post:
+      operationId: importColumns
+      summary: 'Spreadsheet import: suggest column mappings'
+      tags:
+      - Imports
+      x-permission: ingest:review
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/imports/inspect:
+    post:
+      operationId: inspectImport
+      summary: 'Spreadsheet import: read a file''s sheets and columns'
+      tags:
+      - Imports
+      x-permission: ingest:review
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/imports/preview:
+    post:
+      operationId: previewImport
+      summary: 'Spreadsheet import: preview the result'
+      tags:
+      - Imports
+      x-permission: ingest:review
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/ingest/{source}:
+    post:
+      operationId: ingest
+      summary: Send discovered items from a source (API token with ingest:write)
+      tags:
+      - Ingest
+      parameters:
+      - name: source
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: ingest:write
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/intel:
+    get:
+      operationId: getIntel
+      summary: 'Security data: feeds and their status'
+      tags:
+      - Intel
+      x-permission: settings:manage
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/intel/cpe:
+    get:
+      operationId: getCPE
+      summary: 'Security data: look up a product''s CPE'
+      tags:
+      - Intel
+      x-permission: inventory:write
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/intel/import:
+    post:
+      operationId: postIntelImport
+      summary: 'Security data: import a feed file (offline servers)'
+      tags:
+      - Intel
+      x-permission: settings:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/intel/products:
+    get:
+      operationId: getIntelProducts
+      summary: 'Security data: products tracked'
+      tags:
+      - Intel
+      x-permission: inventory:write
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/intel/refresh:
+    post:
+      operationId: postIntelRefresh
+      summary: 'Security data: refresh the feeds now'
+      tags:
+      - Intel
+      x-permission: settings:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/intel/settings:
+    put:
+      operationId: putIntelSettings
+      summary: 'Security data: settings'
+      tags:
+      - Intel
+      x-permission: settings:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/intent/{type}/{id}:
+    get:
+      operationId: intentOf
+      summary: What depends on a fact sheet, and what it depends on (the intent graph)
+      tags:
+      - Intent
+      parameters:
+      - name: type
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: inventory:read
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/mcp:
+    get:
+      operationId: mcpHandlerGet
+      summary: The MCP server (JSON-RPC over HTTP)
+      tags:
+      - Mcp
+      security: []
+      x-permission: none (or its own token)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: mcpHandlerPost
+      summary: The MCP server (JSON-RPC over HTTP)
+      tags:
+      - Mcp
+      security: []
+      x-permission: none (or its own token)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/metamodel:
+    get:
+      operationId: getMetamodel
+      summary: 'The metamodel: fact sheet and relation types'
+      tags:
+      - Metamodel
+      x-permission: inventory:read
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/metamodel/relations/{key}:
+    put:
+      operationId: putRelationType
+      summary: Create or change a relation type
+      tags:
+      - Metamodel
+      parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: metamodel:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/metamodel/types/{key}:
+    put:
+      operationId: putFactSheetType
+      summary: Create or change a fact sheet type
+      tags:
+      - Metamodel
+      parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: metamodel:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteFactSheetType
+      summary: Delete a fact sheet type (when none exist)
+      tags:
+      - Metamodel
+      parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: metamodel:manage
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/naming/suggest:
+    post:
+      operationId: suggestName
+      summary: Suggest a name that follows the naming rules
+      tags:
+      - Naming
+      x-permission: inventory:read
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/openapi.yaml:
+    get:
+      operationId: openAPI
+      summary: This description of the API (OpenAPI 3.1, YAML)
+      tags:
+      - Openapi.yaml
+      security: []
+      x-permission: none (or its own token)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/organisation/tree:
+    get:
+      operationId: organisationTree
+      summary: The organisation tree with sites and responsibilities
+      tags:
+      - Organisation
+      x-permission: inventory:read
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/packs:
+    get:
+      operationId: listPacks
+      summary: List starter packs
+      tags:
+      - Packs
+      x-permission: settings:manage
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/packs/{key}:
+    get:
+      operationId: previewPack
+      summary: Preview a starter pack
+      tags:
+      - Packs
+      parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: settings:manage
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/packs/{key}/install:
+    post:
+      operationId: installPack
+      summary: Install a starter pack
+      tags:
+      - Packs
+      parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: settings:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/packs/{key}/removal:
+    get:
+      operationId: previewRemoval
+      summary: What removing a pack would delete
+      tags:
+      - Packs
+      parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: settings:manage
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/packs/{key}/remove:
+    post:
+      operationId: removePack
+      summary: Remove a starter pack's unchanged records
+      tags:
+      - Packs
+      parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: settings:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/permissions:
+    get:
+      operationId: listPermissions
+      summary: Every permission, with what it allows
+      tags:
+      - Permissions
+      x-permission: users:manage
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/probe-keys:
+    post:
+      operationId: createProbeKey
+      summary: New probe enrolment key
+      tags:
+      - Probe keys
+      x-permission: collectors:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/probe-keys/{id}/revoke:
+    post:
+      operationId: revokeProbeKey
+      summary: Revoke a probe enrolment key
+      tags:
+      - Probe keys
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: collectors:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/probe/challenge:
+    post:
+      operationId: probeChallenge
+      summary: 'Probe: ask for a sign-in challenge'
+      tags:
+      - Probe
+      security: []
+      x-permission: none (or its own token)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/probe/commands/{id}:
+    post:
+      operationId: probeAck
+      summary: 'Probe: acknowledge a command'
+      tags:
+      - Probe
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      security: []
+      x-permission: none (or its own token)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/probe/config:
+    get:
+      operationId: probeConfig
+      summary: 'Probe: its settings and commands'
+      tags:
+      - Probe
+      security: []
+      x-permission: none (or its own token)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/probe/download/{os}/{arch}:
+    get:
+      operationId: probeDownload
+      summary: 'Probe: download the binary'
+      tags:
+      - Probe
+      parameters:
+      - name: os
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: arch
+        in: path
+        required: true
+        schema:
+          type: string
+      security: []
+      x-permission: none (or its own token)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/probe/enrol:
+    post:
+      operationId: probeEnrol
+      summary: 'Probe: enrol with a key'
+      tags:
+      - Probe
+      security: []
+      x-permission: none (or its own token)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/probe/install.ps1:
+    get:
+      operationId: probeWindowsInstaller
+      summary: 'Probe: Windows installer script'
+      tags:
+      - Probe
+      security: []
+      x-permission: none (or its own token)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/probe/install.sh:
+    get:
+      operationId: probeInstallScript
+      summary: 'Probe: Linux and macOS installer script'
+      tags:
+      - Probe
+      security: []
+      x-permission: none (or its own token)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/probe/packages:
+    get:
+      operationId: probePackages
+      summary: 'Probe: packages available'
+      tags:
+      - Probe
+      x-permission: ingest:review
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/probe/token:
+    post:
+      operationId: probeTokenIssue
+      summary: 'Probe: exchange a signed challenge for a token'
+      tags:
+      - Probe
+      security: []
+      x-permission: none (or its own token)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/probes:
+    get:
+      operationId: listProbes
+      summary: List probes
+      tags:
+      - Probes
+      x-permission: ingest:review
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/probes/actions:
+    post:
+      operationId: probeActions
+      summary: Send an action to probes (update, remove, collect now)
+      tags:
+      - Probes
+      x-permission: collectors:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/probes/{id}:
+    put:
+      operationId: updateProbe
+      summary: Change a probe
+      tags:
+      - Probes
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: collectors:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteProbe
+      summary: Remove a probe
+      tags:
+      - Probes
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: collectors:manage
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/relations:
+    post:
+      operationId: createRelation
+      summary: Relate two fact sheets
+      tags:
+      - Fact sheets
+      x-permission: inventory:write
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RelationInput'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/relations/{id}:
+    delete:
+      operationId: deleteRelation
+      summary: Remove a relation
+      tags:
+      - Fact sheets
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: inventory:write
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/reports/app-org:
+    get:
+      operationId: reportAppOrg
+      summary: 'Report: applications by organisation'
+      tags:
+      - Reports
+      x-permission: inventory:read
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/reports/capabilities:
+    get:
+      operationId: reportCapabilities
+      summary: 'Report: business capabilities and their applications'
+      tags:
+      - Reports
+      x-permission: inventory:read
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/reports/roadmap:
+    get:
+      operationId: reportRoadmap
+      summary: 'Report: lifecycle roadmap'
+      tags:
+      - Reports
+      x-permission: inventory:read
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/reports/tech-risk:
+    get:
+      operationId: reportTechRisk
+      summary: 'Report: technology risk'
+      tags:
+      - Reports
+      x-permission: inventory:read
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/roles:
+    get:
+      operationId: listRoles
+      summary: List roles
+      tags:
+      - Roles
+      x-permission: users:manage
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/roles/{key}:
+    put:
+      operationId: putRole
+      summary: Create or change a role
+      tags:
+      - Roles
+      parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: users:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteRole
+      summary: Delete a role
+      tags:
+      - Roles
+      parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: users:manage
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/search:
+    get:
+      operationId: search
+      summary: Search every fact sheet
+      tags:
+      - Search
+      x-permission: inventory:read
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/service-accounts:
+    post:
+      operationId: createServiceAccount
+      summary: Create a service account (for API tokens)
+      tags:
+      - Service accounts
+      x-permission: tokens:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/settings:
+    get:
+      operationId: getSettings
+      summary: Organisation settings
+      tags:
+      - Settings
+      x-permission: signed in
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putSettings
+      summary: Change organisation settings
+      tags:
+      - Settings
+      x-permission: settings:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/setup:
+    post:
+      operationId: setup
+      summary: First-run set-up
+      tags:
+      - Setup
+      security: []
+      x-permission: none (or its own token)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/sign-in-policy:
+    get:
+      operationId: getPolicy
+      summary: Sign-in policy (passwords off, emergency administrator, two-step sign-in for administrators)
+      tags:
+      - Sign in policy
+      x-permission: settings:manage
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putPolicy
+      summary: Change the sign-in policy
+      tags:
+      - Sign in policy
+      x-permission: settings:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/stats:
+    get:
+      operationId: stats
+      summary: Counts for the dashboard
+      tags:
+      - Stats
+      x-permission: inventory:read
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/tokens:
+    get:
+      operationId: listTokens
+      summary: List API tokens
+      tags:
+      - Tokens
+      x-permission: tokens:manage
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createToken
+      summary: Create an API token (shown once)
+      tags:
+      - Tokens
+      x-permission: tokens:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/tokens/{id}:
+    delete:
+      operationId: revokeToken
+      summary: Revoke an API token
+      tags:
+      - Tokens
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: tokens:manage
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/users:
+    get:
+      operationId: listUsers
+      summary: List users
+      tags:
+      - Users
+      x-permission: users:manage
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createUser
+      summary: Create user
+      tags:
+      - Users
+      x-permission: users:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/users/{id}:
+    put:
+      operationId: updateUser
+      summary: Update user
+      tags:
+      - Users
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: users:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteUser
+      summary: Delete user
+      tags:
+      - Users
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: users:manage
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/users/{id}/mfa/reset:
+    post:
+      operationId: resetUserMFA
+      summary: Clear someone's two-step sign-in (a lost phone); ends their sessions
+      tags:
+      - Users
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: users:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/users/{id}/password:
+    post:
+      operationId: resetPassword
+      summary: Set someone's password
+      tags:
+      - Users
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: users:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/webhooks:
+    get:
+      operationId: listWebhooks
+      summary: List webhooks
+      tags:
+      - Webhooks
+      x-permission: settings:manage
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createWebhook
+      summary: Create webhook
+      tags:
+      - Webhooks
+      x-permission: settings:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/webhooks/{id}:
+    put:
+      operationId: updateWebhook
+      summary: Update webhook
+      tags:
+      - Webhooks
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: settings:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteWebhook
+      summary: Delete webhook
+      tags:
+      - Webhooks
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: settings:manage
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/webhooks/{id}/deliveries:
+    get:
+      operationId: listDeliveries
+      summary: A webhook's recent deliveries
+      tags:
+      - Webhooks
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: settings:manage
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/webhooks/{id}/deliveries/{delivery}/resend:
+    post:
+      operationId: resendDelivery
+      summary: Send a webhook delivery again
+      tags:
+      - Webhooks
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: delivery
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: settings:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/webhooks/{id}/pull:
+    post:
+      operationId: pullNow
+      summary: Read a CMDB integration's records into discovery now
+      tags:
+      - Webhooks
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: settings:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/webhooks/{id}/test:
+    post:
+      operationId: testWebhook
+      summary: 'Send a test event to a webhook (ticket and CMDB kinds: check the sign-in)'
+      tags:
+      - Webhooks
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: settings:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /scim/v2/{resource}:
+    get:
+      operationId: scimGet
+      summary: SCIM 2.0 provisioning (Users and Groups; per-provider token)
+      tags:
+      - SCIM
+      parameters:
+      - name: resource
+        in: path
+        required: true
+        schema:
+          type: string
+      security: []
+      x-permission: none (or its own token)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: scimPost
+      summary: SCIM 2.0 provisioning (Users and Groups; per-provider token)
+      tags:
+      - SCIM
+      parameters:
+      - name: resource
+        in: path
+        required: true
+        schema:
+          type: string
+      security: []
+      x-permission: none (or its own token)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: scimPut
+      summary: SCIM 2.0 provisioning (Users and Groups; per-provider token)
+      tags:
+      - SCIM
+      parameters:
+      - name: resource
+        in: path
+        required: true
+        schema:
+          type: string
+      security: []
+      x-permission: none (or its own token)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    patch:
+      operationId: scimPatch
+      summary: SCIM 2.0 provisioning (Users and Groups; per-provider token)
+      tags:
+      - SCIM
+      parameters:
+      - name: resource
+        in: path
+        required: true
+        schema:
+          type: string
+      security: []
+      x-permission: none (or its own token)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: scimDelete
+      summary: SCIM 2.0 provisioning (Users and Groups; per-provider token)
+      tags:
+      - SCIM
+      parameters:
+      - name: resource
+        in: path
+        required: true
+        schema:
+          type: string
+      security: []
+      x-permission: none (or its own token)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: tc_session
+    token:
+      type: http
+      scheme: bearer
+      description: An API token from Admin → API tokens (tc_…)
+  responses:
+    Error:
+      description: An error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Error:
+      type: object
+      required:
+      - error
+      properties:
+        error:
+          type: string
+    FactSheetData:
+      type: object
+      description: The fields of the type, from the metamodel (GET /api/metamodel). name is always there. A sensitive field reads as "[restricted]" without sensitive:read.
+      required:
+      - name
+      properties:
+        name:
+          type: string
+      additionalProperties: true
+    FactSheet:
+      type: object
+      properties:
+        id:
+          type: string
+        collection:
+          type: string
+          description: The fact sheet type
+        version:
+          type: integer
+        data:
+          $ref: '#/components/schemas/FactSheetData'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        createdBy:
+          type: string
+        updatedBy:
+          type: string
+    RelationInput:
+      type: object
+      required:
+      - type
+      - fromType
+      - from
+      - toType
+      - to
+      properties:
+        type:
+          type: string
+          description: A relation type key from the metamodel
+        fromType:
+          type: string
+        from:
+          type: string
+          description: The id of the fact sheet it goes from
+        toType:
+          type: string
+        to:
+          type: string
+        description:
+          type: string

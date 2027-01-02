@@ -20,9 +20,9 @@ func userView(d store.Doc) map[string]any {
 		"id": d.ID, "email": d.Data["email"], "displayName": d.Data["displayName"],
 		"roles": strSlice(d.Data["roles"]), "status": d.Data["status"], "authSource": d.Data["authSource"],
 		"lastLoginAt": d.Data["lastLoginAt"], "externalId": d.Data["externalId"], "oidcProvider": d.Data["oidcProvider"],
-		"scimProvider": d.Data["scimProvider"],
-		"linked":       str(d.Data["oidcSubject"]) != "",
-		"hasPassword":  str(d.Data["passwordHash"]) != "", "createdAt": d.CreatedAt, "version": d.Version,
+		"scimProvider": d.Data["scimProvider"], "mfa": hasMFA(d),
+		"linked":      str(d.Data["oidcSubject"]) != "",
+		"hasPassword": str(d.Data["passwordHash"]) != "", "createdAt": d.CreatedAt, "version": d.Version,
 	}
 }
 

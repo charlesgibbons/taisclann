@@ -263,7 +263,8 @@ func webhookView(d store.Doc) map[string]any {
 	return map[string]any{"id": d.ID, "name": d.Data["name"], "kind": kind, "settings": d.Data["settings"], "secretsSet": set,
 		"url": d.Data["url"], "enabled": d.Data["enabled"], "events": d.Data["events"],
 		"minSeverity": d.Data["minSeverity"], "branch": d.Data["branch"], "detail": d.Data["detail"], "format": d.Data["format"],
-		"secretHint": hint, "createdAt": d.CreatedAt, "lastDelivery": d.Data["lastDelivery"], "lastStatus": d.Data["lastStatus"]}
+		"secretHint": hint, "createdAt": d.CreatedAt, "lastDelivery": d.Data["lastDelivery"], "lastStatus": d.Data["lastStatus"],
+		"lastPull": d.Data["lastPull"], "source": syncSource(d)}
 }
 
 func (s *Server) listWebhooks(w http.ResponseWriter, r *http.Request) {
@@ -619,6 +620,7 @@ func (s *Server) RunWebhooks(ctx context.Context) {
 		}
 		if on && time.Since(lastTickets) > 5*time.Minute {
 			s.SyncTickets(ctx)
+			s.SyncCMDB(ctx)
 			lastTickets = time.Now()
 		}
 		if time.Since(lastPrune) > time.Hour {
@@ -643,6 +645,7 @@ func (s *Server) webhookRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/webhooks/{id}", need(auth.PermSettings, s.updateWebhook))
 	mux.HandleFunc("DELETE /api/webhooks/{id}", need(auth.PermSettings, s.deleteWebhook))
 	mux.HandleFunc("POST /api/webhooks/{id}/test", need(auth.PermSettings, s.testWebhook))
+	mux.HandleFunc("POST /api/webhooks/{id}/pull", need(auth.PermSettings, s.pullNow))
 	mux.HandleFunc("GET /api/webhooks/{id}/deliveries", need(auth.PermSettings, s.listDeliveries))
 	mux.HandleFunc("POST /api/webhooks/{id}/deliveries/{delivery}/resend", need(auth.PermSettings, s.resendDelivery))
 	s.alertRoutes(mux)

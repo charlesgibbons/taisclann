@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { TwoStepRequired } from './TwoStep'
 import { useLocation } from 'react-router-dom'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { get, post } from '../api'
@@ -80,6 +81,7 @@ export default function Layout() {
     get<Record<string, number>>('/api/discovery/summary').then((s) => setPending((s.pending ?? 0) + (s.conflicts ?? 0))).catch(() => {})
   }, [can, on, loc.pathname, loc.search])
   const groups = [...new Set(types.map((t) => t.group))]
+  if (me?.mfaSetupRequired) return <TwoStepRequired />
 
   async function logout() {
     await post('/api/auth/logout').catch(() => {})

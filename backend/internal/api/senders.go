@@ -23,7 +23,7 @@ import (
 type kindField struct {
 	Key      string   `json:"key"`
 	Label    string   `json:"label"`
-	Type     string   `json:"type"` // text, url, secret, select
+	Type     string   `json:"type"` // text, url, secret, select, textarea
 	Required bool     `json:"required,omitempty"`
 	Default  string   `json:"default,omitempty"`
 	Options  []string `json:"options,omitempty"`
@@ -63,8 +63,10 @@ type integrationKind struct {
 	// Events limits the events this kind takes (prefixes); empty for all.
 	Events []string `json:"events,omitempty"`
 	// Tickets: the kind raises and closes tickets for findings.
-	Tickets bool   `json:"tickets,omitempty"`
-	sender  sender `json:"-"`
+	Tickets bool `json:"tickets,omitempty"`
+	// Sync: a CMDB kept in step both ways (cmdbsync.go).
+	Sync   bool   `json:"sync,omitempty"`
+	sender sender `json:"-"`
 }
 
 var integrationKinds = []integrationKind{
@@ -122,6 +124,38 @@ var integrationKinds = []integrationKind{
 			{Key: "project", Label: "Project key", Type: "text", Required: true, Help: "Such as OPS"},
 			{Key: "issueType", Label: "Issue type", Type: "text", Default: "Task"}},
 		sender: jiraSender{}},
+	{Name: "servicenow-cmdb", Label: "ServiceNow CMDB (two-way)", Group: "CMDB", URLLabel: "Instance address", URLHelp: "Such as https://example.service-now.com",
+		Help:   "Writes changes people make to fact sheets of one type to a CMDB table, and reads the table back into discovery every few hours. Changes discovery makes are not sent back, so nothing loops.",
+		Events: []string{"record.created", "record.updated", "webhook.test"}, Sync: true,
+		Fields: []kindField{{Key: "auth", Label: "Sign-in", Type: "select", Options: []string{"basic", "oauth2"}, Default: "basic"},
+			{Key: "username", Label: "User name", Type: "text", ShowIf: "auth=basic", Help: "A service account that can read and write the table (itil, or a role on it)"},
+			{Key: "password", Label: "Password", Type: "secret", ShowIf: "auth=basic"},
+			{Key: "clientId", Label: "Client ID", Type: "text", ShowIf: "auth=oauth2", Help: "An OAuth inbound integration with the client credentials grant"},
+			{Key: "clientSecret", Label: "Client secret", Type: "secret", ShowIf: "auth=oauth2"},
+			{Key: "factSheetType", Label: "Fact sheet type", Type: "text", Default: "application"},
+			{Key: "table", Label: "CMDB table", Type: "text", Default: "cmdb_ci_appl"},
+			{Key: "filter", Label: "Only records matching (encoded query)", Type: "text", Help: "Such as operational_status=1"},
+			{Key: "fieldMap", Label: "Field map", Type: "textarea", Default: "name <-> name\ndescription <-> short_description\nversion <-> version",
+				Help: "One line per field: Taisclann field, then <-> (both ways), -> (out only) or <- (in only), then the table's field. Sensitive fields are never sent."},
+			{Key: "create", Label: "Create CIs for new fact sheets", Type: "select", Options: []string{"no", "yes"}, Default: "no"},
+			{Key: "pullEveryHours", Label: "Read the table every (hours; 0 for never)", Type: "select", Options: []string{"1", "6", "24", "0"}, Default: "6"}},
+		sender: cmdbSender{}},
+	{Name: "jira-assets", Label: "Jira Service Management Assets (two-way)", Group: "CMDB", URLLabel: "Site address", URLHelp: "Such as https://example.atlassian.net, or your Jira Data Center address",
+		Help:   "Writes changes people make to fact sheets of one type to an Assets object type, and reads the objects back into discovery every few hours. Changes discovery makes are not sent back, so nothing loops.",
+		Events: []string{"record.created", "record.updated", "webhook.test"}, Sync: true,
+		Fields: []kindField{{Key: "auth", Label: "Sign-in", Type: "select", Options: []string{"cloud", "token"}, Default: "cloud", Help: "cloud: an account's email and API token. token: a Data Center personal access token"},
+			{Key: "email", Label: "Account email", Type: "text", ShowIf: "auth=cloud"},
+			{Key: "apiToken", Label: "API token", Type: "secret", ShowIf: "auth=cloud"},
+			{Key: "pat", Label: "Personal access token", Type: "secret", ShowIf: "auth=token"},
+			{Key: "workspaceId", Label: "Workspace ID (found for you if empty)", Type: "text", ShowIf: "auth=cloud"},
+			{Key: "objectTypeId", Label: "Object type ID", Type: "text", Required: true, Help: "The number in the object type's address in Assets"},
+			{Key: "factSheetType", Label: "Fact sheet type", Type: "text", Default: "application"},
+			{Key: "filter", Label: "Only objects matching (AQL)", Type: "text", Help: "Such as Status = Live"},
+			{Key: "fieldMap", Label: "Field map", Type: "textarea", Default: "name <-> Name\ndescription <-> Description",
+				Help: "One line per field: Taisclann field, then <-> (both ways), -> (out only) or <- (in only), then the attribute's name. Sensitive fields are never sent."},
+			{Key: "create", Label: "Create objects for new fact sheets", Type: "select", Options: []string{"no", "yes"}, Default: "no"},
+			{Key: "pullEveryHours", Label: "Read the objects every (hours; 0 for never)", Type: "select", Options: []string{"1", "6", "24", "0"}, Default: "6"}},
+		sender: cmdbSender{}},
 }
 
 func kindByName(name string) (integrationKind, bool) {

@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { TwoStepCard } from '../components/TwoStep'
 import { Link, useSearchParams } from 'react-router-dom'
 import { download, get, post, type Finding } from '../api'
 import { useApp } from '../context'
@@ -275,7 +276,7 @@ export function Account() {
           <div><dt>Name</dt><dd>{me?.displayName}</dd></div>
           <div><dt>Email</dt><dd>{me?.email}</dd></div>
           <div><dt>Roles</dt><dd>{me?.roles.join(', ')}</dd></div>
-          <div><dt>Signed in with</dt><dd>{me?.authVia === 'oidc' ? 'Single sign-on' : 'Password'}</dd></div>
+          <div><dt>Signed in with</dt><dd>{me?.authVia === 'oidc' ? 'Single sign-on' : 'Password' + ({ totp: ' and authenticator app', passkey: ' and passkey', recovery: ' and a recovery code' }[me?.mfa ?? ''] ?? '')}</dd></div>
         </dl>
       </section>
       {me?.authVia !== 'oidc' && (
@@ -289,6 +290,7 @@ export function Account() {
           <div className="row end"><button className="btn primary">Change password</button></div>
         </form>
       )}
+      {me?.authVia !== 'oidc' && <TwoStepCard />}
     </div>
   )
 }

@@ -23,6 +23,10 @@ export interface Me {
   csrfToken: string
   authVia: string
   organisationName: string
+  // How the second factor was given, and whether the person (an
+  // administrator) must set one up before they can do anything else.
+  mfa?: string
+  mfaSetupRequired?: boolean
 }
 
 interface AppState {
@@ -64,7 +68,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const m = await get<Me>('/api/auth/me')
         setCsrfToken(m.csrfToken)
         setMe(m)
-        await reloadMetamodel()
+        if (!m.mfaSetupRequired) await reloadMetamodel()
       } catch {
         setCsrfToken('')
         setMe(null)

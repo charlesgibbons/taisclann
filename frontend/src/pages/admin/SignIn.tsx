@@ -26,7 +26,7 @@ interface Provider {
 }
 interface Role { key: string; name: string }
 interface User { id: string; email: string; displayName: string; roles: string[]; status: string; hasPassword: boolean }
-interface Policy { ssoOnly: boolean; emergencyUserId: string }
+interface Policy { ssoOnly: boolean; emergencyUserId: string; mfaForAdmins?: boolean }
 
 const blank: Provider = {
   id: '', name: '', issuer: '', clientId: '', hasClientSecret: false, scopes: ['openid', 'profile', 'email'], enabled: true,
@@ -150,6 +150,10 @@ export function SignIn() {
             <span className="muted small">An active administrator with a password. Keep the password somewhere safe, such as a sealed envelope or a vault.</span>
           </label>
         )}
+        <label className="check">
+          <input type="checkbox" checked={!!policy.mfaForAdmins} onChange={(e) => setPolicy({ ...policy, mfaForAdmins: e.target.checked })} />
+          <span><strong>Administrators must use two-step sign-in</strong> when they sign in with a password (an authenticator app or a passkey). One who has not set it up is asked to at their next sign-in, and can do nothing else until they have. Single sign-on accounts get this from their identity provider.</span>
+        </label>
         <div className="row" style={{ marginTop: 10 }}>
           <button className="btn primary" onClick={() => savePolicy(policy)}>Save</button>
         </div>

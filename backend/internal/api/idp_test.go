@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charlesgibbons/taisclann/backend/internal/auth"
 	"github.com/charlesgibbons/taisclann/backend/internal/config"
 	"github.com/charlesgibbons/taisclann/backend/internal/model"
 	"github.com/charlesgibbons/taisclann/backend/internal/store"
@@ -220,12 +221,17 @@ func TestIdentityProviders(t *testing.T) {
 	local.json("POST", "/api/auth/login", map[string]any{"email": "local@example.org", "password": "wrong"}, 401)
 	emergency := newClient(t, ts)
 	emergency.json("POST", "/api/auth/login", map[string]any{"email": "admin@example.org", "password": "correct horse battery"}, 200)
-	if emergency.json("GET", "/api/auth/me", nil, 200)["authVia"] != "emergency" {
-		t.Fatal("the emergency sign-in should be marked as such")
+	if me := emergency.json("GET", "/api/auth/me", nil, 200); me["authVia"] != "emergency" || me["mfaSetupRequired"] != true {
+		t.Fatalf("the emergency sign-in should be marked as such, and need a second step: %v", me)
 	}
+	// The emergency administrator must set up a second step before anything else.
+	emergency.refreshCSRF()
+	emergency.json("GET", "/api/users", nil, 403)
+	sec := emergency.json("POST", "/api/auth/mfa/totp", nil, 200)["secret"].(string)
+	code, _ := auth.TOTPCode(sec, auth.TOTPCounter(time.Now()))
+	emergency.json("POST", "/api/auth/mfa/totp/confirm", map[string]any{"code": code}, 200)
 	// The only provider an administrator can use cannot be turned off or removed.
 	admin.refreshCSRF()
-	emergency.refreshCSRF()
 	emergency.json("PUT", "/api/identity-providers/"+id, map[string]any{"enabled": false}, 400)
 	emergency.json("DELETE", "/api/identity-providers/"+id, nil, 400)
 	// The command line turns it off when all else fails.

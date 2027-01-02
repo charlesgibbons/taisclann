@@ -63,6 +63,8 @@ func main() {
 		err = resetPassword(os.Args[2:])
 	case "allow-passwords":
 		err = allowPasswords()
+	case "reset-mfa":
+		err = resetMFA(os.Args[2:])
 	case "healthcheck":
 		err = healthcheck()
 	case "key":
@@ -70,7 +72,7 @@ func main() {
 	case "version":
 		fmt.Println(api.Version)
 	default:
-		err = fmt.Errorf("unknown command %q (serve, users, reset-password, allow-passwords, gen-key, install-extensions, healthcheck, version)", cmd)
+		err = fmt.Errorf("unknown command %q (serve, users, reset-password, reset-mfa, allow-passwords, gen-key, install-extensions, healthcheck, version)", cmd)
 	}
 	if err != nil {
 		if cmd == "serve" {
@@ -363,6 +365,24 @@ func allowPasswords() error {
 	fmt.Println("Password sign-in is allowed again. Start Taisclann, sign in with a password")
 	fmt.Println("(taisclann reset-password <email> gives one if needed), and fix single sign-on.")
 	fmt.Println("The change is in the audit log.")
+	return nil
+}
+
+func resetMFA(args []string) error {
+	if len(args) != 1 || strings.HasPrefix(args[0], "-") {
+		return errors.New("usage: taisclann reset-mfa <email>   (clears the account's authenticator app, passkeys and recovery codes)")
+	}
+	ctx := context.Background()
+	srv, done, err := offlineServer(ctx)
+	if err != nil {
+		return err
+	}
+	defer done()
+	if err := api.ResetMFA(ctx, srv.Store, args[0]); err != nil {
+		return err
+	}
+	fmt.Println("Two-step sign-in is cleared for", args[0]+", and their sessions are ended.")
+	fmt.Println("They sign in with their password and set it up again.")
 	return nil
 }
 
