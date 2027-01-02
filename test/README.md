@@ -62,6 +62,7 @@ with Chromium, Firefox and WebKit, axe-core).
 | Teams, Slack and Splunk HEC integrations to WireMock, each in its own form, with their secrets never shown | `harness/test_integrations.py` | T125 |
 | Alerts in: a Splunk alert action matched to a server by its full host name, the finding, the History tab, resolution, and the Splunk asset lookup | `harness/test_integrations.py` | T126 |
 | Jira tickets (WireMock answering as Jira): check sign-in, an issue raised for a finding from an alert, shown on the finding, moved to done when resolved | `harness/test_integrations.py` | T127 |
+| SCIM provisioning against the mock identity provider: a bad token refused, a user and a group provisioned, single sign-on into the provisioned account with the group's role, disabling by SCIM signing them out at once, deletion, turning SCIM off | `harness/test_scim.py` | T128 |
 | No secrets in API answers, exports or logs; logs are JSON | `harness/test_zz_secrets.py` | T33, T74, T77 |
 | Image vulnerabilities, a ZAP baseline scan, committed secrets | `run.sh` (security) | T72 (baseline only), T73, T74 |
 | The SCCM and Hyper-V/SCVMM scripts with every cmdlet mocked, then the Go adapters reading their files | `powershell/Exports.Tests.ps1` | T60, T61 |

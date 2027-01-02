@@ -344,9 +344,9 @@ func TestPermissionsAndSecurity(t *testing.T) {
 		}
 	}
 
-	// SCIM is reserved but not implemented.
+	// SCIM needs its own token: a session cookie is not enough.
 	resp, _ = admin.hc.Get(ts.URL + "/scim/v2/Users")
-	if resp.StatusCode != 501 {
+	if resp.StatusCode != 401 {
 		t.Fatalf("scim: %d", resp.StatusCode)
 	}
 }
