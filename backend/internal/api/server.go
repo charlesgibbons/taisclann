@@ -57,6 +57,13 @@ type Server struct {
 	probes        *probeState
 	// Context for background work (server-side connection runs).
 	bg context.Context
+	// raw is the store without field encryption, for backups and rotation.
+	raw store.Store
+	// Sensitive fields by fact sheet type, from the metamodel (sensitive.go).
+	sensMu    sync.Mutex
+	sens      map[string]map[string]bool
+	sensUntil time.Time
+	backups   backupState
 }
 
 func New(cfg config.Config, s store.Store) *Server {
@@ -68,6 +75,13 @@ func New(cfg config.Config, s store.Store) *Server {
 		agents:   newAgentState(),
 		probes:   newProbeState(),
 		bg:       context.Background(),
+		raw:      s,
+	}
+	if len(cfg.FieldKeyBytes) == 32 {
+		if fs, err := store.WithFieldEncryption(s, cfg.FieldKeyBytes, srv.sensitiveFields); err == nil {
+			srv.Store = fs
+			srv.Sessions.Store = fs
+		}
 	}
 	return srv
 }

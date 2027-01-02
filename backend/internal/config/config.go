@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -44,16 +45,29 @@ type OIDC struct {
 func (o OIDC) Enabled() bool { return o.Issuer != "" && o.ClientID != "" }
 
 type Config struct {
-	Addr         string
-	PublicURL    string
-	DataDir      string
-	StoreEngine  string // "duckdb" (default) or "memory" (tests/demos only)
-	DBKey        string
-	ExtensionDir string
-	TLSMode      TLSMode
-	TLSCert      string
-	TLSKey       string
-	StaticDir    string
+	Addr        string
+	PublicURL   string
+	DataDir     string
+	StoreEngine string // "duckdb" (default) or "memory" (tests/demos only)
+	DBKey       string
+	// FieldKey encrypts sensitive attributes a second time (TAISCLANN_FIELD_KEY
+	// or _FILE). Empty: a key made at first start and kept in the encrypted
+	// database. FieldKeyBytes is the
+	// key itself, set at start-up.
+	FieldKey      string
+	FieldKeyBytes []byte
+	FieldKeyOwn   bool
+	// Backups: a folder, how often (hours) and for how long (days), and the
+	// key backups are encrypted with (TAISCLANN_BACKUP_KEY or _FILE).
+	BackupDir      string
+	BackupEvery    time.Duration
+	BackupKeepDays int
+	BackupKey      string
+	ExtensionDir   string
+	TLSMode        TLSMode
+	TLSCert        string
+	TLSKey         string
+	StaticDir      string
 	// ProbeDir holds the probe's builds, served for download.
 	ProbeDir      string
 	SessionTTL    time.Duration
@@ -147,6 +161,22 @@ func Load() (Config, error) {
 	}
 	c.KeyProvider = mustGet(&errs, "KEY_PROVIDER", "env")
 	c.DBKeyWrapped = mustGet(&errs, "DB_KEY_WRAPPED", "")
+	c.FieldKey = mustGet(&errs, "FIELD_KEY", "")
+	c.BackupDir = mustGet(&errs, "BACKUP_DIR", "")
+	c.BackupKey = mustGet(&errs, "BACKUP_KEY", "")
+	if h, err := strconv.Atoi(mustGet(&errs, "BACKUP_EVERY_HOURS", "24")); err == nil && h >= 1 && h <= 24*31 {
+		c.BackupEvery = time.Duration(h) * time.Hour
+	} else {
+		errs = append(errs, errors.New("TAISCLANN_BACKUP_EVERY_HOURS must be a whole number of hours from 1 to 744"))
+	}
+	if d, err := strconv.Atoi(mustGet(&errs, "BACKUP_KEEP_DAYS", "14")); err == nil && d >= 1 && d <= 3650 {
+		c.BackupKeepDays = d
+	} else {
+		errs = append(errs, errors.New("TAISCLANN_BACKUP_KEEP_DAYS must be a whole number of days from 1 to 3650"))
+	}
+	if c.BackupDir != "" && c.BackupKey == "" {
+		errs = append(errs, errors.New("TAISCLANN_BACKUP_DIR is set, so TAISCLANN_BACKUP_KEY (or TAISCLANN_BACKUP_KEY_FILE) is needed: backups are encrypted with a key of their own. Make one with `taisclann gen-key`"))
+	}
 	c.KeyRef = mustGet(&errs, "KEY_REF", "")
 	c.FeedMirror = strings.TrimRight(mustGet(&errs, "FEED_MIRROR", ""), "/")
 	for _, m := range strings.Split(mustGet(&errs, "MODULES_OFF", ""), ",") {

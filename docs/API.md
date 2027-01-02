@@ -55,7 +55,7 @@ Programs authenticate with `Authorization: Bearer tc_…`. A token's permissions
 | POST | `/api/alert-in/{secret}`: an alert from an alert source (its secret address is its authority) | none |
 | POST | `/api/alerts`: an alert, matched to a record and kept as a finding | ingest:write |
 | GET | `/api/alerts`: recent alerts, matched or not | findings:read |
-| GET | `/api/export/splunk-assets.csv`: the Splunk Enterprise Security asset lookup | export:read |
+| GET | `/api/export/splunk-assets.csv`: the Splunk Enterprise Security asset lookup | export:run |
 | GET | `/api/ask` (the questions this user may ask, and the finding rules) | inventory:read |
 | POST | `/api/ask/{question}` (impact, depends_on, explain, who_owns, findings, organisation, estate_query: the MCP tools' arguments and answers, [MCP.md](MCP.md)) | inventory:read, and findings:read for findings |
 | POST | `/api/mcp` (the MCP server, for AI assistants: API tokens only, [MCP.md](MCP.md)) | inventory:read, and each tool's own permission |

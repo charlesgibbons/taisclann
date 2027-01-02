@@ -202,6 +202,12 @@ func estateQuery(ctx context.Context, s *Server, p *Principal, a map[string]any)
 		if _, err := c.test(""); err != nil {
 			return nil, err
 		}
+		// Conditions on a sensitive field would reveal it, one guess at a time.
+		if !p.Perms.Has(auth.PermSensitive) {
+			if s.anySensitive(c.Field) {
+				return nil, fmt.Errorf("%s is a sensitive field, which you cannot search", c.Field)
+			}
+		}
 	}
 	depType, rule := argStr(a, "dependsOnType"), argStr(a, "finding")
 	if len(conds) == 0 && rule == "" && depType == "" {

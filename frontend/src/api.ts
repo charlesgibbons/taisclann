@@ -92,6 +92,7 @@ export interface Field {
   options?: string[]
   refType?: string
   recommended?: boolean
+  sensitive?: boolean
   help?: string
   group?: string
 }

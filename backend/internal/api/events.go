@@ -36,6 +36,7 @@ var EventTypes = []map[string]string{
 	{"type": "security.roles_changed", "group": "Security", "help": "A user's roles changed, or a role's permissions"},
 	{"type": "security.token_created", "group": "Security", "help": "An API token was created"},
 	{"type": "security.token_revoked", "group": "Security", "help": "An API token was revoked"},
+	{"type": "security.backup_failed", "group": "Security", "help": "A scheduled backup failed or did not open with the backup key"},
 	{"type": "security.webhook_changed", "group": "Security", "help": "A webhook was added, changed or deleted"},
 	{"type": "alert.received", "group": "Findings", "help": "Another system sent an alert about a record (it becomes a finding)"},
 	{"type": "ticket.closed_unresolved", "group": "Findings", "help": "A ticket was closed in ServiceNow or Jira, but its finding remains"},

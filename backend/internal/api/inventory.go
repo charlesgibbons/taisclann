@@ -80,7 +80,7 @@ func (s *Server) listFactSheets(w http.ResponseWriter, r *http.Request) {
 			opts.Filter[strings.TrimPrefix(k, "f.")] = v[0]
 		}
 	}
-	docs, total, err := s.Store.List(r.Context(), typ, opts)
+	docs, total, err := s.readStore(r).List(r.Context(), typ, opts)
 	if err != nil {
 		storeErr(w, err)
 		return
@@ -149,7 +149,7 @@ func (s *Server) createFactSheet(w http.ResponseWriter, r *http.Request) {
 	}
 	s.markFields(r.Context(), typ, d.ID, keys(d.Data), "manual", "", p.UserID)
 	s.audit(r, "create", typ, d.ID, str(d.Data["name"]), keys(d.Data), nil)
-	writeJSON(w, http.StatusCreated, d)
+	writeJSON(w, http.StatusCreated, s.maskDoc(r, d))
 }
 
 func keys(m map[string]any) []string {
@@ -207,7 +207,7 @@ func (s *Server) getFactSheet(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	d, err := s.Store.Get(r.Context(), typ, r.PathValue("id"))
+	d, err := s.readStore(r).Get(r.Context(), typ, r.PathValue("id"))
 	if err != nil {
 		storeErr(w, err)
 		return
@@ -242,6 +242,8 @@ func (s *Server) updateFactSheet(w http.ResponseWriter, r *http.Request) {
 		storeErr(w, err)
 		return
 	}
+	// A value shown as [restricted] was not changed by whoever could not see it.
+	store.KeepRestricted(data, before.Data)
 	d, err := s.Store.Update(r.Context(), typ, id, data, body.Version, principal(r).UserID)
 	if err != nil {
 		storeErr(w, err)
@@ -257,7 +259,7 @@ func (s *Server) updateFactSheet(w http.ResponseWriter, r *http.Request) {
 	s.markFields(r.Context(), typ, id, set, "manual", "", principal(r).UserID)
 	s.dropFields(r.Context(), typ, id, d.Data)
 	s.audit(r, "update", typ, id, str(d.Data["name"]), changed, nil)
-	writeJSON(w, http.StatusOK, d)
+	writeJSON(w, http.StatusOK, s.maskDoc(r, d))
 }
 
 func (s *Server) deleteFactSheet(w http.ResponseWriter, r *http.Request) {
@@ -396,7 +398,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 		if only != "" && t != only {
 			continue
 		}
-		docs, _, err := s.Store.List(r.Context(), t, store.ListOptions{Query: q, Limit: 8, Sort: "name"})
+		docs, _, err := s.readStore(r).List(r.Context(), t, store.ListOptions{Query: q, Limit: 8, Sort: "name"})
 		if err != nil {
 			storeErr(w, err)
 			return

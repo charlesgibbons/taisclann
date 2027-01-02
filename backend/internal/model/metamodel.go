@@ -18,6 +18,9 @@ type Field struct {
 	Recommended bool     `json:"recommended,omitempty"`
 	Help        string   `json:"help,omitempty"`
 	Group       string   `json:"group,omitempty"`
+	// Sensitive values are encrypted a second time under the field key and
+	// shown only to people with the sensitive:read permission.
+	Sensitive bool `json:"sensitive,omitempty"`
 }
 
 // FactSheetType is one kind of inventory item.

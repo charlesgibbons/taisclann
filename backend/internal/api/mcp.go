@@ -442,7 +442,15 @@ func mcpExplain(ctx context.Context, s *Server, p *Principal, a map[string]any) 
 			open = append(open, map[string]any{"rule": f.Rule, "severity": f.Severity, "title": f.Title, "detail": f.Detail})
 		}
 	}
-	return map[string]any{"record": summary(n), "whyItExists": im.Paths, "affects": map[string]any{
+	rec := summary(n)
+	if !p.Perms.Has(auth.PermSensitive) {
+		for k := range s.sensitiveFields(n.Type) {
+			if _, ok := rec[k]; ok {
+				rec[k] = store.Restricted
+			}
+		}
+	}
+	return map[string]any{"record": rec, "whyItExists": im.Paths, "affects": map[string]any{
 		"applications": im.Applications, "capabilities": im.Capabilities, "organisations": im.Organisations},
 		"highestCriticality": im.Criticality, "specialCategoryData": im.SpecialData, "stake": im.Stake, "owners": im.Owners,
 		"needs": deps.Needs, "openFindings": open, "link": s.link(n.Type, n.ID)}, nil

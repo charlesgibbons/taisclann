@@ -148,7 +148,7 @@ index=itops sourcetype="taisclann:event" type="finding.opened"
 | stats count by data.record.name, data.impact.highestCriticality
 ```
 
-**The asset lookup for Splunk Enterprise Security.** `GET /api/export/splunk-assets.csv` (export permission, or the **Splunk asset lookup** button) gives every server, network device and database in the Asset and Identity framework's asset lookup columns: `ip, mac, nt_host, dns, owner, priority, lat, long, city, country, bunit, category, pci_domain, is_expected, should_timesync, should_update, requires_av`. `priority` comes from the highest criticality of what depends on the asset (C1 is `critical`, C2 `high`, C3 `medium`, C4 `low`, otherwise `unknown`), so notable events on the servers behind PACS rank first; `is_expected` is true for critical and high assets; `bunit` is a part of the organisation that relies on it; `category` is `taisclann|<record type>|<kind>`; `owner` is the technical owner. Fetch it on a schedule with an API token (export:read):
+**The asset lookup for Splunk Enterprise Security.** `GET /api/export/splunk-assets.csv` (export permission, or the **Splunk asset lookup** button) gives every server, network device and database in the Asset and Identity framework's asset lookup columns: `ip, mac, nt_host, dns, owner, priority, lat, long, city, country, bunit, category, pci_domain, is_expected, should_timesync, should_update, requires_av`. `priority` comes from the highest criticality of what depends on the asset (C1 is `critical`, C2 `high`, C3 `medium`, C4 `low`, otherwise `unknown`), so notable events on the servers behind PACS rank first; `is_expected` is true for critical and high assets; `bunit` is a part of the organisation that relies on it; `category` is `taisclann|<record type>|<kind>`; `owner` is the technical owner. Fetch it on a schedule with an API token (export:run):
 
 ```
 curl -sH "Authorization: Bearer $TAISCLANN_TOKEN" https://taisclann.example.org/api/export/splunk-assets.csv -o taisclann_assets.csv
@@ -260,7 +260,7 @@ Taisclann keeps a log of finding, alert, ticket, lifecycle and review events for
 | POST | `/api/alert-in/{secret}` | the secret address |
 | POST | `/api/alerts` | ingest:write |
 | GET | `/api/alerts`; POST `/api/alerts/{id}/resolve` (settings:manage) | findings:read |
-| GET | `/api/export/splunk-assets.csv` | export:read |
+| GET | `/api/export/splunk-assets.csv` | export:run |
 
 An integration is created with `kind`, `url` (not for PagerDuty), `events`, `settings` and `secrets`:
 

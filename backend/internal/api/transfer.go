@@ -31,7 +31,7 @@ func (s *Server) exportJSON(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var buf bytes.Buffer
-	if err := export.JSON(r.Context(), s.Store, types, &buf); err != nil {
+	if err := export.JSON(r.Context(), s.readStore(r), types, &buf); err != nil {
 		storeErr(w, err)
 		return
 	}
@@ -46,7 +46,7 @@ func (s *Server) exportCSV(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var buf bytes.Buffer
-	if err := export.CSV(r.Context(), s.Store, typ, &buf); err != nil {
+	if err := export.CSV(r.Context(), s.readStore(r), typ, &buf); err != nil {
 		storeErr(w, err)
 		return
 	}
@@ -57,7 +57,7 @@ func (s *Server) exportCSV(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) exportServiceNow(w http.ResponseWriter, r *http.Request) {
 	var buf bytes.Buffer
-	if err := export.ServiceNow(r.Context(), s.Store, &buf); err != nil {
+	if err := export.ServiceNow(r.Context(), s.readStore(r), &buf); err != nil {
 		storeErr(w, err)
 		return
 	}

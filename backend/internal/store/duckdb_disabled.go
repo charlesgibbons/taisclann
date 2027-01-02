@@ -19,3 +19,11 @@ var errNoDB = errors.New("this binary was built with the nodb tag; DuckDB storag
 func OpenDuckDB(context.Context, string, string, string) (*DuckDB, error) { return nil, errNoDB }
 
 func InstallExtensions(context.Context, string) error { return errNoDB }
+
+func (*DuckDB) CopyTo(context.Context, string, string) error { return errNoDB }
+func (*DuckDB) Path() string                                 { return "" }
+func (*DuckDB) ExtensionDirectory() string                   { return "" }
+
+func VerifyDuckDB(context.Context, string, string, string) (map[string]int, error) {
+	return nil, errNoDB
+}

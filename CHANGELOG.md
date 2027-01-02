@@ -2,6 +2,25 @@
 
 Notable changes to Taisclann. Versions follow [semantic versioning](https://semver.org); until 1.0, a minor version (0.x) can include changes that need action when upgrading, and its notes say what.
 
+## [0.5.5] - 2027-01-02
+
+### DuckDB 2.0
+
+- **DuckDB 2.0** (long-term support) in place of 1.5. Existing databases are read and written in their own format, so nothing is converted and 0.5.4 can still open them. The first time a new DuckDB version opens a database, a copy of the file is made beside it first. Checked against an encrypted database made by DuckDB 1.5. See [docs/DATA_PROTECTION.md](docs/DATA_PROTECTION.md#upgrading-duckdb).
+
+### Sensitive attributes
+
+- Mark a field **Sensitive** in the metamodel: its values are encrypted again under a field key (AES-256-GCM, bound to the record and field) and shown as `[restricted]`, in fact sheets, lists, searches, exports, the Ask page and the MCP server, to anyone without the new **`sensitive:read`** permission. Saving without the permission keeps the value; conditions on it are refused. `TAISCLANN_FIELD_KEY_FILE` keeps the field key apart from the database.
+
+### Backups and key rotation
+
+- **Scheduled encrypted backups** with `TAISCLANN_BACKUP_DIR` and a backup key of their own: a consistent copy while Taisclann runs, checked by opening it, with a manifest, kept for `TAISCLANN_BACKUP_KEEP_DAYS`. **Back up now** and the list under Settings; `GET` and `POST /api/backups`; a failed backup sends `security.backup_failed`.
+- **`taisclann key rotate`** re-encrypts the database under a new key, checks the copy holds every record, and keeps the old file beside it. With Vault or AWS KMS it prints the new wrapped key.
+
+### Updates
+
+- TypeScript 7; `golang.org/x/crypto` 0.62; `klauspost/compress` 1.21, fixing two high-severity advisories.
+
 ## [0.5.4] - 2027-01-02
 
 ### Findings

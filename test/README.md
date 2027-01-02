@@ -63,6 +63,8 @@ with Chromium, Firefox and WebKit, axe-core).
 | Alerts in: a Splunk alert action matched to a server by its full host name, the finding, the History tab, resolution, and the Splunk asset lookup | `harness/test_integrations.py` | T126 |
 | Jira tickets (WireMock answering as Jira): check sign-in, an issue raised for a finding from an alert, shown on the finding, moved to done when resolved | `harness/test_integrations.py` | T127 |
 | SCIM provisioning against the mock identity provider: a bad token refused, a user and a group provisioned, single sign-on into the provisioned account with the group's role, disabling by SCIM signing them out at once, deletion, turning SCIM off | `harness/test_scim.py` | T128 |
+| Backups on DuckDB 2.0: a backup made while the server runs, checked by opening it with the backup key, listed | `harness/test_data_protection.py` | T130 |
+| Sensitive attributes: a field marked sensitive is shown to an administrator and masked for a viewer, in the record and in lists | `harness/test_data_protection.py` | T131 |
 | No secrets in API answers, exports or logs; logs are JSON | `harness/test_zz_secrets.py` | T33, T74, T77 |
 | Image vulnerabilities, a ZAP baseline scan, committed secrets | `run.sh` (security) | T72 (baseline only), T73, T74 |
 | The SCCM and Hyper-V/SCVMM scripts with every cmdlet mocked, then the Go adapters reading their files | `powershell/Exports.Tests.ps1` | T60, T61 |

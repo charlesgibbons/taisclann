@@ -25,6 +25,7 @@ func (s *Server) coreRoutes(mux *http.ServeMux) {
 	// The intent graph: what a record affects and what it needs
 	mux.HandleFunc("GET /api/intent/{type}/{id}", need(auth.PermInventoryRead, s.intentOf))
 	s.askRoutes(mux)
+	s.backupRoutes(mux)
 
 	// The organisation tree
 	mux.HandleFunc("GET /api/organisation/tree", need(auth.PermInventoryRead, s.organisationTree))

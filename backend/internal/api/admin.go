@@ -472,6 +472,10 @@ func (s *Server) putFactSheetType(w http.ResponseWriter, r *http.Request) {
 	}
 	seen := map[string]bool{}
 	for _, f := range t.Fields {
+		if f.Key == "name" && f.Sensitive {
+			writeErr(w, http.StatusBadRequest, "the name cannot be sensitive: every record is found and shown by its name")
+			return
+		}
 		if !store.ValidField(f.Key) || seen[f.Key] {
 			writeErr(w, http.StatusBadRequest, "field keys must be unique and start with a letter")
 			return
@@ -492,12 +496,17 @@ func (s *Server) putFactSheetType(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.audit(r, "update", model.CollFactSheetTypes, key, t.Label, changedFields(existing.Data, data), nil)
+		if sensitiveChanged(existing.Data, data) {
+			s.forgetSensitive()
+			go s.rewriteType(key)
+		}
 	} else {
 		if _, err := s.Store.Create(ctx, model.CollFactSheetTypes, key, data, actor); err != nil {
 			storeErr(w, err)
 			return
 		}
 		s.audit(r, "create", model.CollFactSheetTypes, key, t.Label, nil, nil)
+		s.forgetSensitive()
 	}
 	writeJSON(w, http.StatusOK, data)
 }

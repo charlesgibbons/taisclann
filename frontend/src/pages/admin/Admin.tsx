@@ -394,6 +394,7 @@ export function Settings() {
           {!s.store.encryptedAtRest && <div className="note error">This instance is running with the in-memory store. Data is not saved. Do not use it for real data.</div>}
         </section>
       )}
+      {can('settings:manage') && s.store?.persistsToDisk && <Backups />}
       <section className="card">
         <h2>Single sign-on</h2>
         <p className="muted">{s.oidcEnabled ? 'Single sign-on is on.' : 'No identity provider yet.'} Identity providers, mapping their groups to roles, requiring multi-factor sign-in and turning passwords off are under <a href="/admin/sign-in">Sign-in &amp; identity</a>.</p>
@@ -481,8 +482,9 @@ export function Metamodel() {
               <label className="span2">Description<input value={editing.description ?? ''} onChange={(e) => setEditing({ ...editing, description: e.target.value })} /></label>
             </div>
             <h3>Fields</h3>
+            <p className="muted small">A <strong>sensitive</strong> field is encrypted again under its own key and shown as [restricted] to anyone without the <code>sensitive:read</code> permission (administrators have it). It cannot be searched.</p>
             <table className="table compact">
-              <thead><tr><th>Key</th><th>Label</th><th>Type</th><th>Options / target</th><th>Rec.</th><th></th></tr></thead>
+              <thead><tr><th>Key</th><th>Label</th><th>Type</th><th>Options / target</th><th title="Recommended: counts towards completeness">Rec.</th><th title="Sensitive: encrypted again and shown only to people with the sensitive:read permission">Sensitive</th><th></th></tr></thead>
               <tbody>
                 {editing.fields.map((f, i) => (
                   <tr key={i}>
@@ -502,7 +504,8 @@ export function Metamodel() {
                         </select>
                       )}
                     </td>
-                    <td className="center"><input type="checkbox" checked={!!f.recommended} onChange={(e) => setField(i, { recommended: e.target.checked })} /></td>
+                    <td className="center"><input type="checkbox" checked={!!f.recommended} onChange={(e) => setField(i, { recommended: e.target.checked })} aria-label={`${f.label || f.key} is recommended`} /></td>
+                    <td className="center"><input type="checkbox" checked={!!f.sensitive} disabled={f.key === 'name'} onChange={(e) => setField(i, { sensitive: e.target.checked })} aria-label={`${f.label || f.key} is sensitive`} /></td>
                     <td>{!(f.key === 'name' && i === 0) && <button type="button" className="icon-btn" onClick={() => setEditing({ ...editing, fields: editing.fields.filter((_, j) => j !== i) })}>×</button>}</td>
                   </tr>
                 ))}
@@ -533,5 +536,59 @@ export function Metamodel() {
         </Modal>
       )}
     </div>
+  )
+}
+
+interface BackupInfo { file: string; at: string; bytes: number; documents: number; verified: boolean; tookSeconds: number; engine: string }
+interface BackupState { configured: boolean; folder: string; everyHours: number; keepDays: number; running: boolean; backups: BackupInfo[]; lastError?: string; lastErrorAt?: string; unavailable?: string }
+
+// Backups: scheduled encrypted copies of the whole database, each checked.
+function Backups() {
+  const [st, setSt] = useState<BackupState | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const load = useCallback(() => { get<BackupState>('/api/backups').then(setSt).catch((e) => setError(e.message)) }, [])
+  useEffect(load, [load])
+  if (!st) return null
+  const size = (b: number) => b > 1 << 20 ? `${(b / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`
+  const now = async () => {
+    setBusy(true); setError(null)
+    try { await post('/api/backups'); load() } catch (e: any) { setError(e.message) } finally { setBusy(false) }
+  }
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h2>Backups</h2>
+        {st.configured && <button className="btn small" onClick={now} disabled={busy || st.running}>{busy || st.running ? 'Backing up…' : 'Back up now'}</button>}
+      </div>
+      <ErrorNote error={error} />
+      {!st.configured ? (
+        <p className="muted small">Scheduled backups are off. Set <code>TAISCLANN_BACKUP_DIR</code> and <code>TAISCLANN_BACKUP_KEY_FILE</code> (a key of its own, made with <code>taisclann gen-key</code>) to copy the whole database there every day, encrypted and checked.</p>
+      ) : (
+        <>
+          <p className="muted small">Every {st.everyHours} hours to <code>{st.folder}</code>, kept {st.keepDays} days, encrypted with the backup key and checked by opening each copy after it is written.</p>
+          {st.lastError && <div className="note error">The last backup failed{st.lastErrorAt ? ` (${timeAgo(st.lastErrorAt)})` : ''}: {st.lastError}</div>}
+          {st.unavailable && <div className="note error">{st.unavailable}</div>}
+          {st.backups.length === 0 ? <p className="muted">No backups yet.</p> : (
+            <div className="table-wrap">
+              <table className="table compact">
+                <thead><tr><th>When</th><th>File</th><th>Size</th><th>Records</th><th>Checked</th></tr></thead>
+                <tbody>
+                  {st.backups.slice(0, 10).map((b) => (
+                    <tr key={b.file}>
+                      <td className="nowrap">{new Date(b.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</td>
+                      <td className="small break"><code>{b.file}</code></td>
+                      <td className="nowrap">{size(b.bytes)}</td>
+                      <td>{b.documents.toLocaleString('en-GB')}</td>
+                      <td>{b.verified ? 'Opens with the backup key' : 'Not checked'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+    </section>
   )
 }

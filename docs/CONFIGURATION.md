@@ -26,6 +26,11 @@ Taisclann is configured with environment variables. Any variable can instead be 
 | `TAISCLANN_FEED_MIRROR` | | Read the public security feeds from this mirror (the control plane's) instead of their sources. |
 | `TAISCLANN_MODULES_OFF` | | Optional components to turn off, comma-separated: `discovery`, `connections`, `collectors`, `agents`, `deployments`, `intel`, `transfer`, `packs`, `webhooks`, `mcp` ([SAAS.md](SAAS.md#modules)). |
 | `TAISCLANN_WEBHOOK_ALLOW_HTTP` | `false` | Let webhooks use plain `http://` addresses, for test systems only. |
+| `TAISCLANN_FIELD_KEY` / `_FILE` | | The key sensitive attributes are encrypted with, kept apart from the database. Without it, a key made at first start is kept inside the encrypted database. See [DATA_PROTECTION.md](DATA_PROTECTION.md#sensitive-attributes). |
+| `TAISCLANN_BACKUP_DIR` | | Turns scheduled backups on: the folder to write them to ([DATA_PROTECTION.md](DATA_PROTECTION.md#backups)). |
+| `TAISCLANN_BACKUP_KEY` / `_FILE` | | The key backups are encrypted with (required with `TAISCLANN_BACKUP_DIR`; make one with `taisclann gen-key`). |
+| `TAISCLANN_BACKUP_EVERY_HOURS` | `24` | How often to back up. |
+| `TAISCLANN_BACKUP_KEEP_DAYS` | `14` | How long to keep backups; the newest is always kept. |
 
 ## Single sign-on (OIDC)
 

@@ -8,10 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	_ "github.com/duckdb/duckdb-go/v2" // registers the "duckdb" database/sql driver
@@ -26,6 +29,8 @@ type DuckDB struct {
 	db      *sql.DB
 	path    string
 	version string
+	extDir  string
+	copyMu  sync.Mutex
 }
 
 const table = "tc.main.documents"
@@ -103,6 +108,13 @@ func OpenDuckDB(ctx context.Context, path, key, extDir string) (*DuckDB, error) 
 	}
 	slog.Info("DuckDB httpfs extension loaded for OpenSSL-backed encryption")
 
+	var version string
+	_ = db.QueryRowContext(ctx, "SELECT version()").Scan(&version)
+	if err := backupOnEngineChange(abs, version); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+
 	attach := fmt.Sprintf("ATTACH '%s' AS tc (ENCRYPTION_KEY '%s', ENCRYPTION_CIPHER 'GCM')", abs, key)
 	if _, err := db.ExecContext(ctx, attach); err != nil {
 		_ = db.Close()
@@ -138,9 +150,8 @@ func OpenDuckDB(ctx context.Context, path, key, extDir string) (*DuckDB, error) 
 		return nil, fmt.Errorf("creating documents table: %w", err)
 	}
 
-	var version string
-	_ = db.QueryRowContext(ctx, "SELECT version()").Scan(&version)
-	return &DuckDB{db: db, path: abs, version: version}, nil
+	_ = os.WriteFile(abs+".engine", []byte(version+"\n"), 0o600)
+	return &DuckDB{db: db, path: abs, version: version, extDir: extDir}, nil
 }
 
 func (s *DuckDB) Info() Info {
@@ -321,6 +332,156 @@ func (s *DuckDB) Delete(ctx context.Context, collection, id string) error {
 
 func (s *DuckDB) Collections(ctx context.Context) (map[string]int, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT collection, count(*) FROM `+table+` GROUP BY collection`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var c string
+		var n int64
+		if err := rows.Scan(&c, &n); err != nil {
+			return nil, err
+		}
+		out[c] = int(n)
+	}
+	return out, rows.Err()
+}
+
+// backupOnEngineChange copies the database file, as it is (still encrypted),
+// before a DuckDB of another version first opens it. DuckDB 2.0 reads and
+// writes files made by 1.x without changing their format, but a copy costs
+// little and makes going back certain.
+func backupOnEngineChange(path, version string) error {
+	if _, err := os.Stat(path); err != nil {
+		return nil // a new database
+	}
+	last, _ := os.ReadFile(path + ".engine")
+	if strings.TrimSpace(string(last)) == version {
+		return nil
+	}
+	from := strings.TrimSpace(string(last))
+	if from == "" {
+		from = "earlier"
+	}
+	dst := fmt.Sprintf("%s.before-%s-%s", path, sanitizeVersion(version), time.Now().UTC().Format("20060102-150405"))
+	if err := copyFile(path, dst); err != nil {
+		return fmt.Errorf("backing up the database before DuckDB %s first opens it: %w", version, err)
+	}
+	if _, err := os.Stat(path + ".wal"); err == nil {
+		if err := copyFile(path+".wal", dst+".wal"); err != nil {
+			return fmt.Errorf("backing up the write-ahead log: %w", err)
+		}
+	}
+	slog.Warn("DuckDB version changed: copied the database before opening it", "from", from, "to", version, "copy", dst)
+	return nil
+}
+
+func sanitizeVersion(v string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r == '.' {
+			return r
+		}
+		return '-'
+	}, v)
+}
+
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		_ = out.Close()
+		_ = os.Remove(dst)
+		return err
+	}
+	if err := out.Sync(); err != nil {
+		_ = out.Close()
+		return err
+	}
+	return out.Close()
+}
+
+// CopyTo writes a consistent copy of the whole database to a new file at
+// path, encrypted with key (which may differ from the database's own). It is
+// used for backups and for key rotation, and runs while Taisclann is in use.
+func (s *DuckDB) CopyTo(ctx context.Context, path, key string) error {
+	if !keyRe.MatchString(key) {
+		return errors.New("the key for the copy must be 32-256 characters of base64 or hex")
+	}
+	if strings.ContainsAny(path, "'\x00") {
+		return errors.New("the copy's path must not contain quotes")
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(abs); err == nil {
+		return fmt.Errorf("%s already exists", abs)
+	}
+	s.copyMu.Lock()
+	defer s.copyMu.Unlock()
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, fmt.Sprintf("ATTACH '%s' AS tc_copy (ENCRYPTION_KEY '%s', ENCRYPTION_CIPHER 'GCM')", abs, key)); err != nil {
+		return fmt.Errorf("creating the copy: %s", strings.ReplaceAll(err.Error(), key, "[redacted]"))
+	}
+	detach := func() { _, _ = conn.ExecContext(context.Background(), "DETACH tc_copy") }
+	if _, err := conn.ExecContext(ctx, "COPY FROM DATABASE tc TO tc_copy"); err != nil {
+		detach()
+		_ = os.Remove(abs)
+		_ = os.Remove(abs + ".wal")
+		return fmt.Errorf("copying the database: %w", err)
+	}
+	if _, err := conn.ExecContext(ctx, "CHECKPOINT tc_copy"); err != nil {
+		detach()
+		return fmt.Errorf("finishing the copy: %w", err)
+	}
+	detach()
+	return nil
+}
+
+// Path is the database file.
+func (s *DuckDB) Path() string { return s.path }
+
+// ExtensionDirectory is where DuckDB's extensions were loaded from.
+func (s *DuckDB) ExtensionDirectory() string { return s.extDir }
+
+// VerifyDuckDB opens a database file read-only with key and counts its
+// documents by collection: proof that a copy is whole and opens.
+func VerifyDuckDB(ctx context.Context, path, key, extDir string) (map[string]int, error) {
+	if !keyRe.MatchString(key) {
+		return nil, errors.New("invalid key")
+	}
+	if strings.ContainsAny(path, "'\x00") || strings.ContainsAny(extDir, "'\x00") {
+		return nil, errors.New("paths must not contain quotes")
+	}
+	db, err := sql.Open("duckdb", "")
+	if err != nil {
+		return nil, err
+	}
+	defer db.Close()
+	if extDir != "" {
+		if _, err := db.ExecContext(ctx, fmt.Sprintf("SET extension_directory = '%s'", extDir)); err != nil {
+			return nil, err
+		}
+	}
+	if _, err := db.ExecContext(ctx, "LOAD httpfs"); err != nil {
+		return nil, err
+	}
+	if _, err := db.ExecContext(ctx, fmt.Sprintf("ATTACH '%s' AS v (ENCRYPTION_KEY '%s', ENCRYPTION_CIPHER 'GCM', READ_ONLY)", path, key)); err != nil {
+		return nil, fmt.Errorf("the copy does not open: %s", strings.ReplaceAll(err.Error(), key, "[redacted]"))
+	}
+	rows, err := db.QueryContext(ctx, `SELECT collection, count(*) FROM v.main.documents GROUP BY collection`)
 	if err != nil {
 		return nil, err
 	}

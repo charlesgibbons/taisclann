@@ -164,8 +164,11 @@ export function FieldGrid({ type, data, onChange }: { type: FactSheetType; data:
           <span className="lbl">
             {f.label}
             {f.recommended && <i className="rec" title="Recommended: counts towards completeness">●</i>}
+            {f.sensitive && <i className="sens" title="Sensitive: encrypted, and shown only to people allowed to see it"> (sensitive)</i>}
           </span>
-          <FieldInput field={f} value={data[f.key]} onChange={(v) => onChange({ ...data, [f.key]: v })} />
+          {data[f.key] === '[restricted]'
+            ? <input value="Restricted: you cannot see or change this" disabled />
+            : <FieldInput field={f} value={data[f.key]} onChange={(v) => onChange({ ...data, [f.key]: v })} />}
           {f.help && <small>{f.help}</small>}
         </label>
         </Fragment>

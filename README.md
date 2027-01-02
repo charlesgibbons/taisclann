@@ -115,7 +115,7 @@ See [SECURITY.md](SECURITY.md) for the full security model and [docs/CONFIGURATI
 | Part | Technology |
 |---|---|
 | API | Go standard library (`net/http`), no web framework. Three third-party Go libraries: the DuckDB driver, a YAML parser and a Postgres driver (for Steampipe). |
-| Storage | [DuckDB](https://duckdb.org) with AES-256-GCM database encryption, used as a JSON document store |
+| Storage | [DuckDB](https://duckdb.org) 2.0 with AES-256-GCM database encryption, used as a JSON document store; sensitive fields encrypted again, scheduled encrypted backups and key rotation ([docs/DATA_PROTECTION.md](docs/DATA_PROTECTION.md)) |
 | Web app | React 19, TypeScript, Vite, React Router, [Cytoscape.js](https://js.cytoscape.org) with the dagre layout |
 | Packaging | One container image (non-root, read-only root filesystem, no capabilities) |
 

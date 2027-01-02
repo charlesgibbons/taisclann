@@ -22,6 +22,7 @@ const (
 	PermReview          Permission = "ingest:review"
 	PermTokens          Permission = "tokens:manage"
 	PermCollectors      Permission = "collectors:manage"
+	PermSensitive       Permission = "sensitive:read"
 	// PermCollectorSelf is held only by collector agents, never by roles.
 	PermCollectorSelf Permission = "collector:self"
 )
@@ -50,6 +51,7 @@ func AllPermissions() []PermissionInfo {
 		{PermReview, "Review and approve discovered items, and configure discovery sources"},
 		{PermTokens, "Manage service accounts and API tokens"},
 		{PermCollectors, "Add, re-join and remove discovery collectors"},
+		{PermSensitive, "See attributes marked sensitive in the metamodel (otherwise shown as [restricted])"},
 	}
 }
 

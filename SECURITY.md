@@ -8,7 +8,8 @@ Please **do not open a public issue**. Use GitHub's private vulnerability report
 
 ## Data at rest
 
-- All data lives in one DuckDB database file encrypted with **AES-256-GCM** (DuckDB database encryption, available since DuckDB 1.4). Encryption covers the main file, its write-ahead log and temporary files. GCM is authenticated, so tampering is detected.
+- All data lives in one DuckDB database file encrypted with **AES-256-GCM** (DuckDB database encryption, available since DuckDB 1.4). Encryption covers the main file, its write-ahead log and temporary files. GCM is authenticated, so tampering is detected. Taisclann uses DuckDB 2.0 (a long-term support release) from 0.5.5.
+- **Sensitive attributes** can be encrypted a second time under a field key, and are shown only to people with the `sensitive:read` permission. **Backups** are encrypted with a key of their own and checked after they are written. The database key can be rotated (`taisclann key rotate`). See [docs/DATA_PROTECTION.md](docs/DATA_PROTECTION.md).
 - The database is always encrypted. There is no unencrypted mode for real data. The in-memory store (`TAISCLANN_STORE=memory`) writes nothing to disk and exists only for tests and demos.
 - Writes use OpenSSL from DuckDB's `httpfs` extension, which is installed into the image at build time. Taisclann refuses to start if it cannot load it. It never uses DuckDB's insecure fallback.
 - The key comes from `TAISCLANN_DB_KEY_FILE` (preferred) or `TAISCLANN_DB_KEY`. It is held only in process memory, cleared from the configuration after opening, never logged, and redacted from error messages.
