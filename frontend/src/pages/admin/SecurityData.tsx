@@ -132,7 +132,54 @@ export function SecurityData() {
 
       <ImportCard onDone={load} products={intel.needs?.products ?? []} />
       {can('inventory:write') && <CPECard nvdOn={intel.settings.nvd && !intel.settings.offline} />}
+      <SecurityChecks />
     </div>
+  )
+}
+
+interface CheckSettings { enabled: boolean; tls: boolean; dns: boolean; osv: boolean; everyHours: number; names: string; osvUrl?: string }
+
+// SecurityChecks: the continuous checks (checks.go), off until turned on.
+function SecurityChecks() {
+  const [cs, setCs] = useState<CheckSettings | null>(null)
+  const [state, setState] = useState<{ running: boolean; lastAt?: string; lastError?: string } | null>(null)
+  const [counts, setCounts] = useState<Record<string, number>>({})
+  const [error, setError] = useState<string | null>(null)
+  const [note, setNote] = useState<string | null>(null)
+  const load = useCallback(() => {
+    get<{ settings: CheckSettings; state: any; findings: Record<string, number> }>('/api/checks').then((r) => { setCs(r.settings); setState(r.state); setCounts(r.findings ?? {}) }).catch((e) => setError(e.message))
+  }, [])
+  useEffect(load, [load])
+  if (!cs) return error ? <ErrorNote error={error} /> : null
+  const set = (k: keyof CheckSettings, v: any) => setCs({ ...cs, [k]: v })
+  async function save(e: FormEvent) {
+    e.preventDefault(); setError(null); setNote(null)
+    try { await put('/api/checks', cs); setNote('Saved.'); load() } catch (err: any) { setError(err.message) }
+  }
+  async function runNow() {
+    setError(null); setNote('Running…')
+    try { const r = await post<Record<string, number>>('/api/checks/run'); setNote(`Done: ${Object.entries(r).map(([k, n]) => `${n} from ${k}`).join(', ') || 'nothing to check'}.`); load() } catch (err: any) { setError(err.message); setNote(null) }
+  }
+  const label: Record<string, string> = { tls: 'certificates and TLS', dns: 'DNS takeover', osv: 'OSV', trivy: 'Trivy', nuclei: 'Nuclei' }
+  return (
+    <form className="card form-col" onSubmit={save}>
+      <h2>Security checks</h2>
+      <p className="muted">Checks that run from Taisclann on a schedule, each result a finding on the record it is about. Off until you turn them on. Trivy and Nuclei run in the optional scanner container and send their results here (docs/SECURITY_CHECKS.md).</p>
+      <ErrorNote error={error} />
+      {note && <div className="note good">{note}</div>}
+      <label className="check"><input type="checkbox" checked={cs.enabled} onChange={(e) => set('enabled', e.target.checked)} /> <span><strong>Run the security checks</strong></span></label>
+      <label className="check"><input type="checkbox" checked={cs.tls} onChange={(e) => set('tls', e.target.checked)} /> <span>Certificates and TLS versions of DNS names (connects to port 443)</span></label>
+      <label className="check"><input type="checkbox" checked={cs.dns} onChange={(e) => set('dns', e.target.checked)} /> <span>DNS names that could be taken over (CNAMEs to cloud names that no longer exist)</span></label>
+      <label className="check"><input type="checkbox" checked={cs.osv} onChange={(e) => set('osv', e.target.checked)} /> <span>Packages on Debian, Ubuntu and Alpine servers against the OSV database (sends package names and versions to api.osv.dev)</span></label>
+      <div className="row">
+        <label>Names to check
+          <select value={cs.names} onChange={(e) => set('names', e.target.value)}><option value="public">Public names only</option><option value="all">All names (Taisclann must reach them)</option></select>
+        </label>
+        <label>Run every (hours)<input type="number" min={1} max={720} value={cs.everyHours} onChange={(e) => set('everyHours', Number(e.target.value))} /></label>
+      </div>
+      {state && <p className="small muted">{state.running ? 'Running now.' : state.lastAt ? `Last run ${timeAgo(state.lastAt)}.` : 'Not run yet.'} {Object.entries(counts).map(([k, n]) => `${n} ${label[k] ?? k}`).join(', ')}{state.lastError && <span className="bad-text"> {state.lastError}</span>}</p>}
+      <div className="row"><button className="btn primary">Save</button>{cs.enabled && <button type="button" className="btn" onClick={runNow}>Run now</button>}</div>
+    </form>
   )
 }
 

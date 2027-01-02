@@ -419,6 +419,7 @@ const (
 	CollEvents         = "_event"
 	CollTickets        = "_ticket"
 	CollCMDBLinks      = "_cmdb_link"
+	CollCheckResults   = "_check_result"
 	CollAlertSources   = "_alert_source"
 	CollAlerts         = "_alert"
 	CollSCIM           = "_scim_config"

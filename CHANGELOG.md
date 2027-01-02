@@ -2,6 +2,34 @@
 
 Notable changes to Taisclann. Versions follow [semantic versioning](https://semver.org); until 1.0, a minor version (0.x) can include changes that need action when upgrading, and its notes say what.
 
+## [0.5.7] - 2027-01-02
+
+### A truer graph
+
+- **Redundancy**: relations in the same **redundancy group** mean a record needs *one of* them. Losing one member puts the record **at risk** rather than affected, shown under *At risk if this fails*; *What it needs* lists each group. Set it when adding a relation, with *redundant?* beside one, or `PUT /api/relations/{id}` (new). See [docs/INTENT_GRAPH.md](docs/INTENT_GRAPH.md#needs-one-of-redundancy).
+
+### New sources
+
+- **OpenTelemetry**: services and which calls which, from Jaeger or service graph metrics in Prometheus.
+- **Terraform state**: servers, databases and DNS records your code manages, from state files, an address or HCP Terraform workspaces, linked to the repository; secrets in the state are never copied.
+- **Active Directory and AD DNS**: computer accounts and the records of AD-integrated zones over LDAPS, each name linked to its server.
+- **Axonius** and **Flexera One** (preview): REST connections written from the vendors' documentation, to be checked against your instance.
+- The REST connection can put connection secrets into headers (`${secret:name}`), page through request bodies by offset (`body-offset`), and sign in with an OAuth refresh token.
+
+### Discovery quality
+
+- The review queue is **ranked by what is at stake**.
+- **Which source is trusted first**, per type and field: the first source sets the field and the others' differences are not queued.
+- A fact sheet's **Sources** tab, with **Split off** and **Back to review** for records merged in error.
+
+### Security checks
+
+- Off until turned on: **certificates and TLS** of public names, **DNS names that could be taken over**, and **server packages against the OSV database**, all as findings. **Trivy** and **Nuclei** run in an optional sandboxed scanner container (`docker build --target scanner`, `docker-compose.scanners.yml`) and send their results in. See [docs/SECURITY_CHECKS.md](docs/SECURITY_CHECKS.md).
+
+### Planned
+
+- 0.5.8 now includes an **approval status on every type**, flagging rogue and unapproved systems, and **AI agent and MCP server discovery**: see [docs/AI_AGENT_DISCOVERY.md](docs/AI_AGENT_DISCOVERY.md).
+
 ## [0.5.6] - 2027-01-02
 
 ### Two-step sign-in for password accounts

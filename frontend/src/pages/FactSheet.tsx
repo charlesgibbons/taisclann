@@ -6,6 +6,7 @@ import GraphView from '../components/GraphView'
 import { PHASES, PHASE_COLOUR } from './Reports'
 import { Completeness, ErrorNote, FactSheetLink, FieldGrid, Modal, TypeBadge, compact } from '../components/ui'
 import AppProfile, { type Profile } from '../components/AppProfile'
+import SourcesPanel from '../components/SourcesPanel'
 import IntentPanel from '../components/IntentPanel'
 
 const PROFILE_TYPES = ['application', 'saas']
@@ -55,7 +56,10 @@ function AddRelation({ type, id, onClose, onAdded }: { type: string; id: string;
   const [hits, setHits] = useState<{ type: string; id: string; name: string }[]>([])
   const [target, setTarget] = useState<{ type: string; id: string; name: string } | null>(null)
   const [description, setDescription] = useState('')
+  const [group, setGroup] = useState('')
   const [error, setError] = useState<string | null>(null)
+  // Relations that say what a record needs can be redundant (intent graph).
+  const needsKinds = ['runs_on', 'hosted_in', 'depends_on', 'connects_through', 'authenticates_via', 'licensed_by', 'supported_by', 'reads_from']
 
   useEffect(() => {
     if (q.trim().length < 2) {
@@ -74,8 +78,8 @@ function AddRelation({ type, id, onClose, onAdded }: { type: string; id: string;
     if (!target) return
     const body =
       dir === 'out'
-        ? { fromType: type, from: id, toType: target.type, to: target.id, type: rel, description }
-        : { fromType: target.type, from: target.id, toType: type, to: id, type: rel, description }
+        ? { fromType: type, from: id, toType: target.type, to: target.id, type: rel, description, redundancyGroup: needsKinds.includes(rel) ? group : '' }
+        : { fromType: target.type, from: target.id, toType: type, to: id, type: rel, description, redundancyGroup: needsKinds.includes(rel) ? group : '' }
     try {
       await post('/api/relations', body)
       onAdded()
@@ -123,6 +127,13 @@ function AddRelation({ type, id, onClose, onAdded }: { type: string; id: string;
           Description (optional)
           <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. nightly SFTP of payroll file" />
         </label>
+        {needsKinds.includes(rel) && (
+          <label>
+            Redundancy group (optional)
+            <input value={group} maxLength={60} onChange={(e) => setGroup(e.target.value)} placeholder="e.g. web" />
+            <span className="muted small">Give the same name to each of several it can run on or depend on: then it needs only one of them, and losing one puts it at risk rather than stopping it.</span>
+          </label>
+        )}
       </div>
       <div className="modal-foot">
         <button className="btn" onClick={onClose}>Cancel</button>
@@ -139,7 +150,7 @@ export default function FactSheet() {
   const nav = useNavigate()
   const [doc, setDoc] = useState<Doc | null>(null)
   const [relations, setRelations] = useState<Relation[]>([])
-  const [tab, setTab] = useState<'overview' | 'profile' | 'impact' | 'relations' | 'graph' | 'attributes' | 'history'>('overview')
+  const [tab, setTab] = useState<'overview' | 'profile' | 'impact' | 'relations' | 'sources' | 'graph' | 'attributes' | 'history'>('overview')
   const [profile, setProfile] = useState<Profile | null>(null)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState<Record<string, any>>({})
@@ -229,7 +240,7 @@ export default function FactSheet() {
       </div>
       <ErrorNote error={error} />
       <div className="tabs">
-        {(['overview', 'profile', 'impact', 'relations', 'graph', 'attributes', 'history'] as const).filter((t) => t !== 'profile' || PROFILE_TYPES.includes(type.key)).map((t) => (
+        {(['overview', 'profile', 'impact', 'relations', 'sources', 'graph', 'attributes', 'history'] as const).filter((t) => (t !== 'profile' || PROFILE_TYPES.includes(type.key)) && (t !== 'sources' || links.length > 0)).map((t) => (
           <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
             {t === 'relations' ? `Relations (${relations.length})` : t === 'graph' ? 'Dependency graph' : t === 'attributes' ? 'All attributes (JSON)' : t === 'profile' ? 'Patching, usage and functions' : t === 'impact' ? 'What depends on it' : t[0].toUpperCase() + t.slice(1)}
           </button>
@@ -250,6 +261,7 @@ export default function FactSheet() {
       {tab === 'overview' && !editing && <LifecycleStrip data={doc.data} />}
       {tab === 'profile' && (profile ? <AppProfile p={profile} /> : <p className="muted">Loading…</p>)}
       {tab === 'impact' && <IntentPanel type={typeKey} id={id} />}
+      {tab === 'sources' && <SourcesPanel type={typeKey} id={id} onChanged={() => void load()} />}
       {tab === 'overview' && (
         <section className="card">
           {editing ? (
@@ -301,6 +313,14 @@ export default function FactSheet() {
                         <li key={r.id}>
                           <FactSheetLink type={r.otherType} id={r.otherId} name={r.otherName} />
                           {r.description && <span className="muted"> — {r.description}</span>}
+                          {r.redundancyGroup && <span className="pill" title={`Needs one of the relations in group ${r.redundancyGroup}`}>one of: {r.redundancyGroup}</span>}
+                          {r.canBeRedundant && can('inventory:write') && (
+                            <button className="link-btn small" title="Redundancy group: needs one of several" onClick={async () => {
+                              const g = prompt('Redundancy group: give the same name to each of several it needs one of. Leave empty for none.', r.redundancyGroup ?? '')
+                              if (g === null) return
+                              await put(`/api/relations/${r.id}`, { redundancyGroup: g }); void load()
+                            }}>{r.redundancyGroup ? 'change group' : 'redundant?'}</button>
+                          )}
                           {r.source && <span className="src-chip small" title="Created by discovery">{r.source}</span>}
                           {can('inventory:write') && (
                             <button className="icon-btn" aria-label="Remove relation" title="Remove relation"

@@ -28,6 +28,7 @@ func (s *Server) coreRoutes(mux *http.ServeMux) {
 	s.askRoutes(mux)
 	s.backupRoutes(mux)
 	mfaRoutes(s, mux)
+	checkRoutes(s, mux)
 
 	// The organisation tree
 	mux.HandleFunc("GET /api/organisation/tree", need(auth.PermInventoryRead, s.organisationTree))
@@ -46,6 +47,7 @@ func (s *Server) coreRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/fs/{type}/{id}", need(auth.PermInventoryDelete, s.deleteFactSheet))
 	mux.HandleFunc("GET /api/fs/{type}/{id}/history", need(auth.PermInventoryRead, s.factSheetHistory))
 	mux.HandleFunc("POST /api/relations", need(auth.PermInventoryWrite, s.createRelation))
+	mux.HandleFunc("PUT /api/relations/{id}", need(auth.PermInventoryWrite, s.updateRelation))
 	mux.HandleFunc("DELETE /api/relations/{id}", need(auth.PermInventoryWrite, s.deleteRelation))
 	mux.HandleFunc("GET /api/search", need(auth.PermInventoryRead, s.search))
 	mux.HandleFunc("GET /api/stats", need(auth.PermInventoryRead, s.stats))

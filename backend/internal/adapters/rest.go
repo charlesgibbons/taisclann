@@ -30,13 +30,14 @@ import (
 //	    query: {limit: 500}
 //	    items: data              # where the list is in each response
 //	    paginate:
-//	      type: next-url         # next-url | link-header | offset | page | cursor | body-cursor | none
+//	      type: next-url         # next-url | link-header | offset | page | cursor | body-cursor | body-offset | none
 //	      path: links.next       # next-url, cursor, body-cursor: where the next URL or cursor is
 //	      param: offset          # offset, page and cursor: the query parameter
 //	      size: 500              # offset and page: page size
 //	      start: 0               # page: the first page number (default 1)
-//	      set:                   # body-cursor: body fields to set for the next page;
-//	        variables.page.cursor: "{cursor}"   # "{cursor}" is replaced
+//	      set:                   # body-cursor, body-offset: body fields to set for the next page;
+//	        variables.page.cursor: "{cursor}"   # "{cursor}" is replaced (body-offset: by the number of rows so far)
+//	    headers: {api-key: "${secret:apiKey}"}  # ${secret:name} puts in a connection secret
 //	  - name: links              # a lookup: its rows are not mapped, but joined
 //	    path: /api/v1/links      # onto other requests' rows first
 //	    lookup: true
@@ -142,6 +143,8 @@ type restFlatten struct {
 }
 
 var nonWord = regexp.MustCompile(`[^a-z0-9]+`)
+
+var secretRef = regexp.MustCompile(`\$\{secret:([A-Za-z0-9_]+)\}`)
 
 func fieldKey(s string) string {
 	return strings.Trim(nonWord.ReplaceAllString(strings.ToLower(s), "_"), "_")
@@ -280,6 +283,10 @@ func newRestClient(ctx context.Context, cfg adapter.Config) (*restClient, error)
 	}
 	if cfg.String("auth") == "oauth2" {
 		form := url.Values{"grant_type": {"client_credentials"}, "client_id": {cfg.String("clientId")}, "client_secret": {cfg.Secret("clientSecret")}}
+		if cfg.String("oauthGrant") == "refresh_token" {
+			// Products that give a long-lived refresh token (Flexera One).
+			form = url.Values{"grant_type": {"refresh_token"}, "refresh_token": {cfg.Secret("refreshToken")}}
+		}
 		if s := cfg.String("scope"); s != "" {
 			form.Set("scope", s)
 		}
@@ -385,6 +392,9 @@ func (c *restClient) do(ctx context.Context, r restRequest, u *url.URL, payload 
 			req.Header.Set("Content-Type", "application/json")
 		}
 		for k, v := range r.Headers {
+			// ${secret:name} puts in one of the connection's secrets, for
+			// products that want more than one header (such as Axonius).
+			v = secretRef.ReplaceAllStringFunc(v, func(m string) string { return c.cfg.Secret(secretRef.FindStringSubmatch(m)[1]) })
 			req.Header.Set(k, v)
 		}
 		switch c.cfg.String("auth") {
@@ -467,6 +477,11 @@ func (c *restClient) fetch(ctx context.Context, r restRequest, maxRows int, fn f
 			p.Param = "page"
 		}
 		q.Set(p.Param, strconv.Itoa(start))
+	case "body-offset":
+		var err error
+		if payload, err = withCursor(payload, p.Set, "#0"); err != nil {
+			return fmt.Errorf("request %s: %v", r.Name, err)
+		}
 	}
 	u.RawQuery = q.Encode()
 	maxPages := r.MaxPages
@@ -575,6 +590,15 @@ func (c *restClient) fetch(ctx context.Context, r restRequest, maxRows int, fn f
 			q.Set(p.Param, cur)
 			u.RawQuery = q.Encode()
 			continue
+		case "body-offset":
+			if last(len(list)) {
+				return nil
+			}
+			offset += len(list)
+			if payload, err = withCursor(payload, p.Set, "#"+strconv.Itoa(offset)); err != nil {
+				return fmt.Errorf("request %s: %v", r.Name, err)
+			}
+			continue
 		case "body-cursor":
 			cur := adapter.ToString(adapter.LookupPath(doc, p.Path))
 			if cur == "" || len(list) == 0 {
@@ -605,7 +629,11 @@ func withCursor(body any, set map[string]any, cur string) (any, error) {
 	}
 	for path, v := range set {
 		if s, ok := v.(string); ok {
-			v = strings.ReplaceAll(s, "{cursor}", cur)
+			if n, err := strconv.Atoi(strings.TrimPrefix(cur, "#")); s == "{cursor}" && strings.HasPrefix(cur, "#") && err == nil {
+				v = n // body-offset: a number where the whole value is the offset
+			} else {
+				v = strings.ReplaceAll(s, "{cursor}", strings.TrimPrefix(cur, "#"))
+			}
 		}
 		m := out
 		parts := strings.Split(path, ".")

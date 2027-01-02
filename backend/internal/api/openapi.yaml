@@ -2,7 +2,7 @@
 openapi: 3.1.0
 info:
   title: Taisclann API
-  version: 0.5.6
+  version: 0.5.7
   license:
     name: Apache-2.0
     identifier: Apache-2.0
@@ -791,6 +791,114 @@ paths:
               schema: {}
         default:
           $ref: '#/components/responses/Error'
+  /api/checks:
+    get:
+      operationId: getCheckSettings
+      summary: 'Security checks: settings, last run and result counts'
+      tags:
+      - Security checks
+      x-permission: settings:manage
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putCheckSettings
+      summary: Change the security checks settings
+      tags:
+      - Security checks
+      x-permission: settings:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled:
+                  type: boolean
+                tls:
+                  type: boolean
+                dns:
+                  type: boolean
+                osv:
+                  type: boolean
+                everyHours:
+                  type: integer
+                names:
+                  type: string
+                  enum:
+                  - public
+                  - all
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/checks/results:
+    post:
+      operationId: postCheckResults
+      summary: Send Trivy or Nuclei results for a record (the scanner container)
+      tags:
+      - Security checks
+      x-permission: ingest:write
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - tool
+              - type
+              - target
+              - results
+              properties:
+                tool:
+                  type: string
+                  enum:
+                  - trivy
+                  - nuclei
+                type:
+                  type: string
+                target:
+                  type: string
+                  description: The record name
+                results:
+                  description: Trivy JSON report, or Nuclei JSON lines as a list
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/checks/run:
+    post:
+      operationId: runChecksNow
+      summary: Run the security checks now
+      tags:
+      - Security checks
+      x-permission: settings:manage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
   /api/collector/challenge:
     post:
       operationId: agentChallenge
@@ -1532,6 +1640,40 @@ paths:
               schema: {}
         default:
           $ref: '#/components/responses/Error'
+  /api/discovery/items/{id}/split:
+    post:
+      operationId: splitDiscovered
+      summary: Split a discovered record off the fact sheet it was merged into
+      tags:
+      - Discovery
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: ingest:review
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - action
+              properties:
+                action:
+                  type: string
+                  enum:
+                  - new
+                  - pending
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
   /api/discovery/setup:
     get:
       operationId: getJourney
@@ -1614,6 +1756,44 @@ paths:
       tags:
       - Discovery
       x-permission: ingest:review
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/discovery/trust:
+    get:
+      operationId: getTrust
+      summary: Which source is trusted first, per field
+      tags:
+      - Discovery
+      x-permission: ingest:review
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putTrust
+      summary: Set which source is trusted first, per field
+      tags:
+      - Discovery
+      x-permission: ingest:review
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                trust:
+                  type: object
+                  description: type -> field -> sources, trusted first first
       responses:
         '200':
           description: OK
@@ -1919,6 +2099,32 @@ paths:
     get:
       operationId: factSheetProfile
       summary: Where each field's value came from
+      tags:
+      - Fact sheets
+      parameters:
+      - name: type
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: inventory:read
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/fs/{type}/{id}/sources:
+    get:
+      operationId: factSheetSources
+      summary: The discovered records merged into a fact sheet, and the fields each set
       tags:
       - Fact sheets
       parameters:
@@ -3022,6 +3228,37 @@ paths:
         default:
           $ref: '#/components/responses/Error'
   /api/relations/{id}:
+    put:
+      operationId: updateRelation
+      summary: Change a relation's description or redundancy group
+      tags:
+      - Fact sheets
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      x-permission: inventory:write
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                description:
+                  type: string
+                redundancyGroup:
+                  type: string
+                  description: Relations of one type from one record in the same group mean it needs one of them
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        default:
+          $ref: '#/components/responses/Error'
     delete:
       operationId: deleteRelation
       summary: Remove a relation
@@ -3873,3 +4110,6 @@ components:
           type: string
         description:
           type: string
+        redundancyGroup:
+          type: string
+          description: Relations of one type from one record in the same group mean it needs one of them (runs on, depends on and the like)

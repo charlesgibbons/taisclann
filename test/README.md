@@ -70,6 +70,9 @@ with Chromium, Firefox and WebKit, axe-core).
 | The sign-in page asks for the second step, refuses a wrong code and takes a recovery code; the account page shows what is left (Chromium) | `harness/test_mfa.py` | T134 |
 | The OpenAPI description is served at /api/openapi.yaml and is valid OpenAPI 3.1 | `harness/test_openapi.py` | T135 |
 | ServiceNow CMDB both ways (WireMock): sign-in checked, the table read into discovery, and a change to a fact sheet written to the CI with its name | `harness/test_cmdb_sync.py` | T136 |
+| Redundancy: an application on two servers in one group is at risk, not affected, when one fails; its needs list the group | `harness/test_graph_quality.py` | T137 |
+| Source trust order decides a field between two sources; a fact sheet's sources listed and one split back to review | `harness/test_graph_quality.py` | T138 |
+| Security checks off by default; a Trivy report sent for a server becomes a high finding | `harness/test_graph_quality.py` | T139 |
 | No secrets in API answers, exports or logs; logs are JSON | `harness/test_zz_secrets.py` | T33, T74, T77 |
 | Image vulnerabilities, a ZAP baseline scan, committed secrets | `run.sh` (security) | T72 (baseline only), T73, T74 |
 | The SCCM and Hyper-V/SCVMM scripts with every cmdlet mocked, then the Go adapters reading their files | `powershell/Exports.Tests.ps1` | T60, T61 |

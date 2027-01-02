@@ -170,6 +170,9 @@ type relationView struct {
 	OtherName   string `json:"otherName"`
 	Description string `json:"description,omitempty"`
 	Source      string `json:"source,omitempty"`
+	// RedundancyGroup, and whether the relation type can have one.
+	RedundancyGroup string `json:"redundancyGroup,omitempty"`
+	CanBeRedundant  bool   `json:"canBeRedundant,omitempty"`
 }
 
 func (s *Server) relationsOf(ctx context.Context, typ, id string) ([]relationView, error) {
@@ -193,7 +196,8 @@ func (s *Server) relationsOf(ctx context.Context, typ, id string) ([]relationVie
 				name = str(od.Data["name"])
 			}
 			out = append(out, relationView{ID: d.ID, Type: str(d.Data["type"]), Direction: dir,
-				OtherType: ot, OtherID: oid, OtherName: name, Description: str(d.Data["description"]), Source: str(d.Data["source"])})
+				OtherType: ot, OtherID: oid, OtherName: name, Description: str(d.Data["description"]), Source: str(d.Data["source"]),
+				RedundancyGroup: str(d.Data["redundancyGroup"]), CanBeRedundant: impactUp[str(d.Data["type"])] == "toFrom"})
 		}
 	}
 	if out == nil {
@@ -306,6 +310,9 @@ type relationBody struct {
 	To          string `json:"to"`
 	Type        string `json:"type"`
 	Description string `json:"description"`
+	// RedundancyGroup: relations of one type from one record in the same
+	// group mean it needs one of them (intent.go).
+	RedundancyGroup string `json:"redundancyGroup"`
 }
 
 func (s *Server) createRelation(w http.ResponseWriter, r *http.Request) {
@@ -345,13 +352,17 @@ func (s *Server) createRelation(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, "that relation already exists")
 		return
 	}
-	if len(b.Description) > 2000 {
-		writeErr(w, http.StatusBadRequest, "description is too long")
+	if strings.TrimSpace(b.RedundancyGroup) != "" && impactUp[b.Type] != "toFrom" {
+		writeErr(w, http.StatusBadRequest, "only relations that say what a record needs (runs on, depends on, hosted in, connects through and the like) can be redundant")
+		return
+	}
+	if len(b.Description) > 2000 || len(b.RedundancyGroup) > 60 {
+		writeErr(w, http.StatusBadRequest, "description or redundancy group is too long")
 		return
 	}
 	d, err := s.Store.Create(ctx, model.CollRelations, "", map[string]any{
 		"fromType": b.FromType, "from": b.From, "toType": b.ToType, "to": b.To,
-		"type": b.Type, "description": b.Description,
+		"type": b.Type, "description": b.Description, "redundancyGroup": strings.TrimSpace(b.RedundancyGroup),
 	}, principal(r).UserID)
 	if err != nil {
 		storeErr(w, err)
@@ -448,6 +459,7 @@ func (s *Server) stats(w http.ResponseWriter, r *http.Request) {
 	if p.Perms.Has(auth.PermFindings) {
 		f, err := analysis.Hygiene{}.Run(ctx, s.Store)
 		f = append(f, s.alertFindings(ctx)...)
+		f = append(f, s.checkFindings(ctx)...)
 		if err == nil {
 			sev := map[string]int{}
 			for _, x := range f {
@@ -647,4 +659,51 @@ func (s *Server) findings(w http.ResponseWriter, r *http.Request) {
 		return severityRank[string(out[i].Severity)] > severityRank[string(out[j].Severity)]
 	})
 	writeJSON(w, http.StatusOK, out)
+}
+
+// PUT /api/relations/{id}: change a relation's description or redundancy
+// group (its ends and type stay; delete and add it again to change them).
+func (s *Server) updateRelation(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		Description     *string `json:"description"`
+		RedundancyGroup *string `json:"redundancyGroup"`
+	}
+	if !readJSON(w, r, &b, 0) {
+		return
+	}
+	ctx := r.Context()
+	d, err := s.Store.Get(ctx, model.CollRelations, r.PathValue("id"))
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	var fields []string
+	if b.Description != nil {
+		if len(*b.Description) > 2000 {
+			writeErr(w, http.StatusBadRequest, "description is too long")
+			return
+		}
+		d.Data["description"] = *b.Description
+		fields = append(fields, "description")
+	}
+	if b.RedundancyGroup != nil {
+		g := strings.TrimSpace(*b.RedundancyGroup)
+		if len(g) > 60 {
+			writeErr(w, http.StatusBadRequest, "the redundancy group is too long")
+			return
+		}
+		if g != "" && impactUp[str(d.Data["type"])] != "toFrom" {
+			writeErr(w, http.StatusBadRequest, "only relations that say what a record needs (runs on, depends on, hosted in, connects through and the like) can be redundant")
+			return
+		}
+		d.Data["redundancyGroup"] = g
+		fields = append(fields, "redundancyGroup")
+	}
+	nd, err := s.Store.Update(ctx, model.CollRelations, d.ID, d.Data, 0, principal(r).UserID)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	s.audit(r, "update", model.CollRelations, d.ID, str(d.Data["type"]), fields, nil)
+	writeJSON(w, http.StatusOK, nd)
 }

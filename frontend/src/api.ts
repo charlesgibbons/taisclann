@@ -124,6 +124,8 @@ export interface Relation {
   otherName: string
   description?: string
   source?: string
+  redundancyGroup?: string
+  canBeRedundant?: boolean
 }
 
 export interface GraphData {

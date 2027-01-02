@@ -82,6 +82,13 @@ func (s *Server) listDiscovered(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := []map[string]any{}
+	// Pending items and changes are ranked by what is at stake, unless the
+	// caller asks for names (sort=name).
+	var g *intentGraph
+	rank := q.Get("sort") != "name" && (view == "" || view == "pending" || view == "conflicts")
+	if rank {
+		g, _ = s.loadIntentGraph(ctx)
+	}
 	for _, d := range recs {
 		c, _ := d.Data["conflicts"].(map[string]any)
 		if view == "conflicts" && len(c) == 0 {
@@ -90,10 +97,17 @@ func (s *Server) listDiscovered(w http.ResponseWriter, r *http.Request) {
 		if view == "missing" && str(d.Data["missingSince"]) == "" {
 			continue
 		}
-		out = append(out, s.recordView(r, d))
+		v := s.recordView(r, d)
+		if rank {
+			v["stake"] = stakeOf(g, d)
+		}
+		out = append(out, v)
 		if len(out) >= 1000 {
 			break
 		}
+	}
+	if rank {
+		sortByStake(out)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -422,4 +436,8 @@ func (s *Server) discoveryRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/discovery/sources", need(auth.PermReview, s.listSources))
 	mux.HandleFunc("PUT /api/discovery/sources/{name}", need(auth.PermReview, s.putSource))
 	mux.HandleFunc("GET /api/discovery/items/{id}/profile", need(auth.PermReview, s.discoveredProfile))
+	mux.HandleFunc("POST /api/discovery/items/{id}/split", need(auth.PermReview, s.splitDiscovered))
+	mux.HandleFunc("GET /api/discovery/trust", need(auth.PermReview, s.getTrust))
+	mux.HandleFunc("PUT /api/discovery/trust", need(auth.PermReview, s.putTrust))
+	mux.HandleFunc("GET /api/fs/{type}/{id}/sources", need(auth.PermInventoryRead, s.factSheetSources))
 }

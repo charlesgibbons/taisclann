@@ -137,6 +137,7 @@ func serve() error {
 	go srv.RunIntel(ctx)
 	go srv.RunWebhooks(ctx)
 	go srv.RunBackups(ctx)
+	go srv.RunChecksOnSchedule(ctx)
 	go func() {
 		t := time.NewTicker(15 * time.Minute)
 		defer t.Stop()

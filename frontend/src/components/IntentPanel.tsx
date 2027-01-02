@@ -12,13 +12,14 @@ interface Impact {
   organisations: Ref[]
   other?: Ref[]
   paths: Step[][]
+  atRisk?: Ref[]
   highestCriticality?: string
   specialCategoryData: boolean
   owners?: string[]
   stake: number
   truncatedPaths?: boolean
 }
-interface Deps { record: Ref; needs: Ref[]; paths: Step[][] }
+interface Deps { record: Ref; needs: Ref[]; paths: Step[][]; oneOf?: { record: Ref; relation: string; group: string; members: Ref[] }[] }
 
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`
 
@@ -48,7 +49,8 @@ export default function IntentPanel({ type, id, show = 'both' }: { type: string;
   if (error) return <ErrorNote error={error} />
   if (!data) return <p className="muted">Loading…</p>
   const im = data.impact
-  const nothing = im.applications.length === 0 && im.capabilities.length === 0 && im.organisations.length === 0
+  const nothing = im.applications.length === 0 && im.capabilities.length === 0 && im.organisations.length === 0 && !im.atRisk?.length
+  const refLink = (r: Ref) => <Link key={r.type + r.id} to={`/fs/${r.type}/${r.id}`} className="fs-link"><TypeBadge type={r.type} small /> {r.name}</Link>
   return (
     <>
       {show !== 'needs' && <section className="card">
@@ -66,7 +68,14 @@ export default function IntentPanel({ type, id, show = 'both' }: { type: string;
               <span className="chip pack-count" title="0 to 10: the criticality of what depends on it, special category data, and how much relies on it">Stake {im.stake}/10</span>
             </div>
             {im.owners && im.owners.length > 0 && <p className="small"><span className="muted">Owners to involve:</span> {im.owners.join(', ')}</p>}
-            <h3>Why it exists</h3>
+            {im.atRisk && im.atRisk.length > 0 && (
+              <div className="note at-risk">
+                <strong>At risk if this fails: </strong>
+                {im.atRisk.map((r, i) => <span key={r.type + r.id}>{i > 0 && ', '}{refLink(r)}</span>)}
+                <div className="small muted">They need one of several, this among them: they keep working on the others, but with no spare.</div>
+              </div>
+            )}
+            {im.paths.length > 0 && <h3>Why it exists</h3>}
             <ul className="intent-paths">{im.paths.map((p, i) => <Path key={i} steps={p} />)}</ul>
             {im.truncatedPaths && <p className="muted small">Showing the first 25 paths.</p>}
           </>
@@ -77,6 +86,11 @@ export default function IntentPanel({ type, id, show = 'both' }: { type: string;
         {data.dependencies.needs.length === 0 ? <p className="muted">Nothing recorded.</p> : (
           <ul className="intent-paths">{data.dependencies.paths.map((p, i) => <Path key={i} steps={p} />)}</ul>
         )}
+        {(data.dependencies.oneOf ?? []).map((g) => (
+          <p key={g.record.id + g.relation + g.group} className="small">
+            <span className="pill">one of</span> {refLink(g.record)} needs one of {g.members.map((m, i) => <span key={m.type + m.id}>{i > 0 && (i === g.members.length - 1 ? ' or ' : ', ')}{refLink(m)}</span>)} <span className="muted">({g.group})</span>
+          </p>
+        ))}
       </section>}
     </>
   )

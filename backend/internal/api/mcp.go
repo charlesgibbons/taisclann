@@ -416,7 +416,8 @@ func (s *Server) findingsFor(ctx context.Context) ([]analysis.Finding, error) {
 	if err != nil {
 		return nil, err
 	}
-	return append(f, s.alertFindings(ctx)...), nil
+	f = append(f, s.alertFindings(ctx)...)
+	return append(f, s.checkFindings(ctx)...), nil
 }
 
 func mcpExplain(ctx context.Context, s *Server, p *Principal, a map[string]any) (any, error) {
@@ -451,7 +452,8 @@ func mcpExplain(ctx context.Context, s *Server, p *Principal, a map[string]any) 
 		}
 	}
 	return map[string]any{"record": rec, "whyItExists": im.Paths, "affects": map[string]any{
-		"applications": im.Applications, "capabilities": im.Capabilities, "organisations": im.Organisations},
+		"applications": im.Applications, "capabilities": im.Capabilities, "organisations": im.Organisations, "atRisk": im.AtRisk},
+		"needsOneOf":         deps.OneOf,
 		"highestCriticality": im.Criticality, "specialCategoryData": im.SpecialData, "stake": im.Stake, "owners": im.Owners,
 		"needs": deps.Needs, "openFindings": open, "link": s.link(n.Type, n.ID)}, nil
 }

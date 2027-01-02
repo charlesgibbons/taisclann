@@ -1,0 +1,42 @@
+# Optional security scanners beside Taisclann: Trivy for container images
+# and Nuclei for public web names, run in a locked-down container that
+# sends what they find to Taisclann as findings (docs/SECURITY_CHECKS.md).
+#
+#   1. Make an API token with inventory:read and ingest:write (Admin > API
+#      tokens) and put it in ./secrets/scanner-token.
+#   2. List the images to scan in SCAN_IMAGES below (or in .env).
+#   3. docker build --target scanner -t taisclann-scanner .
+#      docker compose -f docker-compose.yml -f docker-compose.scanners.yml up -d scanner
+#
+# Nuclei sends real requests to every public name in the register: scan only
+# names you own, and tell whoever runs them first.
+services:
+  scanner:
+    image: ${TAISCLANN_SCANNER_IMAGE:-taisclann-scanner}
+    depends_on: [taisclann]
+    environment:
+      TAISCLANN_URL: https://taisclann:8443
+      TAISCLANN_TOKEN_FILE: /run/secrets/scanner-token
+      TAISCLANN_CA_FILE: ${TAISCLANN_SCANNER_CA_FILE:-}
+      SCAN_IMAGES: ${SCAN_IMAGES:-}
+      SCAN_NUCLEI: ${SCAN_NUCLEI:-false}
+      SCAN_EVERY_HOURS: ${SCAN_EVERY_HOURS:-24}
+    secrets: [scanner-token]
+    # The sandbox: no Docker socket or host folders, a read-only root, no
+    # Linux capabilities, no privilege escalation, limited memory and CPU,
+    # and a scratch cache that goes with the container.
+    read_only: true
+    tmpfs:
+      - /cache:size=2g,uid=65532,gid=65532
+      - /tmp:size=256m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 2g
+    cpus: 1.0
+    pids_limit: 256
+    restart: unless-stopped
+
+secrets:
+  scanner-token:
+    file: ./secrets/scanner-token

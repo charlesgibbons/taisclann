@@ -563,6 +563,7 @@ func (s *Server) applyDiscovered(ctx context.Context, rec *store.Doc, src store.
 		return 0, 0, err
 	}
 	prov := s.loadProvenance(ctx, typ, fsID)
+	trust := s.loadTrust(ctx)
 	disc, _ := rec.Data["data"].(map[string]any)
 	conflicts, _ := rec.Data["conflicts"].(map[string]any)
 	if conflicts == nil {
@@ -590,8 +591,17 @@ func (s *Server) applyDiscovered(ctx context.Context, rec *store.Doc, src store.
 		// is not overwritten: the difference is queued for review, unless
 		// this source is trusted for the field. So two sources that
 		// disagree do not overwrite each other on every run.
+		// When another discovery source set the value and the trust order
+		// names both, the one trusted first wins, with nothing to review.
+		decided, wins := false, false
+		if hasProv && p.Kind == "discovered" && !ours {
+			decided, wins = trust.outranks(typ, k, source, p.Source)
+		}
 		switch {
-		case isEmpty(cur) || ours || sourceAuthoritative(src, typ, k):
+		case decided && !wins:
+			delete(conflicts, k)
+			continue
+		case isEmpty(cur) || ours || sourceAuthoritative(src, typ, k) || (decided && wins):
 			fs.Data[k] = v
 			changedFields = append(changedFields, k)
 			delete(conflicts, k)

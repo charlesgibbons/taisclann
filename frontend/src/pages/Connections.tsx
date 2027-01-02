@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import TrustOrder from '../components/TrustOrder'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { del, get, post, put } from '../api'
 import { timeAgo, useApp } from '../context'
@@ -98,6 +99,7 @@ export default function Connections() {
       <h2>{filtered ? 'Connections' : 'All connections'}</h2>
       {items ? <ConnectionTable items={items} /> : <p className="muted">Loading…</p>}
       {filtered && <p className="small"><Link to="/discovery/connections">All sources</Link></p>}
+      {!filtered && <TrustOrder />}
     </div>
   )
 }

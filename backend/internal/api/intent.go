@@ -52,6 +52,11 @@ type gEdge struct {
 	to  string // node key
 	rel string // relation type
 	fwd bool   // true when the walk follows the relation's direction
+	// redundant: the dependent needs one of several records joined by
+	// relations of this type in the same redundancy group, so losing this
+	// one puts it at risk rather than stopping it.
+	redundant bool
+	group     string
 }
 
 type intentGraph struct {
@@ -83,6 +88,21 @@ func (s *Server) loadIntentGraph(ctx context.Context) (*intentGraph, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Redundancy groups: an application that runs on two servers in group
+	// "web" needs one of them. A group of one is no redundancy.
+	groupSize := map[string]int{}
+	groupKey := func(r store.Doc) string {
+		grp := strings.TrimSpace(str(r.Data["redundancyGroup"]))
+		if grp == "" || impactUp[str(r.Data["type"])] != "toFrom" {
+			return ""
+		}
+		return nodeKey(str(r.Data["fromType"]), str(r.Data["from"])) + "|" + str(r.Data["type"]) + "|" + grp
+	}
+	for _, r := range rels {
+		if k := groupKey(r); k != "" {
+			groupSize[k]++
+		}
+	}
 	for _, r := range rels {
 		from, to := nodeKey(str(r.Data["fromType"]), str(r.Data["from"])), nodeKey(str(r.Data["toType"]), str(r.Data["to"]))
 		if g.nodes[from] == nil || g.nodes[to] == nil {
@@ -91,8 +111,11 @@ func (s *Server) loadIntentGraph(ctx context.Context) (*intentGraph, error) {
 		typ := str(r.Data["type"])
 		switch impactUp[typ] {
 		case "toFrom":
-			g.up[to] = append(g.up[to], gEdge{to: from, rel: typ, fwd: false})
-			g.down[from] = append(g.down[from], gEdge{to: to, rel: typ, fwd: true})
+			k := groupKey(r)
+			red := k != "" && groupSize[k] > 1
+			grp := strings.TrimSpace(str(r.Data["redundancyGroup"]))
+			g.up[to] = append(g.up[to], gEdge{to: from, rel: typ, fwd: false, redundant: red, group: grp})
+			g.down[from] = append(g.down[from], gEdge{to: to, rel: typ, fwd: true, redundant: red, group: grp})
 		case "fromTo":
 			g.up[from] = append(g.up[from], gEdge{to: to, rel: typ, fwd: true})
 			g.down[to] = append(g.down[to], gEdge{to: from, rel: typ, fwd: false})
@@ -126,17 +149,20 @@ type intentStep struct {
 
 // Impact is what a record affects, with the paths that explain why.
 type Impact struct {
-	Record         intentRef      `json:"record"`
-	Applications   []intentRef    `json:"applications"`
-	Capabilities   []intentRef    `json:"capabilities"`
-	Organisations  []intentRef    `json:"organisations"`
-	Other          []intentRef    `json:"other,omitempty"`
-	Paths          [][]intentStep `json:"paths"`
-	Criticality    string         `json:"highestCriticality,omitempty"`
-	SpecialData    bool           `json:"specialCategoryData"`
-	Owners         []string       `json:"owners,omitempty"`
-	Stake          int            `json:"stake"` // 0-10: how much depends on it
-	TruncatedPaths bool           `json:"truncatedPaths,omitempty"`
+	Record        intentRef      `json:"record"`
+	Applications  []intentRef    `json:"applications"`
+	Capabilities  []intentRef    `json:"capabilities"`
+	Organisations []intentRef    `json:"organisations"`
+	Other         []intentRef    `json:"other,omitempty"`
+	Paths         [][]intentStep `json:"paths"`
+	// AtRisk are records that need one of several, this among them: they
+	// keep working while another is up, but with no spare.
+	AtRisk         []intentRef `json:"atRisk"`
+	Criticality    string      `json:"highestCriticality,omitempty"`
+	SpecialData    bool        `json:"specialCategoryData"`
+	Owners         []string    `json:"owners,omitempty"`
+	Stake          int         `json:"stake"` // 0-10: how much depends on it
+	TruncatedPaths bool        `json:"truncatedPaths,omitempty"`
 }
 
 func critRank(c string) int {
@@ -158,6 +184,11 @@ var ownerFields = []string{"informationAssetOwner", "businessOwner", "dataOwner"
 // walk follows edges breadth first from start, up to depth hops, and
 // returns the keys reached with the edge that first reached each.
 func walk(edges map[string][]gEdge, start string, depth int) ([]string, map[string]string, map[string]gEdge) {
+	return walkIf(edges, start, depth, nil)
+}
+
+// walkIf is walk along the edges that keep says to follow (nil: all).
+func walkIf(edges map[string][]gEdge, start string, depth int, keep func(gEdge) bool) ([]string, map[string]string, map[string]gEdge) {
 	prev := map[string]string{start: ""}
 	via := map[string]gEdge{}
 	order := []string{}
@@ -166,6 +197,9 @@ func walk(edges map[string][]gEdge, start string, depth int) ([]string, map[stri
 		var next []string
 		for _, k := range frontier {
 			for _, e := range edges[k] {
+				if keep != nil && !keep(e) {
+					continue
+				}
 				if _, seen := prev[e.to]; seen {
 					continue
 				}
@@ -222,8 +256,20 @@ func (g *intentGraph) impactOf(typ, id string, depth int) (Impact, bool) {
 	if g.nodes[start] == nil {
 		return Impact{}, false
 	}
-	order, prev, via := walk(g.up, start, depth)
-	im := Impact{Record: g.ref(start), Applications: []intentRef{}, Capabilities: []intentRef{}, Organisations: []intentRef{}, Paths: [][]intentStep{}}
+	// Affected: reached without passing a redundant relation. At risk:
+	// reached only through one (another member of its group still works).
+	order, prev, via := walkIf(g.up, start, depth, func(e gEdge) bool { return !e.redundant })
+	im := Impact{Record: g.ref(start), Applications: []intentRef{}, Capabilities: []intentRef{}, Organisations: []intentRef{}, Paths: [][]intentStep{}, AtRisk: []intentRef{}}
+	affected := map[string]bool{start: true}
+	for _, k := range order {
+		affected[k] = true
+	}
+	all, _, _ := walk(g.up, start, depth)
+	for _, k := range all {
+		if !affected[k] && !intentTypes[g.nodes[k].Type] {
+			im.AtRisk = append(im.AtRisk, g.ref(k))
+		}
+	}
 	owners := map[string]bool{}
 	best := 0
 	consider := func(k string) {
@@ -285,6 +331,10 @@ func (g *intentGraph) impactOf(typ, id string, depth int) (Impact, bool) {
 	if len(im.Applications) >= 5 {
 		im.Stake++
 	}
+	// With nothing stopped but something left with no spare, a little.
+	if im.Stake == 0 && len(im.AtRisk) > 0 {
+		im.Stake = 1
+	}
 	if im.Stake > 10 {
 		im.Stake = 10
 	}
@@ -296,6 +346,16 @@ type Dependencies struct {
 	Record intentRef      `json:"record"`
 	Needs  []intentRef    `json:"needs"`
 	Paths  [][]intentStep `json:"paths"`
+	// OneOf lists where a record needs one of several: the record, the
+	// relation, the group and its members.
+	OneOf []oneOf `json:"oneOf"`
+}
+
+type oneOf struct {
+	Record   intentRef   `json:"record"`
+	Relation string      `json:"relation"`
+	Group    string      `json:"group"`
+	Members  []intentRef `json:"members"`
 }
 
 func (g *intentGraph) dependenciesOf(typ, id string, depth int) (Dependencies, bool) {
@@ -304,8 +364,26 @@ func (g *intentGraph) dependenciesOf(typ, id string, depth int) (Dependencies, b
 		return Dependencies{}, false
 	}
 	order, prev, via := walk(g.down, start, depth)
-	out := Dependencies{Record: g.ref(start), Needs: []intentRef{}, Paths: [][]intentStep{}}
+	out := Dependencies{Record: g.ref(start), Needs: []intentRef{}, Paths: [][]intentStep{}, OneOf: []oneOf{}}
 	leaf := map[string]bool{}
+	for _, k := range append([]string{start}, order...) {
+		byGroup := map[string]*oneOf{}
+		var keys []string
+		for _, e := range g.down[k] {
+			if !e.redundant {
+				continue
+			}
+			gk := e.rel + "|" + e.group
+			if byGroup[gk] == nil {
+				byGroup[gk] = &oneOf{Record: g.ref(k), Relation: e.rel, Group: e.group}
+				keys = append(keys, gk)
+			}
+			byGroup[gk].Members = append(byGroup[gk].Members, g.ref(e.to))
+		}
+		for _, gk := range keys {
+			out.OneOf = append(out.OneOf, *byGroup[gk])
+		}
+	}
 	for _, k := range order {
 		out.Needs = append(out.Needs, g.ref(k))
 		leaf[k] = len(g.down[k]) == 0

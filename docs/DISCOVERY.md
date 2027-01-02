@@ -390,6 +390,47 @@ For NHS organisations: reads your organisation and the sites it operates (ODS re
 
 The NHS **Spine Directory Service** (SDS), which lists the systems (accredited systems and endpoints) an organisation uses on Spine, is not read yet: its FHIR API answers questions about a known interaction and organisation, and cannot list everything an organisation has, so it needs a different design.
 
+### OpenTelemetry (traces)
+
+Which services call which, as your traces show it. **Read from** Jaeger (its query address; `/api/dependencies`) or Prometheus (the `traces_service_graph_request_total` metric that the OpenTelemetry Collector's servicegraph connector and Grafana Tempo write). Each service becomes an application, and each call a *depends on* relation from the caller. Calls seen fewer times than you set, services named `unknown_service`, and names you leave out (load generators, health checks) are passed over. Look back 24 hours by default.
+
+### Terraform state
+
+What your infrastructure code manages, linked to the code. **Read the state from** files on the collector (paths or patterns, such as `/states/*.tfstate`), one address (an S3 presigned link, a GitLab state URL; a bearer token if needed), or HCP Terraform / Terraform Enterprise workspaces (an organization, the workspaces or all of them, and a team token that can read state versions).
+
+| Terraform resources | Become |
+| --- | --- |
+| `aws_instance`, `azurerm_linux_virtual_machine`, `azurerm_windows_virtual_machine`, `azurerm_virtual_machine`, `google_compute_instance`, `vsphere_virtual_machine` | Servers |
+| `aws_db_instance`, `aws_rds_cluster`, `azurerm_mssql_database`, `azurerm_postgresql_flexible_server`, `azurerm_mysql_flexible_server`, `google_sql_database_instance` | Databases |
+| `aws_route53_record`, `azurerm_dns_a_record`, `azurerm_dns_cname_record`, `google_dns_record_set` | DNS records |
+
+Each says in its description which workspace and resource address built it. Give the **code repository** and each workspace is recorded as a repository that *builds* what it manages. Data sources and other resource types are left out, and **nothing secret is copied**: state can hold passwords and keys, and only names, addresses, sizes and versions are read.
+
+### Active Directory and AD DNS
+
+Over LDAP, from a collector inside the network: `ldaps://` (port 636), or `ldap://` upgraded with StartTLS, with a CA certificate if yours is private. Any domain user can read what it needs, so use a service account with no other rights.
+
+- **Computers**: servers by default (operating systems with *Server* in their name), or all, with their operating system and version. Disabled accounts, and computers that have not signed in for 90 days (you can change it), are left out.
+- **DNS**: the A, AAAA and CNAME records in Active Directory-integrated zones (DomainDnsZones and ForestDnsZones), as internal DNS records, each linked to the server it *resolves to* when the name matches a computer. Reverse zones, `_msdcs` and service (`_`) records are passed over; you can name the zones to read.
+
+### Axonius and Flexera One (preview)
+
+Asset aggregators, as REST connections with built-in definitions. **Axonius**: its address, and a service account's API key and secret; devices become servers. **Flexera One IT Visibility**: the zone (EU or US), the organization ID and an API refresh token (exchanged for short-lived access tokens); devices become servers. Both definitions were written from the vendors' API documentation and have been tried only against test stand-ins: check them against your instance's API reference, and adjust the definition under Advanced if your fields differ.
+
+## Reviewing well
+
+### The queue, ranked by what is at stake
+
+Waiting items and changes are in order of **stake**: for an item that would update a fact sheet, that fact sheet's stake in the intent graph (the criticality of what depends on it); for a new item, its own criticality. A change to the server under a C1 system comes before a new spare box. Add `sort=name` to `GET /api/discovery/items` for alphabetical order.
+
+### Which source is trusted first
+
+When two sources disagree about a field (the CMDB says *Windows Server 2022*, the probe on the server says *Windows Server 2022 Datacenter*), each run would otherwise queue the difference. Under **Discovery connections → Which source is trusted first**, list for a type and field the sources in order: the first sets it, and the others' values are not queued. Sources not listed still raise differences, and a value a person set is never overwritten without review. `GET` and `PUT /api/discovery/trust`.
+
+### A fact sheet's sources, and splitting
+
+A fact sheet kept up to date by discovery has a **Sources** tab: the records merged into it, from which sources, and the fields each set. If two different things were merged by mistake (two servers with the same name in different domains), **Split off** makes a fact sheet of its own from that record, and **Back to review** returns it to the queue. Fields it set stay on the old fact sheet until another source or a person sets them. `GET /api/fs/{type}/{id}/sources`, `POST /api/discovery/items/{id}/split` with `new` or `pending`.
+
 ## The application profile
 
 Applications and SaaS services have a **Patching, usage and functions** tab, and items under review show the same view:

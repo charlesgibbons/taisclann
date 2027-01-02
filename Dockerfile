@@ -3,6 +3,9 @@
 # DuckDB extensions it needs. Nothing is downloaded at runtime.
 
 ARG VERSION=dev
+# Pinned tools for the optional scanner image (see its stage below).
+ARG TRIVY_IMAGE=aquasec/trivy:0.58.1
+ARG NUCLEI_IMAGE=projectdiscovery/nuclei:v3.3.7
 
 # ---- web front end ----
 # The built front end is the same on every architecture, so build it once,
@@ -29,7 +32,8 @@ RUN go vet ./... && go build -trimpath \
  && go build -trimpath -ldflags "-s -w -X github.com/charlesgibbons/taisclann/backend/internal/collector.Version=${VERSION}" \
       -o /out/taisclann-collector ./cmd/taisclann-collector \
  && go build -trimpath -ldflags "-s -w -X github.com/charlesgibbons/taisclann/backend/internal/api.Version=${VERSION}" \
-      -o /out/taisclann-control ./cmd/taisclann-control
+      -o /out/taisclann-control ./cmd/taisclann-control \
+ && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/taisclann-scanner ./cmd/taisclann-scanner
 # The probe, for every platform it runs on, served to hosts from Taisclann.
 RUN for t in linux/amd64 linux/arm64 windows/amd64 windows/arm64 darwin/amd64 darwin/arm64; do \
       os=${t%/*}; arch=${t#*/}; ext=""; [ "$os" = windows ] && ext=.exe; \
@@ -62,6 +66,22 @@ USER 65532:65532
 VOLUME ["/data"]
 ENTRYPOINT ["taisclann-collector"]
 CMD ["run"]
+
+# ---- scanner: Trivy and Nuclei, sandboxed ----
+# Optional. Runs Trivy (images, from the registry) and Nuclei (public names)
+# and sends what they find to Taisclann (docker-compose.scanners.yml). Build it with
+#   docker build --target scanner -t taisclann-scanner .
+FROM ${TRIVY_IMAGE} AS trivy
+FROM ${NUCLEI_IMAGE} AS nuclei
+FROM alpine:3.21 AS scanner
+RUN apk add --no-cache ca-certificates \
+ && mkdir -p /cache && chown 65532:65532 /cache
+COPY --from=trivy /usr/local/bin/trivy /usr/local/bin/trivy
+COPY --from=nuclei /usr/local/bin/nuclei /usr/local/bin/nuclei
+COPY --from=api /out/taisclann-scanner /usr/local/bin/taisclann-scanner
+ENV HOME=/cache TRIVY_CACHE_DIR=/cache/trivy XDG_CONFIG_HOME=/cache
+USER 65532:65532
+ENTRYPOINT ["taisclann-scanner"]
 
 # ---- control plane ----
 # For running Taisclann as a service, one instance per customer

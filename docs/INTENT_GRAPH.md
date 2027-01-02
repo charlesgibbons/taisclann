@@ -77,6 +77,17 @@ A server under PACS (C1, special category data) scores 9. A test server that not
 
 Walking **down** from a record lists everything it needs, down to servers, networks, licences and suppliers, with a path to each record at the bottom (one that needs nothing further), at most 25.
 
+### Needs one of: redundancy
+
+An application on two load-balanced web servers does not stop when one of them fails. To say so, give the relations the same **redundancy group**: on the fact sheet's Relations, choose *redundant?* beside each (or set `redundancyGroup` on `POST` or `PUT /api/relations`). Relations of one type from one record in the same group mean it needs **one of** them.
+
+- Walking up from one member, the record that needs one of them is **at risk**, not affected: it keeps working on the others, but with no spare. It is listed under *At risk if this fails*, and is not counted in the affected applications or the stake (a record with only things at risk scores 1).
+- Walking down, *What it needs* lists each group: "Patient Portal needs one of portal-web-01 or portal-web-02 (web)".
+- A group with only one member left is no redundancy: that member's loss affects the record again.
+- Only relations that say what a record needs can be grouped: runs on, hosted in, depends on, connects through, authenticates via, licensed by, supported by and reads from.
+
+The MCP server's and the Ask page's answers carry the same `atRisk` and `oneOf` lists.
+
 ## A worked example
 
 The *Example Acute Trust* starter pack ([PACKS.md](PACKS.md)) includes a PACS database server on Windows Server 2012 R2, out of support. Its records and relations, in part:

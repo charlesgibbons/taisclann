@@ -67,6 +67,7 @@ type Server struct {
 	mfa       mfaState
 	// assetsAPI replaces https://api.atlassian.com for Jira Assets (tests).
 	assetsAPI string
+	checks    checkState
 }
 
 func New(cfg config.Config, s store.Store) *Server {

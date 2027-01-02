@@ -20,6 +20,7 @@ interface Rec {
   factSheetId?: string
   data: Record<string, any>
   current?: Record<string, any>
+  stake?: number
   currentName?: string
   conflicts?: Record<string, { current: any; discovered: any; currentKind?: string; currentSource?: string }>
   relations?: { type: string; toType: string; toKey: string }[]
@@ -119,6 +120,7 @@ function Pending({ items, reload }: { items: Rec[]; reload: () => void }) {
                   <td>
                     <button className="link-btn" onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? '▾' : '▸'}</button>{' '}
                     <TypeBadge type={r.type} small /> <Link to={`/discovery/items/${r.id}`}><strong>{r.name}</strong></Link>
+                    {(r.stake ?? 0) > 0 && <span className="pill pill-crit" title="What is at stake: the criticality of what depends on the fact sheet it would change (0 to 10). The queue is in this order.">stake {r.stake}</span>}
                     <div className="muted small">{r.key}{r.relations?.length ? ` · ${r.relations.length} relation${r.relations.length === 1 ? '' : 's'}` : ''}
                       {r.environmentName && <> · {r.environmentName}</>}{r.environmentUnknown && <> · <strong className="missing">environment unknown</strong></>}</div>
                   </td>
@@ -166,7 +168,7 @@ function Changes({ items, reload }: { items: Rec[]; reload: () => void }) {
       {items.map((r) => (
         <section key={r.id} className="card">
           <div className="card-head">
-            <h2><TypeBadge type={r.type} small /> <Link to={`/fs/${r.type}/${r.factSheetId}`}>{r.currentName ?? r.name}</Link> <span className="muted small">from {r.source}</span></h2>
+            <h2><TypeBadge type={r.type} small /> <Link to={`/fs/${r.type}/${r.factSheetId}`}>{r.currentName ?? r.name}</Link> <span className="muted small">from {r.source}</span>{(r.stake ?? 0) > 0 && <span className="pill pill-crit">stake {r.stake}</span>}</h2>
             <button className="btn small" onClick={() => resolve(r.id, { accept: Object.keys(r.conflicts ?? {}) })}>Accept all</button>
             <button className="btn small ghost" onClick={() => resolve(r.id, { dismiss: Object.keys(r.conflicts ?? {}) })}>Keep all current</button>
           </div>

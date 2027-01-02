@@ -12,8 +12,10 @@ Sources are set up under **Discovery → Connect a source**. Each connection run
 
 | Area | Sources |
 | --- | --- |
-| Public cloud | **AWS, Microsoft Azure, Google Cloud** (built in), **Steampipe**, Cartography |
-| Identity and usage | Microsoft Entra ID, Okta, Google Workspace, Microsoft 365 usage |
+| Public cloud | **AWS, Microsoft Azure, Google Cloud** (built in), **Steampipe**, Cartography, **Terraform state** |
+| Identity and usage | Microsoft Entra ID, Okta, Google Workspace, Microsoft 365 usage, **Active Directory and AD DNS** |
+| Observability | **OpenTelemetry** traces (Jaeger, or service graph metrics in Prometheus from the OpenTelemetry Collector or Grafana Tempo) |
+| Asset aggregators | **Axonius**, **Flexera One** IT Visibility (both preview) |
 | Devices and software | Microsoft Intune, Jamf Pro, Defender for Endpoint, Configuration Manager (SCCM), Lansweeper |
 | CMDBs and service management | ServiceNow, TOPdesk, Jira Service Management Assets, iTop, Freshservice, BMC Helix |
 | Virtualisation and containers | VMware vCenter, Hyper-V and SCVMM, Kubernetes |
