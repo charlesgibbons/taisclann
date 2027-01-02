@@ -49,7 +49,7 @@ Programs authenticate with `Authorization: Bearer tc_…`. A token's permissions
 | GET | `/api/reports/roadmap?types=application,server&from=&to=` | inventory:read |
 | GET | `/api/reports/tech-risk?from=&to=` | inventory:read |
 | GET | `/api/findings?impact=true` (with `impact=true`, each finding with what depends on its record and a stake score, ranked by stake) | findings:read |
-| GET | `/api/intent/{type}/{id}` (what depends on a record, up to capabilities and organisations, and what it needs: see [MCP.md](MCP.md)) | inventory:read |
+| GET | `/api/intent/{type}/{id}` (what depends on a record, up to capabilities and organisations, and what it needs: see [INTENT_GRAPH.md](INTENT_GRAPH.md)) | inventory:read |
 | GET, POST | `/api/webhooks`; PUT, DELETE `/api/webhooks/{id}`; POST `/api/webhooks/{id}/test`; GET `/api/webhooks/{id}/deliveries`; POST `/api/webhooks/{id}/deliveries/{delivery}/resend` ([WEBHOOKS.md](WEBHOOKS.md), [INTEGRATIONS.md](INTEGRATIONS.md)) | settings:manage |
 | GET, POST | `/api/alert-sources`; PUT, DELETE `/api/alert-sources/{id}`; POST `/api/alerts/{id}/resolve` ([INTEGRATIONS.md](INTEGRATIONS.md#alerts-in)) | settings:manage |
 | POST | `/api/alert-in/{secret}`: an alert from an alert source (its secret address is its authority) | none |
@@ -158,4 +158,4 @@ See [PROBE.md](PROBE.md).
 
 ## SCIM
 
-`/scim/v2/*` is reserved for SCIM 2.0 provisioning (RFC 7643/7644) and currently returns `501 Not Implemented`. User documents already carry `externalId`, `status` (active/disabled) and `email`, ready for it.
+`/scim/v2/*` is SCIM 2.0 provisioning (RFC 7643/7644) for identity providers: `Users`, `Groups`, `ServiceProviderConfig`, `ResourceTypes` and `Schemas`, authenticated with a per-provider bearer token (`tcscim_…`), not a session or API token. `GET /api/identity-providers/{id}/scim`, `POST /api/identity-providers/{id}/scim/token` and `DELETE /api/identity-providers/{id}/scim` (settings:manage) turn it on and off. See [SCIM.md](SCIM.md).

@@ -269,6 +269,7 @@ button.link { border: none; background: none; color: var(--accent); cursor: poin
   .content { padding: 16px 14px 40px; }
   .page-head, .page-head > .row { flex-wrap: wrap; }
   .page-head > .row, .head-actions { gap: 8px; }
+  .page-head .head-actions { flex-wrap: wrap; flex-shrink: 1; min-width: 0; }
   select, input, textarea { max-width: 100%; }
   .row > label { min-width: 0; flex-basis: 100%; }
   label.inline { flex-wrap: wrap; }
@@ -610,3 +611,7 @@ details.card > summary { cursor: pointer; }
 .ticket-badge.closed_unresolved { background: #fdf0d9; color: #94600c; }
 .reopened { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; font-size: 11px; background: #fbe3e6; color: #a32135; }
 .hist-event { border-left: 3px solid var(--accent, #2459b8); padding-left: 8px; }
+
+/* Sign-in: SCIM provisioning on each provider */
+.provisioning { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border, #dde2ea); }
+.provisioning h3 { margin: 0 0 6px; font-size: 15px; }

@@ -19,7 +19,7 @@ The level names are the options of the Organisation type's **Level** field. Tais
 
 Each demo has problems to find, listed in its preview: servers out of support, unencrypted databases of sensitive data, critical systems with no owner or recovery time, over-deployed licences, contracts ending, unapproved SaaS and dangling DNS names.
 
-The Example Acute Trust shares its server and application names with the [discovery lab](../lab/README.md), so connecting the lab's sources after installing it shows discovery matching existing records, reporting differences for review and finding new ones. The lab's departments (Clinical Services, Digital Services, Finance, HR, Estates and Pharmacy) land on the pack's organisations through their department names.
+The Example Acute Trust is described in full, with things to try, in [NHS_ACUTE_TRUST_EXAMPLE.md](NHS_ACUTE_TRUST_EXAMPLE.md). It shares its server and application names with the [discovery lab](../lab/README.md), so connecting the lab's sources after installing it shows discovery matching existing records, reporting differences for review and finding new ones. The lab's departments (Clinical Services, Digital Services, Finance, HR, Estates and Pharmacy) land on the pack's organisations through their department names.
 
 ### Installing
 

@@ -96,7 +96,7 @@ Account recovery has no email or web route, so it cannot be abused remotely. An 
 2. Use a trusted TLS certificate and set `TAISCLANN_PUBLIC_URL` correctly.
 3. Prefer single sign-on, with multi-factor sign-in required at the provider and, where its tokens say so, by Taisclann too; then turn passwords off, keeping the emergency administrator's password somewhere safe. Local accounts do not yet support MFA.
 4. Restrict network access to the service (VPN, private network or zero-trust proxy).
-5. Review the audit log, and remove access for leavers. Single sign-on stops a leaver signing in once the provider disables them, but their Taisclann account and any API tokens they made remain until removed: SCIM will automate this.
+5. Review the audit log, and remove access for leavers. Single sign-on stops a leaver signing in once the provider disables them, but without SCIM their Taisclann account and any API tokens they made remain until removed. Turn on SCIM provisioning for the provider ([docs/SCIM.md](docs/SCIM.md)) so that disabling someone there disables their account, ends their sessions and revokes their tokens at once.
 6. Keep the image up to date.
 
 ## Outside security data
@@ -108,5 +108,4 @@ The security data feeds (endoflife.date, CISA KEV and the NVD) are off until an 
 - No MFA for local accounts yet (planned: TOTP and WebAuthn).
 - No built-in key rotation yet. To rotate today, export a JSON bundle and import it into a new instance created with a new key.
 - Single node. DuckDB allows one writing process, so run one container per database.
-- SCIM provisioning is not implemented (`/scim/v2` returns 501).
 - Collector keys are kept in the collector's data volume, not in a hardware module. Protect that volume, or re-join the collector if a host is compromised.

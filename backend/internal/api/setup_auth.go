@@ -401,7 +401,10 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		fail("account_disabled", nil)
 		return
 	}
-	if p.SyncRoles && len(p.RoleMappings) > 0 {
+	// An account the provider provisions by SCIM takes its roles from its SCIM
+	// groups, not from the ID token's claims.
+	scimManaged := str(u.Data["scimProvider"]) == p.ID
+	if p.SyncRoles && len(p.RoleMappings) > 0 && !scimManaged {
 		if deny {
 			fail("no_role", errors.New("in none of the mapped groups"))
 			return
@@ -473,10 +476,4 @@ func (s *Server) syncRoles(r *http.Request, u store.Doc, roles []string, p ident
 	s.audit(r, "update", model.CollUsers, u.ID, str(u.Data["email"]), []string{"roles"},
 		map[string]any{"roles": roles, "previousRoles": before, "via": "identity provider groups", "provider": p.ID})
 	return d
-}
-
-func (s *Server) scimNotYet(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/scim+json")
-	w.WriteHeader(http.StatusNotImplemented)
-	_, _ = w.Write([]byte(`{"schemas":["urn:ietf:params:scim:api:messages:2.0:Error"],"status":"501","detail":"SCIM provisioning is on the Taisclann roadmap and not yet available"}`))
 }
